@@ -95,7 +95,8 @@
         if(!state)throw Error('交易所需部位已不存在，無法重算');
         const calc=trade({...state,fx:t.fx},{...t,total:t.fixed?t.total:null});
         state={...state,...calc.result};
-        if(t.direction==='buy')state.lastUp=t.tradeDate?t.tradeDate.slice(0,7):c.after.lastUp;
+        const m=t.tradeDate?t.tradeDate.slice(0,7):c.after.lastUp;
+        if(m&&(!state.lastUp||m>=state.lastUp))state.lastUp=m;
         if(!e.originalInput)e.originalInput=copy(e.input);
         e.input={...e.input,...calc};delete e.input.result;
         controlled.add('shares');controlled.add('prin');controlled.add('avg');controlled.add('lastUp');

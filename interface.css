@@ -356,3 +356,8 @@ body:has(.audit-trade-form) #toast{visibility:hidden;transition:none}
 .comparison-endpoint{display:flex;flex-direction:column;gap:6px;min-width:0}
 .comparison-endpoint-label{color:var(--ink2);font-size:12px}
 @media(max-width:760px){.comparison-baseline{align-items:center;column-gap:8px}.comparison-endpoint{flex:1 1 100%}.comparison-baseline .comparison-endpoint .snapshot-stepper{width:100%;min-width:0;flex-basis:auto}.comparison-baseline>span[aria-hidden]{display:none}}
+
+.month-modified-mark{display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1;padding:2px 6px;border-radius:3px;color:var(--gain);background:rgba(46,204,113,.14)}
+.dca-auto-toggle{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
+.dca-auto-toggle input{width:auto!important;min-height:0!important;accent-color:var(--accent);margin:0}
+.dca-auto-tag{font-size:11px;margin-left:8px;padding:1px 6px;border-radius:4px;color:var(--gain);background:rgba(46,204,113,.12)}

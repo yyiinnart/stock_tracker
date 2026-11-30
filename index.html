@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="301f1f23c7831c18">
+<meta name="app-version" content="9a02ff03b8fdb2d7">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -268,7 +268,7 @@
     .strat-blk .sb-row{flex-wrap:wrap} .strat-blk .sb-act{min-width:0;flex-basis:100%}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=c8805b7598c05532">
+<link rel="stylesheet" href="interface.css?v=10dda49e22511f25">
 </head>
 <body>
 <div class="wrap">
@@ -361,6 +361,14 @@
     <div class="card">
       <h2>個股損益<span class="tag">P&amp;L · TWD</span></h2><div class="chartbox tall"><canvas id="barPnl"></canvas></div>
     </div>
+    <div class="card">
+      <h2>交給 AI 分析</h2>
+      <div class="hint" style="margin-bottom:12px">在本機整理分析資料，不直接連接外部 AI。確認內容後可複製到 AI 聊天室，或下載文字檔；不包含 Google Sheet 連線網址。</div>
+      <div class="fg"><label>想請 AI 著重分析什麼？</label><input id="aiQuestion" placeholder="例如：分析資產配置、貸款壓力、每月現金流和再平衡建議" value="分析資產配置、集中風險、負債、每月固定收支及改善建議" oninput="scheduleAiPreview()"></div>
+      <label style="font-size:12px"><input id="aiIncludeHistory" type="checkbox" checked onchange="refreshAiPreview()"> 包含歷史快照（月末摘要，不含逐筆個資）</label>
+      <textarea id="aiOutput" class="notepad" style="margin-top:10px;min-height:220px;font-family:var(--mono);font-size:11px" readonly></textarea>
+      <div class="toolbar" style="margin-top:10px"><button class="btn primary" onclick="copyAiReport()">複製分析資料與提示詞</button><button class="btn" onclick="downloadAiReport()">下載 .txt</button><button class="btn" onclick="refreshAiPreview()">重新產生</button></div>
+    </div>
     </div><div id="analysisIncome">
     <div class="card">
       <h2>配息行事曆<span class="act"><button class="text-btn" onclick="openIncomeImport()">從庫存加入</button></span></h2>
@@ -381,14 +389,6 @@
     <div class="card">
       <h2>操作策略<button class="text-btn" id="stratToggle" onclick="toggleStrat()" aria-label="展開或收合操作策略">展開</button></h2>
       <div id="stratMap" style="display:none"><div class="strategy-switch-row"><div class="sector-switch" role="group" aria-label="操作策略板塊"><button type="button" onclick="stepStrategyGroup(-1)" aria-label="上一個策略板塊">‹</button><span id="strategyGroupLabel" aria-live="polite"></span><button type="button" onclick="stepStrategyGroup(1)" aria-label="下一個策略板塊">›</button></div><div id="strategyGroupActions"></div></div><div id="strategyGroupContent"></div></div>
-    </div>
-    <div class="card">
-      <h2>交給 AI 分析</h2>
-      <div class="hint" style="margin-bottom:12px">在本機整理分析資料，不直接連接外部 AI。確認內容後可複製到 AI 聊天室，或下載文字檔；不包含 Google Sheet 連線網址。</div>
-      <div class="fg"><label>想請 AI 著重分析什麼？</label><input id="aiQuestion" placeholder="例如：分析資產配置、貸款壓力、每月現金流和再平衡建議" value="分析資產配置、集中風險、負債、每月固定收支及改善建議" oninput="scheduleAiPreview()"></div>
-      <label style="font-size:12px"><input id="aiIncludeHistory" type="checkbox" checked onchange="refreshAiPreview()"> 包含歷史快照（月末摘要，不含逐筆個資）</label>
-      <textarea id="aiOutput" class="notepad" style="margin-top:10px;min-height:220px;font-family:var(--mono);font-size:11px" readonly></textarea>
-      <div class="toolbar" style="margin-top:10px"><button class="btn primary" onclick="copyAiReport()">複製分析資料與提示詞</button><button class="btn" onclick="downloadAiReport()">下載 .txt</button><button class="btn" onclick="refreshAiPreview()">重新產生</button></div>
     </div>
   </div></div>
   <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><div class="audit-list-tools"><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示已撤銷</button><button type="button" class="icon-action" id="purgeCancelledAudit" data-icon="trash" title="清除已撤銷紀錄" aria-label="清除已撤銷紀錄" onclick="purgeCancelledAudit()"></button><button type="button" class="text-btn danger" id="purgeAllAudit" style="margin-left:0" onclick="purgeAllAudit()">清空全部</button></div></div><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
@@ -519,6 +519,13 @@
     <div class="fg"><label>代碼</label><input id="d_code" placeholder="例 0050"><div class="hint">需與持倉代碼一致才會自動帶入持股</div></div>
     <div class="fg"><label>每月扣款金額 (TWD)</label><input id="d_amt" type="number" step="any" placeholder="例 12000"></div>
     <div class="fg"><label>每月扣款日</label><input id="d_day" type="number" min="1" max="31" step="1" placeholder="例 6（可留空）"><div class="hint">1–31；遇當月沒有該日（如 31 日）視為當月最後一天</div></div>
+    <div class="fg"><label class="dca-auto-toggle"><input type="checkbox" id="d_auto" onchange="toggleDcaAutoFields()"> 啟用到期自動記錄</label><div class="hint">到期後於開啟頁面時依當時現價計算股數（保留小數零股）並寫入操作紀錄；若當月已有買進則不重複扣款。</div></div>
+    <div id="dcaAutoFields" style="display:none">
+      <div class="frow">
+        <div class="fg"><label for="d_start">開始月份</label><input id="d_start" type="month"></div>
+        <div class="fg"><label for="d_fee">每次手續費（選填）</label><input id="d_fee" type="number" min="0" step="any" placeholder="0"><div class="hint">同該標的幣別，含於扣款金額內</div></div>
+      </div>
+    </div>
     <div class="modal-actions">
       <button class="btn danger" id="dcaDelBtn" onclick="dcaDel()">刪除</button>
       <button class="btn" onclick="closeDca()">取消</button>
@@ -862,9 +869,10 @@ function renderDCA(){
       const overdue=!done&&now.getDate()>=eff;
       dayTxt=`<span style="font-size:11px;margin-left:8px;color:${overdue?'var(--loss)':'var(--ink3)'}">每月${p.day}日${overdue?' · 已到扣款日':''}</span>`;
     }
+    const autoTxt=p.auto?`<span class="dca-auto-tag">自動記錄${p.applied?.length?` · 已記 ${p.applied.length} 期`:''}</span>`:'';
     return `<div class="dca-row">
       <div class="dr-code">${p.code}${badge}</div>
-      <div class="dr-amt">月扣 ${p.amt.toLocaleString()}${usd}${dayTxt}</div>
+      <div class="dr-amt">月扣 ${p.amt.toLocaleString()}${usd}${dayTxt}${autoTxt}</div>
       <div class="dr-hold">${hold}</div>
       <div class="dr-act">
         <button class="mini-btn go" onclick="openDCA('${p.code}')">本月扣款 ＋</button>
@@ -873,13 +881,15 @@ function renderDCA(){
 }
 function markDCA(code){
   const r=data.find(x=>x.code===code);if(!r)return;
-  r.lastUp=upThisMonth(r)?null:curMonth();
-  save();render();
+  const fn=()=>{r.lastUp=upThisMonth(r)?null:curMonth();};
+  if(typeof recordAction==='function'&&isLive()&&r._id){recordAction(fn,'扣款狀態更新',null);renderDCA();return;}
+  fn();save();render();
 }
 function toggleMarkRow(i){
   const r=data[i];if(!r)return;
-  r.lastUp=upThisMonth(r)?null:curMonth();
-  save();render();
+  const fn=()=>{r.lastUp=upThisMonth(r)?null:curMonth();};
+  if(typeof recordAction==='function'&&isLive()&&r._id){recordAction(fn,'扣款狀態更新',null);renderDCA();return;}
+  fn();save();render();
 }
 function renderFilter(){
   const arr=curData();const cls=['全部',...new Set(arr.map(r=>r.cls))];if(!cls.includes(filter))filter='全部';
@@ -1289,8 +1299,9 @@ function renderMarkBtn(){
 }
 function toggleMark(){
   if(editIdx<0)return;const r=data[editIdx];
-  r.lastUp=upThisMonth(r)?null:curMonth();
-  save();renderMarkBtn();render();
+  const fn=()=>{r.lastUp=upThisMonth(r)?null:curMonth();};
+  if(typeof recordAction==='function'&&isLive()&&r._id){recordAction(fn,'扣款狀態更新',null);renderMarkBtn();renderDCA();return;}
+  fn();save();renderMarkBtn();render();
 }
 function openDCA(code){
   let i=data.findIndex(x=>x.code===code);
@@ -1299,7 +1310,12 @@ function openDCA(code){
   const plan=dca.find(p=>p.code===code);const r=data[i];
   document.getElementById('mTitle').textContent=`本月扣款 · ${code}`;
   configAdd(r,plan);
-  if(r.price&&plan){const est=(plan.amt/(r.fx||1))/r.price;document.getElementById('a_shares').value=est.toFixed(r.fx>1.5?4:0);}
+  if(plan&&plan.fee!=null)document.getElementById('a_fee').value=String(plan.fee);
+  if(r.price&&plan){
+    const net=(plan.amt-(Number(plan.fee)||0)*(r.fx||1))/(r.fx||1);
+    const est=net>0?net/r.price:0;
+    document.getElementById('a_shares').value=est>0?Number(est.toFixed(4)):'';
+  }
   prev();
 }
 /* 依類別/是否DCA決定加碼區欄位 */
@@ -1409,8 +1425,8 @@ function saveRow(){
       avg:parseFloat(f_avg.value)||0,prin:prinTWD,note:f_note.value.trim()};
     if(!r.code){alert('請填代碼');return;}
     const isNew=editIdx<0;
-    if(editIdx>=0){r._id=data[editIdx]._id;if(data[editIdx].quoteUpdatedAt&&r.price===data[editIdx].price)r.quoteUpdatedAt=data[editIdx].quoteUpdatedAt;if(data[editIdx].lastUp)r.lastUp=data[editIdx].lastUp;data[editIdx]=r;}  // 保留本月已扣標記
-    else data.push(r);
+    if(editIdx>=0){r._id=data[editIdx]._id;if(data[editIdx].quoteUpdatedAt&&r.price===data[editIdx].price)r.quoteUpdatedAt=data[editIdx].quoteUpdatedAt;r.lastUp=curMonth();data[editIdx]=r;}
+    else{r.lastUp=curMonth();data.push(r);}
     save();closeModal();render();
     // 新標的且沒手填現價 → 立刻嘗試向 Sheet 抓一次，抓不到就提醒去 Sheet 補這檔
     if(isNew&&r.cls!=='現金'&&r.cls!=='貸款'&&(!r.price||r.price<=0)&&sheetUrl){
@@ -1438,13 +1454,23 @@ function delRow(){if(editIdx>=0&&confirm('刪除這個部位？')){data.splice(e
 document.getElementById('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeModal();});
 
 /* ===== DCA setting modal ===== */
+function toggleDcaAutoFields(){
+  const on=document.getElementById('d_auto').checked;
+  document.getElementById('dcaAutoFields').style.display=on?'block':'none';
+  if(on&&!document.getElementById('d_start').value)document.getElementById('d_start').value=curMonth();
+}
 function openDCAEdit(idx){
   dcaEditIdx=idx;
+  const p=idx<0?null:dca[idx];
   document.getElementById('dcaTitle').textContent=idx<0?'新增 DCA 標的':'編輯 DCA 標的';
   document.getElementById('dcaDelBtn').style.display=idx<0?'none':'block';
-  d_code.value=idx<0?'':dca[idx].code;
-  d_amt.value=idx<0?'':dca[idx].amt;
-  d_day.value=idx<0?'':(dca[idx].day||'');
+  d_code.value=p?p.code:'';
+  d_amt.value=p?p.amt:'';
+  d_day.value=p?(p.day||''):'';
+  document.getElementById('d_auto').checked=!!(p&&p.auto);
+  document.getElementById('d_start').value=(p&&p.start)||curMonth();
+  document.getElementById('d_fee').value=(p&&p.fee!=null&&p.fee!==0)?p.fee:'';
+  toggleDcaAutoFields();
   document.getElementById('ovDca').classList.add('show');
 }
 function closeDca(){document.getElementById('ovDca').classList.remove('show');}
@@ -1456,8 +1482,24 @@ function dcaSave(){
     day=parseInt(d_day.value,10);
     if(!(day>=1&&day<=31)){alert('扣款日需為 1–31 的整數');return;}
   }
-  if(dcaEditIdx<0)dca.push({code,amt,day});else dca[dcaEditIdx]={code,amt,day};
-  save();closeDca();renderDCA();
+  const auto=document.getElementById('d_auto').checked;
+  const start=document.getElementById('d_start').value.trim()||curMonth();
+  const feeRaw=document.getElementById('d_fee').value.trim();
+  const fee=feeRaw===''?0:Number(feeRaw);
+  if(auto){
+    if(day==null){alert('啟用自動記錄時，請填寫每月扣款日（1–31）');return;}
+    if(!/^\d{4}-\d{2}$/.test(start)){alert('請選擇有效的開始月份');return;}
+    if(!Number.isFinite(fee)||fee<0){alert('手續費請填入零或正數');return;}
+  }
+  const prev=dcaEditIdx>=0?dca[dcaEditIdx]:null;
+  const item={code,amt,day,auto,start,fee:Number.isFinite(fee)&&fee>=0?fee:0,applied:prev?.applied?[...prev.applied]:[]};
+  if(prev&&auto&&(prev.code!==item.code||prev.start!==item.start)&&item.applied.length){
+    if(!confirm('更換代碼或開始月份，舊期數紀錄會保留以防重複扣款。確定儲存？'))return;
+  }
+  if(dcaEditIdx<0)dca.push(item);else dca[dcaEditIdx]=item;
+  const autoCount=typeof applyDueDCA==='function'?applyDueDCA():0;
+  save();closeDca();render();
+  if(autoCount)showToast(`已自動補記 ${autoCount} 筆定期定額`,null);
 }
 function dcaDel(){if(dcaEditIdx>=0&&confirm('刪除這個 DCA 標的？')){dca.splice(dcaEditIdx,1);save();closeDca();renderDCA();}}
 document.getElementById('ovDca').addEventListener('click',e=>{if(e.target.id==='ovDca')closeDca();});
@@ -1541,7 +1583,9 @@ async function syncPrices(){
     console.groupEnd();
 
     if(hit||yHit)quoteUpdatedAt=new Date().toISOString();
+    const autoDcaCount=typeof applyDueDCA==='function'?applyDueDCA():0;
     save();render();
+    if(autoDcaCount)showToast(`已自動補記 ${autoDcaCount} 筆定期定額`,null);
     setQuoteButton(skip?`✓ 更新 ${hit}+${yHit} 檔（${skip} 檔報價無效已略過）`:`✓ 已更新 ${hit} 檔部位、${yHit} 檔殖利率標的`,false,true);
     setTimeout(()=>{setQuoteButton('更新報價');btn.disabled=false;},2500);
   }catch(err){
@@ -1659,7 +1703,7 @@ function applyImport(){
     if(o.sheetUrl&&!sheetUrl)sheetUrl=o.sheetUrl;   // 手機首次匯入順便帶入 Sheet 網址
     if(typeof o.notes==='string')notes=o.notes;     // 舊備份沒有筆記時保留現有內容
     strategies=nextStrategies;
-    applyDueRecurring();save();
+    applyDueRecurring();if(typeof applyDueDCA==='function')applyDueDCA();save();
     markBackedUp(o.exportedAt||new Date().toISOString());   // 剛匯入的檔案本身就是一份備份
     renderNotes();
     switchView('live');
@@ -1717,18 +1761,29 @@ function recurringDue(r){
   return out;
 }
 function applyDueRecurring(){
+  if(typeof ensureRowIds==='function')ensureRowIds();
   let count=0;
   recurring.forEach(r=>{
     const target=data.find(x=>x.code===r.code&&x.cls===(r.type==='loan'?'貸款':'現金'));
     if(!target)return;
     const pending=recurringDue(r);
     for(const month of pending){
+      const before=clone(data);
       const current=Number(target.shares)||0;
       let next;
       if(r.type==='loan')next=Math.min(0,current+Number(r.amount));
       else next=current+(r.type==='income'?1:-1)*Number(r.amount);
       // loan 已完全清償時也登記為已處理，避免每次載入又觸發。
       target.shares=next;target.prin=next;target.price=1;target.avg=1;target.fx=1;
+      if(!target.lastUp||month>=target.lastUp)target.lastUp=month;
+      if(typeof ensureRowIds==='function'&&typeof PortfolioCore!=='undefined'&&typeof rowId==='function'){
+        ensureRowIds();
+        const changes=PortfolioCore.changes(before,data);
+        if(changes.length){
+          const kind=r.type==='loan'?'貸款自動還本':r.type==='income'?'固定收入':'固定支出';
+          audit.push({id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:`${kind}：${r.name||r.code}`,tradeDate:dueDate(month,r.day),changes});
+        }
+      }
       r.applied=r.applied||[];r.applied.push(month);count++;
     }
   });
@@ -1838,7 +1893,6 @@ function renderNotes(){renderStrat();}
 
 let chartRenderTimer=null;
 function render(){renderViewSel();renderKPI();renderMeta();renderDCA();renderRecurring();renderFilter();renderTable();renderCal();renderYield();if(tab==='analy'){clearTimeout(chartRenderTimer);chartRenderTimer=setTimeout(()=>{refreshAiPreview();if(typeof Chart!=='undefined')renderCharts();},110);}}
-applyDueRecurring();
 render();
 renderNotes();
 checkBackupReminder();
@@ -1850,5 +1904,5 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=11325b5874cd4356"></script><script src="enhancements.js?v=002a72a29a45dd21"></script><script src="cloud-sync.js?v=2847ea62ccce213f"></script><script src="setup-assets.js?v=afd71bad2c4dc327"></script><script src="interface.js?v=7f52453e5871285d"></script><script src="dividends.js?v=39e24ccf868ea0a8"></script></body>
+<script src="portfolio-core.js?v=6c5788215cf92484"></script><script src="enhancements.js?v=97f58625dbcd4a67"></script><script src="cloud-sync.js?v=27b7423f4040a531"></script><script src="setup-assets.js?v=0208fa865fd02296"></script><script src="interface.js?v=c8e6e8668b5a4eea"></script><script src="dividends.js?v=39e24ccf868ea0a8"></script></body>
 </html>

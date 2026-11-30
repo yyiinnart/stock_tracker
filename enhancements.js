@@ -44,10 +44,64 @@ function undoLastTrade(){const i=audit.findLastIndex(a=>!a.checkpoint&&!a.undone
 function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function commitTrade(row,t,input){
   ensureRowIds();const before=clone(data),next=clone(data),r=next.find(r=>r._id===row._id);
-  Object.assign(r,t.result);if(input.direction==='buy')r.lastUp=input.tradeDate.slice(0,7);
+  const tradeMonth=input.tradeDate.slice(0,7);
+  Object.assign(r,t.result);if(!r.lastUp||tradeMonth>=r.lastUp)r.lastUp=tradeMonth;
+  if(input.fixed&&input.direction==='buy'){
+    dca.filter(p=>p.code===r.code).forEach(p=>{p.applied=p.applied||[];if(!p.applied.includes(tradeMonth))p.applied.push(tradeMonth);});
+  }
   const entry={id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:input.direction==='sell'?'減碼':'加碼',tradeDate:input.tradeDate,input,changes:PortfolioCore.changes(before,next)};
   const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);
   data=plan.rows;audit=plan.audit;save();persistNow();closeModal();render();showToast('已儲存，可在操作紀錄核對',()=>undoAuditEntry(audit.findIndex(a=>a.id===entry.id)));
+}
+function dcaDue(p){
+  if(!p||!p.auto||!p.start||!(Number(p.amt)>0)||!Number.isInteger(p.day)||p.day<1||p.day>31)return [];
+  const today=localToday(),out=[];let m=p.start;
+  for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){
+    if(dueDate(m,p.day)>today)continue;
+    if(!(p.applied||[]).includes(m))out.push(m);
+  }
+  return out;
+}
+function dcaSharesForAmount(amt,price,fx,fee=0){
+  const net=amt-fee*fx;
+  if(!(net>0)||!(price>0)||!(fx>0))return 0;
+  const raw=net/(price*fx);
+  const rounded=Number(raw.toFixed(4));
+  return rounded>0?rounded:Number(raw.toFixed(6));
+}
+function applyDueDCA(){
+  if(!isLive())return 0;
+  ensureRowIds();
+  let count=0,dirty=false;
+  for(const p of dca){
+    const pending=dcaDue(p);
+    if(!pending.length)continue;
+    for(const month of pending){
+      const target=data.find(x=>x.code===p.code&&!['現金','貸款'].includes(x.cls));
+      if(!target||!(target.price>0)||!(target.fx>0)||target.prin==null||!Number.isFinite(target.prin))continue;
+      const alreadyRecorded=audit.some(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.some(c=>c.id===target._id)&&PortfolioCore.tradeInput(a)?.direction==='buy'&&(a.input?.tradeDate||a.tradeDate||'').slice(0,7)===month);
+      if(alreadyRecorded){p.applied=p.applied||[];if(!p.applied.includes(month)){p.applied.push(month);dirty=true;}continue;}
+      const amt=Number(p.amt),fee=Number(p.fee)||0;
+      const shares=dcaSharesForAmount(amt,target.price,target.fx,fee);
+      if(!(shares>0))continue;
+      const tradeDate=dueDate(month,p.day);
+      const trade=PortfolioCore.trade(target,{direction:'buy',shares,price:null,fee,total:amt});
+      const before=clone(data),next=clone(data),r=next.find(x=>x._id===target._id);
+      Object.assign(r,trade.result);
+      if(!r.lastUp||month>=r.lastUp)r.lastUp=month;
+      const input={source:'定期定額自動記錄',kind:'trade',direction:'buy',fixed:true,tradeDate,shares,fx:trade.fx,fee:trade.fee,feeTWD:trade.feeTWD,currency:trade.currency,gross:trade.gross,price:trade.price,total:trade.total,cost:trade.cost};
+      const entry={id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:'加碼',tradeDate,input,changes:PortfolioCore.changes(before,next)};
+      try{
+        const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);
+        data=plan.rows;audit=plan.audit;
+      }catch(e){
+        data=next;audit.push(entry);
+      }
+      p.applied=p.applied||[];p.applied.push(month);count++;dirty=true;
+    }
+  }
+  if(dirty)save();
+  return count;
 }
 function applyAuditRevision(index,replacement){
   const old=audit[index],before=clone(data),oldInput=clone(old.input||null),plan=PortfolioCore.revise(data,audit,index,replacement);

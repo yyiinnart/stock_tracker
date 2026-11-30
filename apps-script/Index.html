@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="301f1f23c7831c18">
+<meta name="app-version" content="9a02ff03b8fdb2d7">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -628,6 +628,11 @@ body:has(.audit-trade-form) #toast{visibility:hidden;transition:none}
 .comparison-endpoint-label{color:var(--ink2);font-size:12px}
 @media(max-width:760px){.comparison-baseline{align-items:center;column-gap:8px}.comparison-endpoint{flex:1 1 100%}.comparison-baseline .comparison-endpoint .snapshot-stepper{width:100%;min-width:0;flex-basis:auto}.comparison-baseline>span[aria-hidden]{display:none}}
 
+.month-modified-mark{display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1;padding:2px 6px;border-radius:3px;color:var(--gain);background:rgba(46,204,113,.14)}
+.dca-auto-toggle{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
+.dca-auto-toggle input{width:auto!important;min-height:0!important;accent-color:var(--accent);margin:0}
+.dca-auto-tag{font-size:11px;margin-left:8px;padding:1px 6px;border-radius:4px;color:var(--gain);background:rgba(46,204,113,.12)}
+
 </style>
 </head>
 <body>
@@ -721,6 +726,14 @@ body:has(.audit-trade-form) #toast{visibility:hidden;transition:none}
     <div class="card">
       <h2>個股損益<span class="tag">P&amp;L · TWD</span></h2><div class="chartbox tall"><canvas id="barPnl"></canvas></div>
     </div>
+    <div class="card">
+      <h2>交給 AI 分析</h2>
+      <div class="hint" style="margin-bottom:12px">在本機整理分析資料，不直接連接外部 AI。確認內容後可複製到 AI 聊天室，或下載文字檔；不包含 Google Sheet 連線網址。</div>
+      <div class="fg"><label>想請 AI 著重分析什麼？</label><input id="aiQuestion" placeholder="例如：分析資產配置、貸款壓力、每月現金流和再平衡建議" value="分析資產配置、集中風險、負債、每月固定收支及改善建議" oninput="scheduleAiPreview()"></div>
+      <label style="font-size:12px"><input id="aiIncludeHistory" type="checkbox" checked onchange="refreshAiPreview()"> 包含歷史快照（月末摘要，不含逐筆個資）</label>
+      <textarea id="aiOutput" class="notepad" style="margin-top:10px;min-height:220px;font-family:var(--mono);font-size:11px" readonly></textarea>
+      <div class="toolbar" style="margin-top:10px"><button class="btn primary" onclick="copyAiReport()">複製分析資料與提示詞</button><button class="btn" onclick="downloadAiReport()">下載 .txt</button><button class="btn" onclick="refreshAiPreview()">重新產生</button></div>
+    </div>
     </div><div id="analysisIncome">
     <div class="card">
       <h2>配息行事曆<span class="act"><button class="text-btn" onclick="openIncomeImport()">從庫存加入</button></span></h2>
@@ -742,16 +755,8 @@ body:has(.audit-trade-form) #toast{visibility:hidden;transition:none}
       <h2>操作策略<button class="text-btn" id="stratToggle" onclick="toggleStrat()" aria-label="展開或收合操作策略">展開</button></h2>
       <div id="stratMap" style="display:none"><div class="strategy-switch-row"><div class="sector-switch" role="group" aria-label="操作策略板塊"><button type="button" onclick="stepStrategyGroup(-1)" aria-label="上一個策略板塊">‹</button><span id="strategyGroupLabel" aria-live="polite"></span><button type="button" onclick="stepStrategyGroup(1)" aria-label="下一個策略板塊">›</button></div><div id="strategyGroupActions"></div></div><div id="strategyGroupContent"></div></div>
     </div>
-    <div class="card">
-      <h2>交給 AI 分析</h2>
-      <div class="hint" style="margin-bottom:12px">在本機整理分析資料，不直接連接外部 AI。確認內容後可複製到 AI 聊天室，或下載文字檔；不包含 Google Sheet 連線網址。</div>
-      <div class="fg"><label>想請 AI 著重分析什麼？</label><input id="aiQuestion" placeholder="例如：分析資產配置、貸款壓力、每月現金流和再平衡建議" value="分析資產配置、集中風險、負債、每月固定收支及改善建議" oninput="scheduleAiPreview()"></div>
-      <label style="font-size:12px"><input id="aiIncludeHistory" type="checkbox" checked onchange="refreshAiPreview()"> 包含歷史快照（月末摘要，不含逐筆個資）</label>
-      <textarea id="aiOutput" class="notepad" style="margin-top:10px;min-height:220px;font-family:var(--mono);font-size:11px" readonly></textarea>
-      <div class="toolbar" style="margin-top:10px"><button class="btn primary" onclick="copyAiReport()">複製分析資料與提示詞</button><button class="btn" onclick="downloadAiReport()">下載 .txt</button><button class="btn" onclick="refreshAiPreview()">重新產生</button></div>
-    </div>
   </div></div>
-  <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><div class="audit-list-tools"><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示已撤銷</button><button type="button" class="icon-action" id="purgeCancelledAudit" data-icon="trash" title="清除已撤銷紀錄" aria-label="清除已撤銷紀錄" onclick="purgeCancelledAudit()"></button></div></div><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
+  <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><div class="audit-list-tools"><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示已撤銷</button><button type="button" class="icon-action" id="purgeCancelledAudit" data-icon="trash" title="清除已撤銷紀錄" aria-label="清除已撤銷紀錄" onclick="purgeCancelledAudit()"></button><button type="button" class="text-btn danger" id="purgeAllAudit" style="margin-left:0" onclick="purgeAllAudit()">清空全部</button></div></div><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
   <section class="page" id="page-plans"><p class="page-intro">定期投資與每月收支集中管理。規則在開啟頁面時補記到期月份。</p>    <div class="card" id="dcaCard">
       <div class="dca-head">
         <h2 style="flex:1">定期定額快捷</h2>
@@ -879,6 +884,13 @@ body:has(.audit-trade-form) #toast{visibility:hidden;transition:none}
     <div class="fg"><label>代碼</label><input id="d_code" placeholder="例 0050"><div class="hint">需與持倉代碼一致才會自動帶入持股</div></div>
     <div class="fg"><label>每月扣款金額 (TWD)</label><input id="d_amt" type="number" step="any" placeholder="例 12000"></div>
     <div class="fg"><label>每月扣款日</label><input id="d_day" type="number" min="1" max="31" step="1" placeholder="例 6（可留空）"><div class="hint">1–31；遇當月沒有該日（如 31 日）視為當月最後一天</div></div>
+    <div class="fg"><label class="dca-auto-toggle"><input type="checkbox" id="d_auto" onchange="toggleDcaAutoFields()"> 啟用到期自動記錄</label><div class="hint">到期後於開啟頁面時依當時現價計算股數（保留小數零股）並寫入操作紀錄；若當月已有買進則不重複扣款。</div></div>
+    <div id="dcaAutoFields" style="display:none">
+      <div class="frow">
+        <div class="fg"><label for="d_start">開始月份</label><input id="d_start" type="month"></div>
+        <div class="fg"><label for="d_fee">每次手續費（選填）</label><input id="d_fee" type="number" min="0" step="any" placeholder="0"><div class="hint">同該標的幣別，含於扣款金額內</div></div>
+      </div>
+    </div>
     <div class="modal-actions">
       <button class="btn danger" id="dcaDelBtn" onclick="dcaDel()">刪除</button>
       <button class="btn" onclick="closeDca()">取消</button>
@@ -1349,9 +1361,10 @@ function renderDCA(){
       const overdue=!done&&now.getDate()>=eff;
       dayTxt=`<span style="font-size:11px;margin-left:8px;color:${overdue?'var(--loss)':'var(--ink3)'}">每月${p.day}日${overdue?' · 已到扣款日':''}</span>`;
     }
+    const autoTxt=p.auto?`<span class="dca-auto-tag">自動記錄${p.applied?.length?` · 已記 ${p.applied.length} 期`:''}</span>`:'';
     return `<div class="dca-row">
       <div class="dr-code">${p.code}${badge}</div>
-      <div class="dr-amt">月扣 ${p.amt.toLocaleString()}${usd}${dayTxt}</div>
+      <div class="dr-amt">月扣 ${p.amt.toLocaleString()}${usd}${dayTxt}${autoTxt}</div>
       <div class="dr-hold">${hold}</div>
       <div class="dr-act">
         <button class="mini-btn go" onclick="openDCA('${p.code}')">本月扣款 ＋</button>
@@ -1360,13 +1373,15 @@ function renderDCA(){
 }
 function markDCA(code){
   const r=data.find(x=>x.code===code);if(!r)return;
-  r.lastUp=upThisMonth(r)?null:curMonth();
-  save();render();
+  const fn=()=>{r.lastUp=upThisMonth(r)?null:curMonth();};
+  if(typeof recordAction==='function'&&isLive()&&r._id){recordAction(fn,'扣款狀態更新',null);renderDCA();return;}
+  fn();save();render();
 }
 function toggleMarkRow(i){
   const r=data[i];if(!r)return;
-  r.lastUp=upThisMonth(r)?null:curMonth();
-  save();render();
+  const fn=()=>{r.lastUp=upThisMonth(r)?null:curMonth();};
+  if(typeof recordAction==='function'&&isLive()&&r._id){recordAction(fn,'扣款狀態更新',null);renderDCA();return;}
+  fn();save();render();
 }
 function renderFilter(){
   const arr=curData();const cls=['全部',...new Set(arr.map(r=>r.cls))];if(!cls.includes(filter))filter='全部';
@@ -1776,8 +1791,9 @@ function renderMarkBtn(){
 }
 function toggleMark(){
   if(editIdx<0)return;const r=data[editIdx];
-  r.lastUp=upThisMonth(r)?null:curMonth();
-  save();renderMarkBtn();render();
+  const fn=()=>{r.lastUp=upThisMonth(r)?null:curMonth();};
+  if(typeof recordAction==='function'&&isLive()&&r._id){recordAction(fn,'扣款狀態更新',null);renderMarkBtn();renderDCA();return;}
+  fn();save();renderMarkBtn();render();
 }
 function openDCA(code){
   let i=data.findIndex(x=>x.code===code);
@@ -1786,7 +1802,12 @@ function openDCA(code){
   const plan=dca.find(p=>p.code===code);const r=data[i];
   document.getElementById('mTitle').textContent=`本月扣款 · ${code}`;
   configAdd(r,plan);
-  if(r.price&&plan){const est=(plan.amt/(r.fx||1))/r.price;document.getElementById('a_shares').value=est.toFixed(r.fx>1.5?4:0);}
+  if(plan&&plan.fee!=null)document.getElementById('a_fee').value=String(plan.fee);
+  if(r.price&&plan){
+    const net=(plan.amt-(Number(plan.fee)||0)*(r.fx||1))/(r.fx||1);
+    const est=net>0?net/r.price:0;
+    document.getElementById('a_shares').value=est>0?Number(est.toFixed(4)):'';
+  }
   prev();
 }
 /* 依類別/是否DCA決定加碼區欄位 */
@@ -1896,8 +1917,8 @@ function saveRow(){
       avg:parseFloat(f_avg.value)||0,prin:prinTWD,note:f_note.value.trim()};
     if(!r.code){alert('請填代碼');return;}
     const isNew=editIdx<0;
-    if(editIdx>=0){r._id=data[editIdx]._id;if(data[editIdx].quoteUpdatedAt&&r.price===data[editIdx].price)r.quoteUpdatedAt=data[editIdx].quoteUpdatedAt;if(data[editIdx].lastUp)r.lastUp=data[editIdx].lastUp;data[editIdx]=r;}  // 保留本月已扣標記
-    else data.push(r);
+    if(editIdx>=0){r._id=data[editIdx]._id;if(data[editIdx].quoteUpdatedAt&&r.price===data[editIdx].price)r.quoteUpdatedAt=data[editIdx].quoteUpdatedAt;r.lastUp=curMonth();data[editIdx]=r;}
+    else{r.lastUp=curMonth();data.push(r);}
     save();closeModal();render();
     // 新標的且沒手填現價 → 立刻嘗試向 Sheet 抓一次，抓不到就提醒去 Sheet 補這檔
     if(isNew&&r.cls!=='現金'&&r.cls!=='貸款'&&(!r.price||r.price<=0)&&sheetUrl){
@@ -1925,13 +1946,23 @@ function delRow(){if(editIdx>=0&&confirm('刪除這個部位？')){data.splice(e
 document.getElementById('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeModal();});
 
 /* ===== DCA setting modal ===== */
+function toggleDcaAutoFields(){
+  const on=document.getElementById('d_auto').checked;
+  document.getElementById('dcaAutoFields').style.display=on?'block':'none';
+  if(on&&!document.getElementById('d_start').value)document.getElementById('d_start').value=curMonth();
+}
 function openDCAEdit(idx){
   dcaEditIdx=idx;
+  const p=idx<0?null:dca[idx];
   document.getElementById('dcaTitle').textContent=idx<0?'新增 DCA 標的':'編輯 DCA 標的';
   document.getElementById('dcaDelBtn').style.display=idx<0?'none':'block';
-  d_code.value=idx<0?'':dca[idx].code;
-  d_amt.value=idx<0?'':dca[idx].amt;
-  d_day.value=idx<0?'':(dca[idx].day||'');
+  d_code.value=p?p.code:'';
+  d_amt.value=p?p.amt:'';
+  d_day.value=p?(p.day||''):'';
+  document.getElementById('d_auto').checked=!!(p&&p.auto);
+  document.getElementById('d_start').value=(p&&p.start)||curMonth();
+  document.getElementById('d_fee').value=(p&&p.fee!=null&&p.fee!==0)?p.fee:'';
+  toggleDcaAutoFields();
   document.getElementById('ovDca').classList.add('show');
 }
 function closeDca(){document.getElementById('ovDca').classList.remove('show');}
@@ -1943,8 +1974,24 @@ function dcaSave(){
     day=parseInt(d_day.value,10);
     if(!(day>=1&&day<=31)){alert('扣款日需為 1–31 的整數');return;}
   }
-  if(dcaEditIdx<0)dca.push({code,amt,day});else dca[dcaEditIdx]={code,amt,day};
-  save();closeDca();renderDCA();
+  const auto=document.getElementById('d_auto').checked;
+  const start=document.getElementById('d_start').value.trim()||curMonth();
+  const feeRaw=document.getElementById('d_fee').value.trim();
+  const fee=feeRaw===''?0:Number(feeRaw);
+  if(auto){
+    if(day==null){alert('啟用自動記錄時，請填寫每月扣款日（1–31）');return;}
+    if(!/^\d{4}-\d{2}$/.test(start)){alert('請選擇有效的開始月份');return;}
+    if(!Number.isFinite(fee)||fee<0){alert('手續費請填入零或正數');return;}
+  }
+  const prev=dcaEditIdx>=0?dca[dcaEditIdx]:null;
+  const item={code,amt,day,auto,start,fee:Number.isFinite(fee)&&fee>=0?fee:0,applied:prev?.applied?[...prev.applied]:[]};
+  if(prev&&auto&&(prev.code!==item.code||prev.start!==item.start)&&item.applied.length){
+    if(!confirm('更換代碼或開始月份，舊期數紀錄會保留以防重複扣款。確定儲存？'))return;
+  }
+  if(dcaEditIdx<0)dca.push(item);else dca[dcaEditIdx]=item;
+  const autoCount=typeof applyDueDCA==='function'?applyDueDCA():0;
+  save();closeDca();render();
+  if(autoCount)showToast(`已自動補記 ${autoCount} 筆定期定額`,null);
 }
 function dcaDel(){if(dcaEditIdx>=0&&confirm('刪除這個 DCA 標的？')){dca.splice(dcaEditIdx,1);save();closeDca();renderDCA();}}
 document.getElementById('ovDca').addEventListener('click',e=>{if(e.target.id==='ovDca')closeDca();});
@@ -2028,7 +2075,9 @@ async function syncPrices(){
     console.groupEnd();
 
     if(hit||yHit)quoteUpdatedAt=new Date().toISOString();
+    const autoDcaCount=typeof applyDueDCA==='function'?applyDueDCA():0;
     save();render();
+    if(autoDcaCount)showToast(`已自動補記 ${autoDcaCount} 筆定期定額`,null);
     setQuoteButton(skip?`✓ 更新 ${hit}+${yHit} 檔（${skip} 檔報價無效已略過）`:`✓ 已更新 ${hit} 檔部位、${yHit} 檔殖利率標的`,false,true);
     setTimeout(()=>{setQuoteButton('更新報價');btn.disabled=false;},2500);
   }catch(err){
@@ -2146,7 +2195,7 @@ function applyImport(){
     if(o.sheetUrl&&!sheetUrl)sheetUrl=o.sheetUrl;   // 手機首次匯入順便帶入 Sheet 網址
     if(typeof o.notes==='string')notes=o.notes;     // 舊備份沒有筆記時保留現有內容
     strategies=nextStrategies;
-    applyDueRecurring();save();
+    applyDueRecurring();if(typeof applyDueDCA==='function')applyDueDCA();save();
     markBackedUp(o.exportedAt||new Date().toISOString());   // 剛匯入的檔案本身就是一份備份
     renderNotes();
     switchView('live');
@@ -2204,18 +2253,29 @@ function recurringDue(r){
   return out;
 }
 function applyDueRecurring(){
+  if(typeof ensureRowIds==='function')ensureRowIds();
   let count=0;
   recurring.forEach(r=>{
     const target=data.find(x=>x.code===r.code&&x.cls===(r.type==='loan'?'貸款':'現金'));
     if(!target)return;
     const pending=recurringDue(r);
     for(const month of pending){
+      const before=clone(data);
       const current=Number(target.shares)||0;
       let next;
       if(r.type==='loan')next=Math.min(0,current+Number(r.amount));
       else next=current+(r.type==='income'?1:-1)*Number(r.amount);
       // loan 已完全清償時也登記為已處理，避免每次載入又觸發。
       target.shares=next;target.prin=next;target.price=1;target.avg=1;target.fx=1;
+      if(!target.lastUp||month>=target.lastUp)target.lastUp=month;
+      if(typeof ensureRowIds==='function'&&typeof PortfolioCore!=='undefined'&&typeof rowId==='function'){
+        ensureRowIds();
+        const changes=PortfolioCore.changes(before,data);
+        if(changes.length){
+          const kind=r.type==='loan'?'貸款自動還本':r.type==='income'?'固定收入':'固定支出';
+          audit.push({id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:`${kind}：${r.name||r.code}`,tradeDate:dueDate(month,r.day),changes});
+        }
+      }
       r.applied=r.applied||[];r.applied.push(month);count++;
     }
   });
@@ -2325,7 +2385,6 @@ function renderNotes(){renderStrat();}
 
 let chartRenderTimer=null;
 function render(){renderViewSel();renderKPI();renderMeta();renderDCA();renderRecurring();renderFilter();renderTable();renderCal();renderYield();if(tab==='analy'){clearTimeout(chartRenderTimer);chartRenderTimer=setTimeout(()=>{refreshAiPreview();if(typeof Chart!=='undefined')renderCharts();},110);}}
-applyDueRecurring();
 render();
 renderNotes();
 checkBackupReminder();
@@ -2435,7 +2494,8 @@ try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById(
         if(!state)throw Error('交易所需部位已不存在，無法重算');
         const calc=trade({...state,fx:t.fx},{...t,total:t.fixed?t.total:null});
         state={...state,...calc.result};
-        if(t.direction==='buy')state.lastUp=t.tradeDate?t.tradeDate.slice(0,7):c.after.lastUp;
+        const m=t.tradeDate?t.tradeDate.slice(0,7):c.after.lastUp;
+        if(m&&(!state.lastUp||m>=state.lastUp))state.lastUp=m;
         if(!e.originalInput)e.originalInput=copy(e.input);
         e.input={...e.input,...calc};delete e.input.result;
         controlled.add('shares');controlled.add('prin');controlled.add('avg');controlled.add('lastUp');
@@ -2570,10 +2630,64 @@ function undoLastTrade(){const i=audit.findLastIndex(a=>!a.checkpoint&&!a.undone
 function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function commitTrade(row,t,input){
   ensureRowIds();const before=clone(data),next=clone(data),r=next.find(r=>r._id===row._id);
-  Object.assign(r,t.result);if(input.direction==='buy')r.lastUp=input.tradeDate.slice(0,7);
+  const tradeMonth=input.tradeDate.slice(0,7);
+  Object.assign(r,t.result);if(!r.lastUp||tradeMonth>=r.lastUp)r.lastUp=tradeMonth;
+  if(input.fixed&&input.direction==='buy'){
+    dca.filter(p=>p.code===r.code).forEach(p=>{p.applied=p.applied||[];if(!p.applied.includes(tradeMonth))p.applied.push(tradeMonth);});
+  }
   const entry={id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:input.direction==='sell'?'減碼':'加碼',tradeDate:input.tradeDate,input,changes:PortfolioCore.changes(before,next)};
   const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);
   data=plan.rows;audit=plan.audit;save();persistNow();closeModal();render();showToast('已儲存，可在操作紀錄核對',()=>undoAuditEntry(audit.findIndex(a=>a.id===entry.id)));
+}
+function dcaDue(p){
+  if(!p||!p.auto||!p.start||!(Number(p.amt)>0)||!Number.isInteger(p.day)||p.day<1||p.day>31)return [];
+  const today=localToday(),out=[];let m=p.start;
+  for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){
+    if(dueDate(m,p.day)>today)continue;
+    if(!(p.applied||[]).includes(m))out.push(m);
+  }
+  return out;
+}
+function dcaSharesForAmount(amt,price,fx,fee=0){
+  const net=amt-fee*fx;
+  if(!(net>0)||!(price>0)||!(fx>0))return 0;
+  const raw=net/(price*fx);
+  const rounded=Number(raw.toFixed(4));
+  return rounded>0?rounded:Number(raw.toFixed(6));
+}
+function applyDueDCA(){
+  if(!isLive())return 0;
+  ensureRowIds();
+  let count=0,dirty=false;
+  for(const p of dca){
+    const pending=dcaDue(p);
+    if(!pending.length)continue;
+    for(const month of pending){
+      const target=data.find(x=>x.code===p.code&&!['現金','貸款'].includes(x.cls));
+      if(!target||!(target.price>0)||!(target.fx>0)||target.prin==null||!Number.isFinite(target.prin))continue;
+      const alreadyRecorded=audit.some(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.some(c=>c.id===target._id)&&PortfolioCore.tradeInput(a)?.direction==='buy'&&(a.input?.tradeDate||a.tradeDate||'').slice(0,7)===month);
+      if(alreadyRecorded){p.applied=p.applied||[];if(!p.applied.includes(month)){p.applied.push(month);dirty=true;}continue;}
+      const amt=Number(p.amt),fee=Number(p.fee)||0;
+      const shares=dcaSharesForAmount(amt,target.price,target.fx,fee);
+      if(!(shares>0))continue;
+      const tradeDate=dueDate(month,p.day);
+      const trade=PortfolioCore.trade(target,{direction:'buy',shares,price:null,fee,total:amt});
+      const before=clone(data),next=clone(data),r=next.find(x=>x._id===target._id);
+      Object.assign(r,trade.result);
+      if(!r.lastUp||month>=r.lastUp)r.lastUp=month;
+      const input={source:'定期定額自動記錄',kind:'trade',direction:'buy',fixed:true,tradeDate,shares,fx:trade.fx,fee:trade.fee,feeTWD:trade.feeTWD,currency:trade.currency,gross:trade.gross,price:trade.price,total:trade.total,cost:trade.cost};
+      const entry={id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:'加碼',tradeDate,input,changes:PortfolioCore.changes(before,next)};
+      try{
+        const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);
+        data=plan.rows;audit=plan.audit;
+      }catch(e){
+        data=next;audit.push(entry);
+      }
+      p.applied=p.applied||[];p.applied.push(month);count++;dirty=true;
+    }
+  }
+  if(dirty)save();
+  return count;
 }
 function applyAuditRevision(index,replacement){
   const old=audit[index],before=clone(data),oldInput=clone(old.input||null),plan=PortfolioCore.revise(data,audit,index,replacement);
@@ -2648,7 +2762,7 @@ function persistCloudMeta(){saveDirty=true;persistNow();}
 function callCloud(method,...args){if(syncConnection)return callDriveService(syncConnection,method,args);return new Promise((resolve,reject)=>{if(!cloudAvailable())return reject(Error('請從已部署的私人網頁開啟'));let done=false;const timer=setTimeout(()=>{done=true;reject(Error('連線逾時，資料留在本機；稍後可重試'));},25000);const ok=value=>{if(!done){done=true;clearTimeout(timer);resolve(value);}};const fail=e=>{if(!done){done=true;clearTimeout(timer);reject(Error(e.message||'連線失敗'));}};google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[method](...args);});}
 function formOpen(){return !!document.querySelector('.ov.show')||document.getElementById('extraDialog')?.open;}
 function openCloud(){if(!cloudAvailable()){openExtra('啟用跨裝置同步','<p>本機版可正常記錄與比較。跨裝置同步請依專案的 CLOUD_SETUP.md 完成私人 Google 部署，再讓電腦與手機開啟同一網址、登入同一 Google 帳號。</p><p>首次使用：在本機匯出備份，再到私人網頁匯入。持倉資料不會隨程式部署上傳。</p>');return;}
-openExtra('雲端同步',`<p>狀態：${safeText(document.getElementById('cloudState').textContent)}</p><p>最後同步：${safeText(cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未同步')}</p><p>有實際編修或更新報價後才同步；<p>開啟頁面或切回分頁時會先檢查雲端版本；有實際編修或更新報價後也會自動同步。</p>。</p><button class="btn" onclick="document.getElementById('extraDialog').close();syncCloud(true)">立即同步／檢查版本</button>`);}
+openExtra('雲端同步',`<p>狀態：${safeText(document.getElementById('cloudState').textContent)}</p><p>最後同步：${safeText(cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未同步')}</p><p><p>開啟頁面或切回分頁時會先檢查雲端版本；有實際編修或更新報價後也會自動同步。</p><button class="btn" onclick="document.getElementById('extraDialog').close();syncCloud(true)">立即同步／檢查版本</button>`);}
 function showCloudConflict(remote){
 cloudConflict=remote;
 const localHas=portfolioHasData(portfolioPayload()),remoteHas=portfolioHasData(remote.payload);
@@ -2718,7 +2832,7 @@ function showAnalysis(name){
   for(const [key,id] of Object.entries({compare:'comparisonPanel',charts:'analysisCharts',income:'analysisIncome'}))document.getElementById(id).hidden=key!==name;
   document.querySelectorAll('[data-analysis]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.analysis===name)));
   if(name==='compare')refreshComparison();
-  if(name==='charts'&&typeof Chart!=='undefined')requestAnimationFrame(()=>renderCharts());
+  if(name==='charts'){refreshAiPreview();if(typeof Chart!=='undefined')requestAnimationFrame(()=>renderCharts());}
 }
 function focusSetting(id){setTab('settings');const el=document.getElementById(id);el.scrollIntoView({block:'start',behavior:'instant'});el.focus({preventScroll:true});}
 openCloud=function(){focusSetting('cloudPanel');};
@@ -2769,7 +2883,7 @@ renderTable=function(){
   document.querySelectorAll('#hbody tr[data-idx]').forEach(tr=>{
     const i=Number(tr.dataset.idx),r=arr[i],simple=['現金','貸款'].includes(r.cls),c=isLive()&&!simple?priceChange(r,key):null;
     tr.style.setProperty('--category',CLR[r.cls]||'#c9ced8');tr.removeAttribute('onclick');tr.classList.remove('clickable');
-    tr.cells[0].innerHTML=`<button class="position-name" onclick="showPosition(${i})" aria-label="${safeText(r.code)} 詳情"><span class="code">${safeText(r.name||r.code)}</span><small><span class="position-code">${safeText(r.code)}</span><span class="category-label">${safeText(r.cls)}</span></small></button>${isLive()?`<div class="position-actions">${simple?iconAction('edit','更新餘額',`openEdit(${i})`):iconAction('plus','加碼',`openTrade(${i},'buy')`)+iconAction('minus','減碼',`openTrade(${i},'sell')`)}${iconAction('more','更多操作',`positionMore(${i})`)}</div>`:''}`;
+    tr.cells[0].innerHTML=`<button class="position-name" onclick="showPosition(${i})" aria-label="${safeText(r.code)} 詳情"><span class="code">${safeText(r.name||r.code)}</span><small><span class="position-code">${safeText(r.code)}</span><span class="category-label">${safeText(r.cls)}</span>${isLive()&&upThisMonth(r)?'<span class="month-modified-mark" title="本月已修改" aria-label="本月已修改">✓</span>':''}</small></button>${isLive()?`<div class="position-actions">${simple?iconAction('edit','更新餘額',`openEdit(${i})`):iconAction('plus','加碼',`openTrade(${i},'buy')`)+iconAction('minus','減碼',`openTrade(${i},'sell')`)}${iconAction('more','更多操作',`positionMore(${i})`)}</div>`:''}`;
 
     tr.cells[3].innerHTML=simple?'<span class="price-unit">'+safeText(r.cls)+'</span>':`<span class="cell-label">${isLive()?'現價':'快照價'} · ${r.fx>1.5?'USD':'TWD'}</span><span class="price-main">${numberText(r.price)}</span>${isLive()?`<span class="price-change ${c?.delta>0?'pos':c?.delta<0?'neg':''}">${changeLabel(c)}</span>`:''}`;
     tr.cells[4].insertAdjacentHTML('afterbegin',`<span class="cell-label">${r.cls==='貸款'?'剩餘欠款':'市值'} · TWD</span>`);
@@ -2781,7 +2895,7 @@ renderTable=function(){
   if(tab==='records')renderAuditPage();
   if(tab==='analy'&&analysisSection==='compare')refreshComparison();
 };
-function showPosition(i){const r=curData()[i];if(!r)return;const c=priceChange(r,latestBaseline());openExtra(r.code+' '+r.name+(isLive()?'':' · '+fmtLabel(viewKey)),`<p>${isLive()?'現價':'快照價'} ${numberText(r.price)} ${r.fx>1.5?'USD':'TWD'}${isLive()&&c?' · '+changeLabel(c):''}</p><dl class="position-detail">${[['股數／餘額',r.shares],['平均成本',r.avg],['本金 TWD',r.prin],['匯率',r.fx],['市值 TWD',mv(r)],['損益 TWD',pnl(r)]].map(([k,v])=>`<div><dt>${k}</dt><dd>${numberText(v)}</dd></div>`).join('')}</dl><p class="muted">${safeText(r.note||'尚無備註')}</p><p class="muted">報價取得：${safeText(r.quoteUpdatedAt?new Date(r.quoteUpdatedAt).toLocaleString('zh-TW'):'尚無時間紀錄')}</p>${isLive()?`<div class="detail-actions">${['現金','貸款'].includes(r.cls)?iconAction('edit','更新餘額',`closeExtra();openEdit(${i})`):iconAction('plus','加碼',`closeExtra();openTrade(${i},'buy')`)+iconAction('minus','減碼',`closeExtra();openTrade(${i},'sell')`)}${iconAction('more','更多操作',`positionMore(${i})`)}</div>`:''}`);}
+function showPosition(i){const r=curData()[i];if(!r)return;const c=priceChange(r,latestBaseline());openExtra(r.code+' '+r.name+(isLive()?'':' · '+fmtLabel(viewKey)),`<p>${isLive()?'現價':'快照價'} ${numberText(r.price)} ${r.fx>1.5?'USD':'TWD'}${isLive()&&c?' · '+changeLabel(c):''}</p><dl class="position-detail">${[['股數／餘額',r.shares],['平均成本',r.avg],['本金 TWD',r.prin],['匯率',r.fx],['市值 TWD',mv(r)],['損益 TWD',pnl(r)]].map(([k,v])=>`<div><dt>${k}</dt><dd>${numberText(v)}</dd></div>`).join('')}</dl><p class="muted">${safeText(r.note||'尚無備註')}</p><p class="muted">報價取得：${safeText(r.quoteUpdatedAt?new Date(r.quoteUpdatedAt).toLocaleString('zh-TW'):'尚無時間紀錄')}</p>${isLive()&&upThisMonth(r)?'<p class="muted">本月狀態：✓ 本月已修改</p>':''}${isLive()?`<div class="detail-actions">${['現金','貸款'].includes(r.cls)?iconAction('edit','更新餘額',`closeExtra();openEdit(${i})`):iconAction('plus','加碼',`closeExtra();openTrade(${i},'buy')`)+iconAction('minus','減碼',`closeExtra();openTrade(${i},'sell')`)}${iconAction('more','更多操作',`positionMore(${i})`)}</div>`:''}`);}
 function openAuditForRow(i){openAudit(data[i]?._id);}
 openAudit=function(id){setTab('records');document.getElementById('auditSearch').value=id?(data.find(r=>r._id===id)?.code||audit.flatMap(a=>a.changes||[]).find(c=>c.id===id)?.after?.code||''):'';document.getElementById('auditDate').value='';renderAuditPage();};
 function clearAuditFilters(){document.getElementById('auditSearch').value='';document.getElementById('auditDate').value='';renderAuditPage();}
@@ -2804,7 +2918,7 @@ function auditSummary(a){
 function renderAuditPage(){
   const entries=audit.map((a,index)=>({a,index})).filter(({a})=>!a.checkpoint&&auditMatches(a)&&(showCancelledAudit||!cancelledAudit(a))).sort((x,y)=>auditDay(y.a).localeCompare(auditDay(x.a))||y.index-x.index);
   const toggle=document.getElementById('showCancelledAudit');toggle.setAttribute('aria-pressed',String(showCancelledAudit));toggle.textContent=showCancelledAudit?'隱藏已撤銷':'顯示已撤銷';
-  const purge=document.getElementById('purgeCancelledAudit'),count=cancelledRoots().length;purge.disabled=!count;purge.title=`永久清除符合篩選的 ${count} 筆已撤銷紀錄`;purge.setAttribute('aria-label',purge.title);
+  const purge=document.getElementById('purgeCancelledAudit'),count=cancelledRoots().length;purge.disabled=!count;purge.title=`永久清除符合篩選的 ${count} 筆已撤銷紀錄`;purge.setAttribute('aria-label',purge.title);const all=document.getElementById('purgeAllAudit');if(all){const total=audit.filter(a=>!a.checkpoint).length;all.disabled=!total;all.title=`永久清空全部 ${total} 筆操作紀錄`;}
   document.getElementById('auditList').innerHTML=entries.length?entries.map(({a,index})=>{
     const actionable=!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.length===1,editable=actionable&&!!PortfolioCore.tradeInput(a),r=auditPosition(a),t=PortfolioCore.tradeInput(a);
     const kind=t?(t.direction==='sell'?'−':'＋'):a.revisionOf?'修改':a.undoOf?'撤銷':a.label;
@@ -2827,6 +2941,15 @@ function auditCompactDetails(a){
 }
 function purgeAuditEntry(index){const a=audit[index];if(a)purgeAuditRecords([a.id]);}
 function purgeCancelledAudit(){purgeAuditRecords(cancelledRoots().map(a=>a.id));}
+function purgeAllAudit(){
+  const n=audit.filter(a=>!a.checkpoint).length;
+  if(!n){alert('目前沒有操作紀錄');return;}
+  if(!confirm(`將永久刪除全部 ${n} 筆操作紀錄（包含尚未撤銷的交易）。\n持倉數字不變，但這些交易之後將無法再修改或撤銷。\n這項刪除無法復原。`))return;
+  if(!confirm('再確認一次：真的要清空所有操作紀錄嗎？\n系統會先自動下載一份備份檔。'))return;
+  try{download(new Blob([JSON.stringify({...portfolioPayload(),exportedAt:new Date().toISOString()},null,2)],{type:'application/json'}),`清空操作紀錄前備份_${stamp()}.json`);}
+  catch(e){alert('備份下載失敗，已停止清空：'+e.message);return;}
+  audit=[];save();persistNow();renderAuditPage();showToast(`已永久刪除 ${n} 筆紀錄`,null);
+}
 function purgeAuditRecords(ids){try{const plan=PortfolioCore.purge(data,audit,ids);if(!confirm(`永久刪除 ${plan.roots} 筆已撤銷紀錄及相關歷程，共 ${plan.removed} 筆？\n持倉數字不變，其餘交易仍可修改或撤銷。這項刪除無法復原。`))return;audit=plan.audit;save();persistNow();renderAuditPage();showToast(`已永久刪除 ${plan.removed} 筆紀錄`,null);}catch(e){alert(e.message);}}
 
 function renderSettings(){document.getElementById('quoteConnectionState').textContent=sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();}
@@ -2888,7 +3011,11 @@ const saveSyncBeforeUI=saveSync;saveSync=function(){saveSyncBeforeUI();if(tab===
 const archiveBeforeUI=archiveNow;archiveNow=function(){archiveBeforeUI();if(tab==='analy')refreshComparison();};
 // Tone down legacy labels and keep all five pages initialized without changing their data.
 document.querySelectorAll('.tag').forEach(el=>{if(!el.id&&/^[A-Z\s·/&]+$/.test(el.textContent.trim()))el.remove();});
-renderKPI();renderTable();renderSettings();setTab('hold');
+const autoRecCount=typeof applyDueRecurring==='function'?applyDueRecurring():0;
+const autoDcaCount=typeof applyDueDCA==='function'?applyDueDCA():0;
+if(autoRecCount||autoDcaCount){render();if(autoDcaCount)showToast(`已自動補記 ${autoDcaCount} 筆定期定額`,null);}
+else{renderKPI();renderTable();}
+renderSettings();setTab('hold');
 if(!cloudAvailable())cloudStatus('僅此裝置 · 未啟用同步');
 
 // Cache-busting is only used during navigation; keep the address bar/bookmarks clean.
