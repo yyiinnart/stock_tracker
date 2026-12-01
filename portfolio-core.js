@@ -291,6 +291,37 @@
     if(run.status==='recorded'&&run.checkedAt)return {...copy(run),status:'checked'};
     return copy(run);
   }
-  root.PortfolioCore={validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps,statusOnly,mergeAudit,deletedSummary,canDropRecordOnly,removeEntry,scheduleRuns,syncApplied,runView};
+  // Flatten: drop manual non-trade records but keep today's numbers. Records that sit between a
+  // position's trades and changed shares/prin/avg are kept, because replaying trades would lose them.
+  const liveEntry=e=>e&&!e.checkpoint&&e.type!=='deleted'&&e.type!=='note'&&!e.undone&&!e.undoOf&&!e.revisionOf;
+  function flattenPlan(history,accept=()=>true){
+    const ids=[],kept=[];
+    history.forEach((e,i)=>{
+      if(!liveEntry(e)||e.auto||autoInfo(e)||tradeInput(e)||e.changes?.length!==1||!accept(e))return;
+      const c=e.changes[0],id=c.id;
+      const firstTrade=history.findIndex(x=>liveEntry(x)&&tradeInput(x)&&x.changes?.some(y=>y.id===id));
+      const keys=c.before&&c.after?[...new Set([...Object.keys(c.before),...Object.keys(c.after)])].filter(k=>!equal(c.before[k],c.after[k])):['shares'];
+      (firstTrade<0||firstTrade>i||keys.every(k=>!['shares','prin','avg'].includes(k))?ids:kept).push(e.id);
+    });
+    return {ids,kept};
+  }
+  function flattenEdits(rows,history,accept){
+    const {ids,kept}=flattenPlan(history,accept);
+    if(!ids.length)return {audit:copy(history),removed:0,kept:kept.length};
+    const drop=new Set(ids),removedEntries=history.filter(e=>drop.has(e.id));
+    let out=copy(history).filter(e=>!drop.has(e.id));
+    const subjects=new Set(removedEntries.flatMap(e=>e.changes.map(c=>c.id)));
+    for(const id of subjects){
+      const touches=e=>e.subjectId===id||e.changes?.some(c=>c.id===id);
+      const first=out.find(e=>liveEntry(e)&&e.changes?.some(c=>c.id===id));
+      if(!first)continue;
+      const c=(first.originalChanges||first.changes).find(c=>c.id===id),current=rows.find(r=>r._id===id)||null;
+      out=out.filter(e=>!(e.checkpoint&&e.subjectId===id));
+      out.unshift({id:'basis:'+id,checkpoint:true,subjectId:id,changes:[{id,before:copy(c.before??null),after:copy(c.before??null),index:c.index??0}]});
+      const tail=out.findLast(touches);tail.settledAfter=copy(current);
+    }
+    return {audit:out,removed:ids.length,kept:kept.length};
+  }
+  root.PortfolioCore={validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps,statusOnly,mergeAudit,deletedSummary,canDropRecordOnly,removeEntry,scheduleRuns,syncApplied,runView,flattenPlan,flattenEdits};
   if(typeof module!=='undefined')module.exports=root.PortfolioCore;
 })(globalThis);

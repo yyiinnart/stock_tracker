@@ -132,7 +132,7 @@ function auditGapNote(){
 function renderAuditRow(a,index){
   const root=auditRoot(a),info=PortfolioCore.autoInfo(root);
   const actionable=!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.length===1,editable=actionable&&!!PortfolioCore.tradeInput(a),r=auditPosition(a),t=PortfolioCore.tradeInput(a);
-  const kind=t?(t.direction==='sell'?'−':'＋'):a.revisionOf?'修改':a.undoOf?'撤銷':info?String(a.label||'').replace(/：.*$/,''):a.label;
+  const kind=t?(t.direction==='sell'?'−':'＋'):a.revisionOf?'修改':a.undoOf?'撤銷':info?String(a.label||'').replace('：',' · '):a.label;
   const title=`${safeText(kind)} <span class="audit-code">${safeText(r.code||'')}</span> ${safeText(r.name||'')}`;
   const status=a.undone&&!a.undoOf?'已撤銷':a.revisedAt?'已修改':a.mergedCount>1?`同日 ${a.mergedCount} 次合併`:'';
   const badge=info?'<span class="audit-badge" title="排程自動記錄">自動</span>':'';
@@ -157,11 +157,20 @@ function purgeDeletedAudit(){
   if(!confirm(`清除 ${n} 行已刪除摘要？\n只移除灰色摘要，持倉數字與其他紀錄不變。這項清除無法復原。`))return;
   audit=audit.filter(a=>a.type!=='deleted');save();persistNow();renderAuditPage();showToast(`已清除 ${n} 行已刪除摘要`,null);
 }
+function flattenAccept(e){const k=PortfolioCore.auditCategory(e);return (auditKindFilter==='all'?['edit','cash'].includes(k):k===auditKindFilter)&&auditMatches(e);}
+function flattenAuditRecords(){
+  const plan=PortfolioCore.flattenPlan(audit,flattenAccept);
+  if(!plan.ids.length){alert(plan.kept.length?`符合篩選的 ${plan.kept.length} 筆都夾在交易之間且改過股數或本金，為了之後撤銷交易仍算得對，無法壓平。`:'目前篩選沒有可壓平的編輯紀錄。');return;}
+  if(!confirm(`壓平 ${plan.ids.length} 筆編輯紀錄？\n只移除紀錄，所有持倉數字維持現狀；交易與自動排程紀錄不受影響。${plan.kept.length?`\n另有 ${plan.kept.length} 筆夾在交易之間、改過股數或本金，會保留。`:''}\n10 秒內可復原。`))return;
+  const snap=auditSnapshot(),r=PortfolioCore.flattenEdits(data,audit,flattenAccept);
+  audit=r.audit;save();persistNow();renderAuditPage();showToast(`已壓平 ${r.removed} 筆紀錄`,()=>restoreAuditSnapshot(snap));
+}
 function renderAuditManage(){
   const set=(id,text,disabled)=>{const el=document.getElementById(id);if(!el)return;el.textContent=text;if(disabled!==undefined)el.disabled=disabled;};
   const deleted=audit.filter(a=>a.type==='deleted').length,cancelled=cancelledRoots().length,total=audit.filter(a=>!a.checkpoint&&a.type!=='deleted').length;
   set('toggleDeletedAudit',showDeletedAudit?'隱藏已刪除摘要':'顯示已刪除摘要');
   const toggle=document.getElementById('showCancelledAudit');if(toggle){toggle.setAttribute('aria-pressed',String(showCancelledAudit));toggle.textContent=showCancelledAudit?'隱藏舊撤銷歷程':'顯示舊撤銷歷程';}
+  const flat=PortfolioCore.flattenPlan(audit,flattenAccept).ids.length;set('flattenAudit',`壓平編輯紀錄（${flat}）`,!flat);
   set('purgeDeletedAudit',`清除已刪除摘要（${deleted}）`,!deleted);
   set('purgeCancelledAudit',`清除舊撤銷紀錄（${cancelled}）`,!cancelled);
   set('purgeAllAudit',`清空全部紀錄（${total}）`,!total);

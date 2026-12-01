@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="f52241db9c6de4f6">
+<meta name="app-version" content="b2545fe771adb6ef">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -268,7 +268,7 @@
     .strat-blk .sb-row{flex-wrap:wrap} .strat-blk .sb-act{min-width:0;flex-basis:100%}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=f1f65dadb75a22f5">
+<link rel="stylesheet" href="interface.css?v=7f0ef66d67fcddf6">
 </head>
 <body>
 <div class="wrap">
@@ -393,7 +393,7 @@
     </div>
   </div></div>
   <section class="page" id="page-market"><div id="marketBody"></div></section>
-  <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><details class="audit-manage" id="auditManage"><summary class="text-btn">⋯ 管理</summary><div class="audit-manage-menu" role="group" aria-label="管理紀錄"><button type="button" class="text-btn" id="toggleDeletedAudit" onclick="toggleDeletedAudit()">隱藏已刪除摘要</button><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示舊撤銷歷程</button><button type="button" class="text-btn" id="purgeDeletedAudit" onclick="purgeDeletedAudit()">清除已刪除摘要</button><button type="button" class="text-btn" id="purgeCancelledAudit" onclick="purgeCancelledAudit()">清除舊撤銷紀錄</button><button type="button" class="text-btn danger" id="purgeAllAudit" onclick="purgeAllAudit()">清空全部紀錄</button></div></details></div><div class="seg audit-kind" id="auditKind" role="group" aria-label="紀錄類型"></div><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
+  <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><details class="audit-manage" id="auditManage"><summary class="text-btn">⋯ 管理</summary><div class="audit-manage-menu" role="group" aria-label="管理紀錄"><button type="button" class="text-btn" id="toggleDeletedAudit" onclick="toggleDeletedAudit()">隱藏已刪除摘要</button><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示舊撤銷歷程</button><button type="button" class="text-btn" id="flattenAudit" title="移除目前篩選中的手動編輯紀錄，數字不變" onclick="flattenAuditRecords()">壓平編輯紀錄</button><button type="button" class="text-btn" id="purgeDeletedAudit" onclick="purgeDeletedAudit()">清除已刪除摘要</button><button type="button" class="text-btn" id="purgeCancelledAudit" onclick="purgeCancelledAudit()">清除舊撤銷紀錄</button><button type="button" class="text-btn danger" id="purgeAllAudit" onclick="purgeAllAudit()">清空全部紀錄</button></div></details></div><div class="seg audit-kind" id="auditKind" role="group" aria-label="紀錄類型"></div><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
   <section class="page" id="page-plans"><p class="page-intro">每月排程集中管理；到期後開啟頁面時自動記錄。<button type="button" class="audit-info" onclick="alert(this.title)" title="貸款以每期減少本金更新，不含利息。現金收支會直接改動餘額，請避免與手動更新餘額重複計入。當月已有手動買進時，定期定額會先停下來問你。" aria-label="說明：排程如何運作">ⓘ</button></p>
     <div class="card" id="planOverview"></div>
     <div class="card" id="planCard"><div class="section-heading"><h2>排程</h2><div class="plan-tools"><div class="seg plan-kind" id="planKind" role="group" aria-label="排程類型"></div><button type="button" class="mini-btn" onclick="openPlanAdd()">＋ 新增</button></div></div><div id="planList"></div></div>
@@ -1901,5 +1901,5 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=f4518b96a6f28352"></script><script src="enhancements.js?v=f94f0dfc5d14773c"></script><script src="cloud-sync.js?v=24d9cfdc09487aa4"></script><script src="setup-assets.js?v=459fb8480a509f0f"></script><script src="interface.js?v=9c481d562b763165"></script><script src="dividends.js?v=39e24ccf868ea0a8"></script><script src="market.js?v=a14ec54d5d2fb246"></script></body>
+<script src="portfolio-core.js?v=c6487c09982491ff"></script><script src="enhancements.js?v=f94f0dfc5d14773c"></script><script src="cloud-sync.js?v=24d9cfdc09487aa4"></script><script src="setup-assets.js?v=86b8ba17ffbeac64"></script><script src="interface.js?v=b6e332454b719499"></script><script src="dividends.js?v=39e24ccf868ea0a8"></script><script src="market.js?v=a14ec54d5d2fb246"></script></body>
 </html>

@@ -58,3 +58,28 @@ test('刪除自動定期定額：摘要帶自動標記，不被當成缺紀錄',
   assert.equal(c.auditFilterMatch(del,'auto'),true);
   assert.deepEqual(c.scheduleGaps({dca:[{code:'AAA',applied:['2026-11']}],audit:[...r.audit,{id:'z',createdAt:'2026-11-01T00:00:00Z',changes:[]}]}),[]);
 });
+test('壓平：移除編輯紀錄但數字不變；夾在交易之間改股數的保留；之後撤銷交易仍正確',()=>{
+  const n1=edit(base,{note:'a'},'編輯部位','2026-10-01T00:00:00Z');n1.entry.id='n1';
+  const t=add(n1.after,[n1.entry],10,100,'2026-10-02','t1');
+  const mid=edit(t.state,{shares:t.state.shares+5,prin:t.state.prin+500},'編輯部位','2026-10-03T00:00:00Z');mid.entry.id='mid';
+  const t2=add(mid.after,[...t.log,mid.entry],10,100,'2026-10-04','t2');
+  const tail=edit(t2.state,{note:'z'},'編輯部位','2026-10-05T00:00:00Z');tail.entry.id='tail';
+  const st=edit(tail.after,{lastUp:'2026-12'},'扣款狀態更新','2026-12-01T00:00:00Z');st.entry.id='st';
+  const log=[...t2.log,tail.entry,st.entry],rows=[st.after];
+  const r=c.flattenEdits(rows,log);
+  assert.equal(r.removed,3);assert.equal(r.kept,1);
+  assert.deepEqual(r.audit.filter(e=>!e.checkpoint).map(e=>e.id),['t1','mid','t2']);
+  const idx=r.audit.findIndex(e=>e.id==='t2'),u=c.revise(rows,r.audit,idx);
+  assert.equal(u.rows[0].shares,st.after.shares-10);assert.equal(u.rows[0].note,'z');
+  const first=r.audit.findIndex(e=>e.id==='t1'),u1=c.revise(rows,r.audit,first),ref=c.revise(rows,log,log.findIndex(e=>e.id==='t1'));
+  assert.equal(u1.rows[0].shares,ref.rows[0].shares,'壓平前後撤銷結果一致');assert.equal(u1.rows[0].prin,ref.rows[0].prin);
+  const ref2=c.revise(rows,log,log.findIndex(e=>e.id==='t2'));assert.equal(u.rows[0].prin,ref2.rows[0].prin);
+});
+test('壓平：沒有交易的現金部位整串清掉，之後仍可新增並撤銷',()=>{
+  const a=edit(cash,{shares:1200,prin:1200},'加碼／餘額更新','2026-11-01T00:00:00Z'),b=edit(a.after,{shares:1300,prin:1300},'加碼／餘額更新','2026-11-02T00:00:00Z');
+  const r=c.flattenEdits([b.after],[a.entry,b.entry]);
+  assert.equal(r.removed,2);assert.equal(r.audit.filter(e=>!e.checkpoint).length,0);
+  const n=edit(b.after,{shares:1400,prin:1400},'加碼／餘額更新','2026-12-01T00:00:00Z'),u=c.revise([n.after],[...r.audit,n.entry],r.audit.length);
+  assert.equal(u.rows[0].shares,1300);
+  assert.equal(c.flattenEdits([b.after],[a.entry,b.entry],e=>c.auditCategory(e)==='edit').removed,0,'可用篩選限定範圍');
+});

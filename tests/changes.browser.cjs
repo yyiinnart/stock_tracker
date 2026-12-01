@@ -117,9 +117,9 @@ const server=http.createServer((req,res)=>{
     assert.equal(afterAuto.applied.length,2);
     assert.equal(await page.evaluate(()=>Object.values(dca[1].runs).every(r=>r.status==='recorded'&&r.by==='auto'&&audit.some(e=>e.id===r.auditId))),true);
     assert.match(await page.locator('#planOverview').innerText(),/月總覽/);
-    assert.match(await page.locator('#planList [data-plan="dca:1"] .plan-status').innerText(),/已記錄 · 自動/);
+    assert.match(await page.locator('#planList [data-plan="dca:1"] summary .plan-status').innerText(),/已記錄 · 自動/);
     await page.getByRole('button',{name:'本月全部核對',exact:true}).click();
-    assert.match(await page.locator('#planList [data-plan="dca:1"] .plan-status').innerText(),/已核對/);
+    assert.match(await page.locator('#planList [data-plan="dca:1"] summary .plan-status').innerText(),/已核對/);
 
     // Reloading does NOT double-record already applied months.
     await page.reload();
@@ -132,7 +132,7 @@ const server=http.createServer((req,res)=>{
 
     // Auto-DCA entry appears in 操作紀錄 with the 自動 badge and supports 修改交易.
     await page.evaluate(()=>setTab('records'));
-    const dcaAudit=page.locator('#auditList .audit-entry').filter({hasText:'0050'}).first();
+    const dcaAudit=page.locator('#auditList .audit-entry:not(.is-deleted):not(.is-note)').filter({hasText:'0050'}).first();
     await dcaAudit.locator(':scope > summary').click();
     await dcaAudit.locator('.audit-more > summary').click();
     assert.match(await dcaAudit.innerText(),/定期定額自動記錄/);
@@ -159,7 +159,7 @@ const server=http.createServer((req,res)=>{
     await page.locator('#ovRecurring').getByRole('button',{name:'儲存',exact:true}).click();
     assert.equal(await page.evaluate(()=>data[2].shares),45000);
     await page.evaluate(()=>setTab('records'));
-    const recAudit=page.locator('#auditList .audit-entry').filter({hasText:'每月固定支出'}).first();
+    const recAudit=page.locator('#auditList .audit-entry:not(.is-deleted):not(.is-note)').filter({hasText:'每月固定支出'}).first();
     assert.equal(await recAudit.count(),1);
     await recAudit.getByRole('button',{name:'刪除這筆',exact:true}).click();
     await page.locator('#extraDialog').getByRole('button',{name:'還原到修改前',exact:true}).click();
