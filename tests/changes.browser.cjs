@@ -80,12 +80,16 @@ const server=http.createServer((req,res)=>{
 
     // 4. Auto-DCA: default unchecked; enabling auto backfills due months with fractional shares + audit.
     await page.evaluate(()=>setTab('plans'));
-    await page.locator('#dca .dca-row button', {hasText:'⚙'}).click();
+    assert.equal(await page.locator('#planList .plan-item').count(),1);
+    await page.locator('#planList [data-plan="dca:0"] [aria-label="更多操作"]').click();
+    await page.locator('#extraDialog').getByRole('button',{name:'編輯',exact:true}).click();
     assert.equal(await page.locator('#d_auto').isChecked(),false);
     await page.locator('#ovDca').getByRole('button',{name:'取消',exact:true}).click();
 
-    await page.getByRole('button',{name:'＋ 設定標的'}).click();
-    assert.equal(await page.locator('#d_auto').isChecked(),false);
+    // New schedules: one 新增 button, choose type first; DCA defaults to auto-record.
+    await page.getByRole('button',{name:'＋ 新增',exact:true}).click();
+    await page.locator('#extraDialog').getByRole('button',{name:'定期定額',exact:true}).click();
+    assert.equal(await page.locator('#d_auto').isChecked(),true);
     await page.locator('#d_code').fill('0050');
     await page.locator('#d_amt').fill('3000');
     await page.locator('#d_day').fill('1');
@@ -111,6 +115,11 @@ const server=http.createServer((req,res)=>{
     assert.equal(afterAuto.shares,129.8);
     assert.equal(afterAuto.prin,24000);
     assert.equal(afterAuto.applied.length,2);
+    assert.equal(await page.evaluate(()=>Object.values(dca[1].runs).every(r=>r.status==='recorded'&&r.by==='auto'&&audit.some(e=>e.id===r.auditId))),true);
+    assert.match(await page.locator('#planOverview').innerText(),/月總覽/);
+    assert.match(await page.locator('#planList [data-plan="dca:1"] .plan-status').innerText(),/已記錄 · 自動/);
+    await page.getByRole('button',{name:'本月全部核對',exact:true}).click();
+    assert.match(await page.locator('#planList [data-plan="dca:1"] .plan-status').innerText(),/已核對/);
 
     // Reloading does NOT double-record already applied months.
     await page.reload();
@@ -121,7 +130,7 @@ const server=http.createServer((req,res)=>{
     await page.evaluate(()=>setTab('hold'));
     assert.equal(await page.locator('#hbody tr[data-idx="0"] .month-modified-mark').count(),1);
 
-    // Auto-DCA entry appears in 操作紀錄 and supports 修改交易 + 撤銷這筆.
+    // Auto-DCA entry appears in 操作紀錄 with the 自動 badge and supports 修改交易.
     await page.evaluate(()=>setTab('records'));
     const dcaAudit=page.locator('#auditList .audit-entry').filter({hasText:'0050'}).first();
     await dcaAudit.locator(':scope > summary').click();
@@ -140,7 +149,8 @@ const server=http.createServer((req,res)=>{
 
     // Recurring auto-record ALSO creates audit entry and supports undo without re-triggering.
     await page.evaluate(()=>setTab('plans'));
-    await page.getByRole('button',{name:'＋ 新增規則'}).click();
+    await page.getByRole('button',{name:'＋ 新增',exact:true}).click();
+    await page.locator('#extraDialog').getByRole('button',{name:'固定收支或貸款',exact:true}).click();
     await page.locator('#recName').fill('每月固定支出');
     await page.locator('#recType').selectOption('expense');
     await page.locator('#recCode').selectOption('CASH');
@@ -151,7 +161,8 @@ const server=http.createServer((req,res)=>{
     await page.evaluate(()=>setTab('records'));
     const recAudit=page.locator('#auditList .audit-entry').filter({hasText:'每月固定支出'}).first();
     assert.equal(await recAudit.count(),1);
-    await recAudit.getByRole('button',{name:'撤銷這筆',exact:true}).click();
+    await recAudit.getByRole('button',{name:'刪除這筆',exact:true}).click();
+    await page.locator('#extraDialog').getByRole('button',{name:'還原到修改前',exact:true}).click();
     assert.equal(await page.evaluate(()=>data[2].shares),50000);
     await page.reload();
     assert.equal(await page.evaluate(()=>data[2].shares),50000);

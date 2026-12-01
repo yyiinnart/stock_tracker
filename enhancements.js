@@ -14,7 +14,7 @@ const fieldNames={code:'代碼',name:'名稱',cls:'類別',shares:'股數／餘�
 function auditDetails(a){const revision=a.revisionOf?`<b>交易內容修正</b><br>${auditInputChanges(a)}<br>`:'';if(!a.changes)return safeText(a.detail||'舊版紀錄');return revision+a.changes.map(c=>{const b=c.before||{},n=c.after||{};return `<b>${safeText(n.code||b.code)} ${safeText(n.name||b.name)}</b><br>`+Object.keys(fieldNames).filter(k=>JSON.stringify(b[k])!==JSON.stringify(n[k])).map(k=>`${fieldNames[k]}：${safeText(typeof b[k]==='number'?numberText(b[k]):b[k]??'—')} → ${safeText(typeof n[k]==='number'?numberText(n[k]):n[k]??'—')}`).join('<br>');}).join('<hr>')+ (a.input?`<br>${a.input.tradeDate?'交易日期：'+safeText(a.input.tradeDate)+'；':''}輸入方式：${safeText(a.input.source)}；股數 ${safeText(numberText(a.input.shares))}；成交價 ${safeText(numberText(a.input.price))}；金額 ${safeText(numberText(a.input.cost))} TWD${a.input.fee!=null?`；手續費 ${safeText(numberText(a.input.fee))} ${safeText(a.input.currency)}（${safeText(numberText(a.input.feeTWD))} TWD）；匯率 ${safeText(numberText(a.input.fx))}；成交金額 ${safeText(numberText(a.input.gross))} TWD`:''}${a.input.total!=null?`；總支出 ${safeText(numberText(a.input.total))} TWD`:''}${a.input.proceeds!=null?`；實收金額 ${safeText(numberText(a.input.proceeds))} TWD`:''}`:'');}
 function openAudit(id){const entries=audit.filter(a=>!id||a.changes?.some(c=>c.id===id));openExtra('操作紀錄',`<button class="mini-btn" onclick="undoLastTrade()">撤銷最近一次操作</button>${entries.slice().reverse().map(a=>`<section style="padding:14px 0;border-bottom:1px solid #aaa"><b>${safeText(a.at)} · ${safeText(a.label)}</b>${a.undone?'（已撤銷）':''}<p>${auditDetails(a)}</p></section>`).join('')||'<p>尚無操作紀錄</p>'}`);}
 const originalSaveRow=saveRow,originalDelRow=delRow;
-function recordAction(fn,label,input){ensureRowIds();const before=clone(data);fn();ensureRowIds();const changes=PortfolioCore.changes(before,data);if(!changes.length)return;audit.push({id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label,changes,input});save();persistNow();renderTable();showToast('已儲存，可在操作紀錄核對',undoLastTrade);}
+function recordAction(fn,label,input){ensureRowIds();const before=clone(data),snapshot=auditSnapshot();fn();ensureRowIds();const changes=PortfolioCore.changes(before,data);if(!changes.length)return;audit=PortfolioCore.mergeAudit(audit,{id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label,changes,input},a=>auditLocalDay(a.createdAt));save();persistNow();renderTable();showToast('已儲存，可在操作紀錄核對',()=>restoreAuditSnapshot(snapshot));}
 function numberInput(id,optional=false){const value=document.getElementById(id).value.trim();if(optional&&!value)return null;const n=Number(value);if(!value||!Number.isFinite(n))throw Error('請填寫有效的數字');return n;}
 saveRow=function(){
   if(!isLive())return;
@@ -43,15 +43,12 @@ delRow=function(){if(isLive())recordAction(originalDelRow,'刪除部位',null);}
 function undoLastTrade(){const i=audit.findLastIndex(a=>!a.checkpoint&&!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.length);if(i>=0)undoAuditEntry(i);else alert('沒有可撤銷的操作');}
 function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function commitTrade(row,t,input){
-  ensureRowIds();const before=clone(data),next=clone(data),r=next.find(r=>r._id===row._id);
+  ensureRowIds();const snapshot=auditSnapshot(),before=clone(data),next=clone(data),r=next.find(r=>r._id===row._id);
   const tradeMonth=input.tradeDate.slice(0,7);
   Object.assign(r,t.result);if(!r.lastUp||tradeMonth>=r.lastUp)r.lastUp=tradeMonth;
-  if(input.fixed&&input.direction==='buy'){
-    dca.filter(p=>p.code===r.code).forEach(p=>{p.applied=p.applied||[];if(!p.applied.includes(tradeMonth))p.applied.push(tradeMonth);});
-  }
   const entry={id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:input.direction==='sell'?'減碼':'加碼',tradeDate:input.tradeDate,input,changes:PortfolioCore.changes(before,next)};
   const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);
-  data=plan.rows;audit=plan.audit;save();persistNow();closeModal();render();showToast('已儲存，可在操作紀錄核對',()=>undoAuditEntry(audit.findIndex(a=>a.id===entry.id)));
+  data=plan.rows;audit=plan.audit;if(input.fixed&&input.direction==='buy')linkManualRun(r.code,tradeMonth,entry.id);save();persistNow();closeModal();render();showToast('已儲存，可在操作紀錄核對',()=>restoreAuditSnapshot(snapshot));
 }
 function dcaDue(p){
   if(!p||!p.auto||!p.start||!(Number(p.amt)>0)||!Number.isInteger(p.day)||p.day<1||p.day>31)return [];
@@ -69,39 +66,59 @@ function dcaSharesForAmount(amt,price,fx,fee=0){
   const rounded=Number(raw.toFixed(4));
   return rounded>0?rounded:Number(raw.toFixed(6));
 }
-/* Schedule runs: the position change and its audit entry are written together, or not at all. */
+/* Schedule runs: the position change and its audit entry are written together, or not at all.
+   R3: each schedule keeps runs[month]={status,by,auditId,recordedAt,checkedAt,reason,candidateId}; applied[] is derived. */
 function scheduleKey(type,s){return type==='dca'?'dca:'+s.code:s.id;}
-function markScheduleApplied(s,month){s.applied=s.applied||[];if(s.applied.includes(month))return false;s.applied.push(month);return true;}
-function scheduleRecorded(type,s,month){const key=scheduleKey(type,s);return audit.some(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.auto&&a.scheduleType===type&&a.scheduleId===key&&String(a.dueDate||'').slice(0,7)===month);}
+function setRun(s,month,run){s.runs=PortfolioCore.scheduleRuns(s);if(run)s.runs[month]=run;else delete s.runs[month];PortfolioCore.syncApplied(s);}
+function getRun(s,month){return PortfolioCore.runView(PortfolioCore.scheduleRuns(s)[month],audit);}
+function scheduleRecorded(type,s,month){const key=scheduleKey(type,s);return audit.find(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.auto&&a.scheduleType===type&&a.scheduleId===key&&String(a.dueDate||'').slice(0,7)===month);}
 function scheduleEntry(type,s,month,before,next,extra){
   const now=new Date(),due=dueDate(month,s.day);
   return {id:rowId(),createdAt:now.toISOString(),at:now.toLocaleString('zh-TW'),auto:true,scheduleType:type,scheduleId:scheduleKey(type,s),dueDate:due,recordedAt:now.toISOString(),tradeDate:due,...extra,changes:PortfolioCore.changes(before,next)};
 }
-// Returns 'recorded' | 'marked' | 'skip'.
+const RETRY_REASONS=['noTarget','noPrice','amount'];
+// Due months that still need an automatic attempt.
+function schedulePending(s,active){
+  if(!active||!s.start||!/^\d{4}-\d{2}$/.test(s.start)||!Number.isInteger(Number(s.day))||s.day<1||s.day>31)return [];
+  const today=localToday(),runs=PortfolioCore.scheduleRuns(s),out=[];let m=s.start;
+  for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){
+    if(dueDate(m,s.day)>today)continue;
+    const run=runs[m];
+    if(!run||run.status==='upcoming'||(run.status==='needsReview'&&RETRY_REASONS.includes(run.reason)))out.push(m);
+  }
+  return out;
+}
+const autoRun=(id,extra)=>({status:'recorded',by:'auto',auditId:id,recordedAt:new Date().toISOString(),...extra});
+const reviewRun=(reason,extra)=>({status:'needsReview',reason,flaggedAt:new Date().toISOString(),...extra});
+// Returns 'recorded' | 'marked' | 'review'.
 function runRecurring(r,month){
   const target=data.find(x=>x.code===r.code&&x.cls===(r.type==='loan'?'貸款':'現金'));
-  if(!target)return 'skip';
-  if(scheduleRecorded('recurring',r,month))return markScheduleApplied(r,month)?'marked':'skip';
+  if(!target){setRun(r,month,reviewRun('noTarget'));return 'review';}
+  const existing=scheduleRecorded('recurring',r,month);
+  if(existing){setRun(r,month,autoRun(existing.id));return 'marked';}
   const before=clone(data),next=clone(data),row=next.find(x=>x._id===target._id),current=Number(row.shares)||0;
   const value=r.type==='loan'?Math.min(0,current+Number(r.amount)):current+(r.type==='income'?1:-1)*Number(r.amount);
   Object.assign(row,{shares:value,prin:value,price:1,avg:1,fx:1});
   if(!row.lastUp||month>=row.lastUp)row.lastUp=month;
   const kind=r.type==='loan'?'貸款自動還本':r.type==='income'?'固定收入':'固定支出';
   const entry=scheduleEntry('recurring',r,month,before,next,{label:`${kind}：${r.name||r.code}`});
-  // A cleared loan has nothing to change: mark the period so it is not retried on every load.
-  if(!entry.changes.length)return markScheduleApplied(r,month)?'marked':'skip';
-  data=next;audit.push(entry);markScheduleApplied(r,month);
+  // A cleared loan has nothing to change: the period still counts as handled.
+  if(!entry.changes.length){setRun(r,month,autoRun(null,{note:'noChange'}));return 'marked';}
+  data=next;audit.push(entry);setRun(r,month,autoRun(entry.id));
   return 'recorded';
 }
-function runDca(p,month){
+function manualBuyIn(target,month){return audit.find(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&!a.auto&&a.changes?.some(c=>c.id===target._id)&&PortfolioCore.tradeInput(a)?.direction==='buy'&&(a.input?.tradeDate||a.tradeDate||'').slice(0,7)===month);}
+// force: the user chose 補記自動扣款 even though a manual buy exists.
+function runDca(p,month,{force=false}={}){
   const target=data.find(x=>x.code===p.code&&!['現金','貸款'].includes(x.cls));
-  if(!target||!(target.price>0)||!(target.fx>0)||target.prin==null||!Number.isFinite(target.prin))return 'skip';
-  if(scheduleRecorded('dca',p,month))return markScheduleApplied(p,month)?'marked':'skip';
-  // R1 keeps the existing rule; R3 turns this into a 待確認 question (decision 4).
-  const manual=audit.some(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.some(c=>c.id===target._id)&&PortfolioCore.tradeInput(a)?.direction==='buy'&&(a.input?.tradeDate||a.tradeDate||'').slice(0,7)===month);
-  if(manual)return markScheduleApplied(p,month)?'marked':'skip';
+  if(!target){setRun(p,month,reviewRun('noTarget'));return 'review';}
+  if(!(target.price>0)||!(target.fx>0)||target.prin==null||!Number.isFinite(target.prin)){setRun(p,month,reviewRun('noPrice'));return 'review';}
+  const existing=scheduleRecorded('dca',p,month);
+  if(existing&&!force){setRun(p,month,autoRun(existing.id));return 'marked';}
+  const manual=!force&&manualBuyIn(target,month);
+  if(manual){setRun(p,month,reviewRun('manual',{candidateId:manual.id}));return 'review';}
   const amt=Number(p.amt),fee=Number(p.fee)||0,shares=dcaSharesForAmount(amt,target.price,target.fx,fee);
-  if(!(shares>0))return 'skip';
+  if(!(shares>0)){setRun(p,month,reviewRun('amount'));return 'review';}
   const tradeDate=dueDate(month,p.day),trade=PortfolioCore.trade(target,{direction:'buy',shares,price:null,fee,total:amt});
   const before=clone(data),next=clone(data),r=next.find(x=>x._id===target._id);
   Object.assign(r,trade.result);if(!r.lastUp||month>=r.lastUp)r.lastUp=month;
@@ -109,22 +126,48 @@ function runDca(p,month){
   const entry=scheduleEntry('dca',p,month,before,next,{label:'加碼',input});
   try{const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);data=plan.rows;audit=plan.audit;}
   catch(e){data=next;audit.push(entry);}
-  markScheduleApplied(p,month);
+  setRun(p,month,autoRun(entry.id));
   return 'recorded';
 }
-// Both return the number of new records; marked-only periods are saved silently.
+// A fixed-amount manual buy settles that month's DCA run (unless already recorded).
+function linkManualRun(code,month,auditId){
+  for(const p of dca.filter(p=>p.code===code)){const v=getRun(p,month);if(v.status==='upcoming'||v.status==='needsReview')setRun(p,month,{status:'recorded',by:'manual',auditId,recordedAt:new Date().toISOString()});}
+}
+// Both return the number of new records; other state changes are saved silently.
 applyDueRecurring=function(){
   ensureRowIds();let count=0,dirty=false;
-  for(const r of recurring)for(const month of recurringDue(r)){const result=runRecurring(r,month);if(result!=='skip')dirty=true;if(result==='recorded')count++;}
+  for(const r of recurring)for(const month of schedulePending(r,r.enabled&&r.amount>0)){const result=runRecurring(r,month);dirty=true;if(result==='recorded')count++;}
   if(dirty)save();
   return count;
 };
 function applyDueDCA(){
   if(!isLive())return 0;
   ensureRowIds();let count=0,dirty=false;
-  for(const p of dca)for(const month of dcaDue(p)){const result=runDca(p,month);if(result!=='skip')dirty=true;if(result==='recorded')count++;}
+  for(const p of dca)for(const month of schedulePending(p,p.auto&&Number(p.amt)>0)){const result=runDca(p,month);dirty=true;if(result==='recorded')count++;}
   if(dirty)save();
   return count;
+}
+/* R2: snapshots back the 10-second 復原 toast; restoring leaves no trace in the records. */
+function auditLocalDay(iso){const d=new Date(iso||'');return isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function auditSnapshot(){return {data:clone(data),audit:clone(audit),dca:clone(dca),recurring:clone(recurring)};}
+function restoreAuditSnapshot(s){data=clone(s.data);audit=clone(s.audit);dca=clone(s.dca);recurring=clone(s.recurring);save();persistNow();render();showToast('已復原',null);}
+function deleteAuditEntry(index,keepNumbers=false){
+  const a=audit[index];if(!a)return;
+  const snapshot=auditSnapshot();
+  try{const plan=PortfolioCore.removeEntry(data,audit,index,{keepNumbers});data=plan.rows;audit=plan.audit;}
+  catch(e){alert(e.message);return;}
+  save();persistNow();document.getElementById('extraDialog')?.close();render();
+  showToast(PortfolioCore.tradeInput(a)?'已刪除這筆交易，後續交易已重算':keepNumbers?'已刪除紀錄，數字不變':'已還原到修改前',()=>restoreAuditSnapshot(snapshot));
+}
+function confirmDeleteAudit(index){
+  const a=audit[index],t=a&&PortfolioCore.tradeInput(a);if(!a)return;
+  const r=a.changes?.[0]?.after||a.changes?.[0]?.before||{};
+  if(t){
+    if(!confirm(`刪除這筆交易？\n${r.code||''} ${t.direction==='sell'?'減碼':'加碼'} ${numberText(t.shares)} 股（${t.tradeDate||'日期不明'}）\n之後的同標的交易會重新計算。清單會留一行灰色摘要。`))return;
+    deleteAuditEntry(index);return;
+  }
+  const keep=PortfolioCore.canDropRecordOnly(audit,index);
+  openExtra('刪除這筆紀錄',`<p>${safeText(r.code||'')} ${safeText(r.name||'')} · ${safeText(a.label||'')}</p><div class="audit-delete-choices"><button class="btn primary" onclick="deleteAuditEntry(${index})">還原到修改前</button><button class="btn" ${keep?'':'disabled title="這個部位之後還有其他紀錄"'} onclick="deleteAuditEntry(${index},true)">只刪紀錄、保留目前數字</button></div>${keep?'':'<p class="muted">這個部位之後還有其他紀錄，只能還原到修改前。</p>'}`);
 }
 function applyAuditRevision(index,replacement){
   const old=audit[index],before=clone(data),oldInput=clone(old.input||null),plan=PortfolioCore.revise(data,audit,index,replacement);

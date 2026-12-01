@@ -192,13 +192,15 @@
   }
   // trade | cash | edit. Revisions and undo entries should pass their original entry.
   function auditCategory(entry,cls){
+    if(entry?.type==='deleted')return entry.summary?.kind==='trade'?'trade':'edit';
+    if(entry?.type==='note')return entry.summary?.cls==='現金'||entry.summary?.cls==='貸款'?'cash':entry.summary?.scheduleType==='dca'?'trade':'edit';
     if(tradeInput(entry))return 'trade';
     const c=entry?.changes?.[0],kind=cls||(c?.after||c?.before)?.cls;
     return kind==='現金'||kind==='貸款'?'cash':'edit';
   }
   function auditFilterMatch(entry,filter,cls){
     if(!filter||filter==='all')return true;
-    if(filter==='auto')return !!autoInfo(entry);
+    if(filter==='auto')return entry?.type==='deleted'||entry?.type==='note'?!!entry.summary?.auto:!!autoInfo(entry);
     return auditCategory(entry,cls)===filter;
   }
   // Months marked applied on a schedule that have no matching record (e.g. applied by an outdated page).
@@ -210,16 +212,85 @@
     const out=[];
     for(const r of recurring||[])for(const m of r.applied||[]){
       if(m<since)continue;
-      const hit=live.some(e=>{if(!active(e))return false;const info=autoInfo(e);if(!info||info.type!=='recurring'||(info.dueDate||'').slice(0,7)!==m)return false;return info.scheduleId?info.scheduleId===r.id:touches(e,r.code);});
+      const hit=live.some(e=>{if(!active(e))return false;if(e.type==='note')return e.summary?.scheduleId===r.id&&String(e.summary.dueDate||'').slice(0,7)===m;const info=autoInfo(e);if(!info||info.type!=='recurring'||(info.dueDate||'').slice(0,7)!==m)return false;return info.scheduleId?info.scheduleId===r.id:touches(e,r.code);});
       if(!hit)out.push({type:'recurring',id:r.id||null,name:r.name||r.code,code:r.code,month:m});
     }
     for(const p of dca||[])for(const m of p.applied||[]){
       if(m<since)continue;
-      const hit=live.some(e=>active(e)&&tradeInput(e)?.direction==='buy'&&(tradeInput(e).tradeDate||'').slice(0,7)===m&&touches(e,p.code));
+      const hit=live.some(e=>active(e)&&(e.type==='note'?e.summary?.scheduleId==='dca:'+p.code&&String(e.summary.dueDate||'').slice(0,7)===m:e.type==='deleted'?e.summary?.side==='buy'&&e.summary.code===p.code&&String(e.summary.dueDate||e.tradeDate||'').slice(0,7)===m:tradeInput(e)?.direction==='buy'&&(tradeInput(e).tradeDate||'').slice(0,7)===m&&touches(e,p.code)));
       if(!hit)out.push({type:'dca',id:'dca:'+p.code,name:p.code,code:p.code,month:m});
     }
     return out;
   }
-  root.PortfolioCore={validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps};
+  // R2: same-day non-trade edits on one position collapse into a single record.
+  const MERGEABLE=['加碼／餘額更新','編輯部位','扣款狀態更新'];
+  const simpleChange=e=>e?.changes?.length===1&&!!e.changes[0].before&&!!e.changes[0].after;
+  function statusOnly(entry){
+    if(!entry||entry.type==='deleted'||tradeInput(entry)||!simpleChange(entry))return false;
+    const c=entry.changes[0],keys=[...new Set([...Object.keys(c.before),...Object.keys(c.after)])].filter(k=>!equal(c.before[k],c.after[k]));
+    return keys.length>0&&keys.every(k=>k==='lastUp');
+  }
+  function mergeAudit(history,entry,dayOf=e=>String(e.createdAt||'').slice(0,10)){
+    if(!MERGEABLE.includes(entry.label)||tradeInput(entry)||!simpleChange(entry))return [...history,entry];
+    const id=entry.changes[0].id;let i=-1;
+    for(let k=history.length-1;k>=0;k--){const e=history[k];if(e.checkpoint||e.type==='deleted')continue;if(e.subjectId===id||e.changes?.some(c=>c.id===id)){i=k;break;}}
+    const prev=history[i];
+    if(!prev||!MERGEABLE.includes(prev.label)||prev.undone||prev.undoOf||prev.revisionOf||prev.originalChanges||tradeInput(prev)||!simpleChange(prev)||!dayOf(prev)||dayOf(prev)!==dayOf(entry))return [...history,entry];
+    const label=prev.label===entry.label?prev.label:prev.label==='扣款狀態更新'?entry.label:entry.label==='扣款狀態更新'?prev.label:'編輯部位';
+    const merged={...copy(prev),label,changes:[{...copy(prev.changes[0]),after:copy(entry.changes[0].after)}],input:copy(entry.input??prev.input),updatedAt:entry.createdAt||null,mergedCount:(prev.mergedCount||1)+1};
+    if(merged.settledAfter!==undefined)merged.settledAfter=copy(entry.changes[0].after);
+    const out=history.slice();
+    if(equal(merged.changes[0].before,merged.changes[0].after))out.splice(i,1);else out[i]=merged;
+    return out;
+  }
+  // R2: one-step deletion. Trades leave a display-only summary ({type:'deleted'}) that never replays.
+  function deletedSummary(entry,now){
+    const t=tradeInput(entry),c=entry.changes?.[0],r=c?.after||c?.before||{},info=autoInfo(entry);
+    return {id:'del:'+entry.id,type:'deleted',createdAt:entry.createdAt||null,tradeDate:t?.tradeDate||entry.tradeDate||null,deletedAt:now,label:entry.label||'',
+      summary:{kind:t?'trade':'other',side:t?.direction||null,code:r.code||'',name:r.name||'',cls:r.cls||'',shares:t?.shares??null,auto:!!info,scheduleType:info?.type||null,scheduleId:info?.scheduleId||null,dueDate:info?.dueDate||null}};
+  }
+  function canDropRecordOnly(history,index){
+    const target=history[index],id=target?.changes?.[0]?.id;
+    if(!target||tradeInput(target)||!simpleChange(target))return false;
+    return !history.slice(index+1).some(e=>!e.checkpoint&&e.type!=='deleted'&&!e.undone&&!e.undoOf&&!e.revisionOf&&(e.subjectId===id||e.changes?.some(c=>c.id===id)));
+  }
+  function removeEntry(rows,history,index,{keepNumbers=false,now=new Date().toISOString()}={}){
+    const target=history[index];
+    if(!target||target.checkpoint||target.type==='deleted'||target.undone||target.undoOf||target.revisionOf)throw Error('這筆紀錄無法刪除');
+    let nextRows,entries;
+    if(keepNumbers){
+      if(!canDropRecordOnly(history,index))throw Error('這個部位之後還有其他紀錄，只能還原到修改前');
+      nextRows=copy(rows);entries=copy(history);entries[index].undone=true;
+    }else{
+      const plan=revise(rows,history,index),settled=plan.rows.find(r=>r._id===plan.subjectId)||null;
+      nextRows=plan.rows;entries=[...plan.audit,{id:'undo:'+target.id,undoOf:target.id,undone:true,subjectId:plan.subjectId,settledAfter:copy(settled),changes:changes(rows,plan.rows)}];
+    }
+    const out=purge(nextRows,entries,[target.id]).audit;
+    if(tradeInput(target))out.push(deletedSummary(target,now));
+    return {rows:nextRows,audit:out};
+  }
+  // R3: one state per schedule per month. applied[] is kept as a derived list for older pages.
+  function scheduleRuns(s){
+    const runs={};
+    for(const [m,r] of Object.entries(s?.runs||{}))if(/^\d{4}-\d{2}$/.test(m)&&r&&typeof r==='object')runs[m]=copy(r);
+    for(const m of s?.applied||[])if(/^\d{4}-\d{2}$/.test(m)&&!runs[m])runs[m]={status:'recorded',by:'legacy'};
+    return runs;
+  }
+  function syncApplied(s){
+    s.runs=scheduleRuns(s);
+    s.applied=Object.keys(s.runs).filter(m=>s.runs[m].status!=='upcoming').sort();
+    return s;
+  }
+  // Effective state: a recorded run whose record is gone (deleted/undone) needs review again.
+  function runView(run,history=[]){
+    if(!run||run.status==='upcoming')return {status:'upcoming'};
+    if(run.status==='recorded'&&run.auditId){
+      const e=history.find(a=>a.id===run.auditId);
+      if(!e||e.undone||e.type==='deleted')return {...copy(run),status:'needsReview',reason:'deleted'};
+    }
+    if(run.status==='recorded'&&run.checkedAt)return {...copy(run),status:'checked'};
+    return copy(run);
+  }
+  root.PortfolioCore={validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps,statusOnly,mergeAudit,deletedSummary,canDropRecordOnly,removeEntry,scheduleRuns,syncApplied,runView};
   if(typeof module!=='undefined')module.exports=root.PortfolioCore;
 })(globalThis);
