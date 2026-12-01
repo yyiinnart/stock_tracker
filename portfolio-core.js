@@ -181,6 +181,45 @@
       return (ascending?delta:-delta)||code(a,b);
     });
   }
-  root.PortfolioCore={validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons};
+  // Schedule runs (R1). Legacy auto entries are recognised by input.source or label prefix.
+  const AUTO_LABELS=['貸款自動還本','固定收入','固定支出'];
+  function autoInfo(entry){
+    if(!entry||entry.checkpoint)return null;
+    const legacyDca=entry.input?.source==='定期定額自動記錄',legacyRec=typeof entry.label==='string'&&AUTO_LABELS.some(k=>entry.label.startsWith(k));
+    if(!entry.auto&&!legacyDca&&!legacyRec)return null;
+    const due=entry.dueDate||entry.input?.tradeDate||entry.tradeDate||null;
+    return {type:entry.scheduleType||(legacyDca?'dca':'recurring'),scheduleId:entry.scheduleId||null,dueDate:validDate(due)?due:null,recordedAt:entry.recordedAt||entry.createdAt||null};
+  }
+  // trade | cash | edit. Revisions and undo entries should pass their original entry.
+  function auditCategory(entry,cls){
+    if(tradeInput(entry))return 'trade';
+    const c=entry?.changes?.[0],kind=cls||(c?.after||c?.before)?.cls;
+    return kind==='現金'||kind==='貸款'?'cash':'edit';
+  }
+  function auditFilterMatch(entry,filter,cls){
+    if(!filter||filter==='all')return true;
+    if(filter==='auto')return !!autoInfo(entry);
+    return auditCategory(entry,cls)===filter;
+  }
+  // Months marked applied on a schedule that have no matching record (e.g. applied by an outdated page).
+  function scheduleGaps({recurring=[],dca=[],audit=[]}={}){
+    const live=audit.filter(e=>e&&!e.checkpoint),active=e=>!e.undone&&!e.undoOf&&!e.revisionOf;
+    const since=live.map(e=>String(e.createdAt||'').slice(0,7)).filter(m=>/^\d{4}-\d{2}$/.test(m)).sort()[0];
+    if(!since)return [];
+    const touches=(e,code)=>e.changes?.some(c=>(c.after||c.before)?.code===code);
+    const out=[];
+    for(const r of recurring||[])for(const m of r.applied||[]){
+      if(m<since)continue;
+      const hit=live.some(e=>{if(!active(e))return false;const info=autoInfo(e);if(!info||info.type!=='recurring'||(info.dueDate||'').slice(0,7)!==m)return false;return info.scheduleId?info.scheduleId===r.id:touches(e,r.code);});
+      if(!hit)out.push({type:'recurring',id:r.id||null,name:r.name||r.code,code:r.code,month:m});
+    }
+    for(const p of dca||[])for(const m of p.applied||[]){
+      if(m<since)continue;
+      const hit=live.some(e=>active(e)&&tradeInput(e)?.direction==='buy'&&(tradeInput(e).tradeDate||'').slice(0,7)===m&&touches(e,p.code));
+      if(!hit)out.push({type:'dca',id:'dca:'+p.code,name:p.code,code:p.code,month:m});
+    }
+    return out;
+  }
+  root.PortfolioCore={validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps};
   if(typeof module!=='undefined')module.exports=root.PortfolioCore;
 })(globalThis);

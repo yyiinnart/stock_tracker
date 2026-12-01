@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="6bcff48ae3c5bb29">
+<meta name="app-version" content="82d064c4efb2b00d">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -268,7 +268,7 @@
     .strat-blk .sb-row{flex-wrap:wrap} .strat-blk .sb-act{min-width:0;flex-basis:100%}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=bff45efb46007738">
+<link rel="stylesheet" href="interface.css?v=9b659cb42ac72d00">
 </head>
 <body>
 <div class="wrap">
@@ -393,7 +393,7 @@
     </div>
   </div></div>
   <section class="page" id="page-market"><div id="marketBody"></div></section>
-  <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><div class="audit-list-tools"><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示已撤銷</button><button type="button" class="icon-action" id="purgeCancelledAudit" data-icon="trash" title="清除已撤銷紀錄" aria-label="清除已撤銷紀錄" onclick="purgeCancelledAudit()"></button><button type="button" class="text-btn danger" id="purgeAllAudit" style="margin-left:0" onclick="purgeAllAudit()">清空全部</button></div></div><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
+  <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><div class="audit-list-tools"><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示已撤銷</button><button type="button" class="icon-action" id="purgeCancelledAudit" data-icon="trash" title="清除已撤銷紀錄" aria-label="清除已撤銷紀錄" onclick="purgeCancelledAudit()"></button><button type="button" class="text-btn danger" id="purgeAllAudit" style="margin-left:0" onclick="purgeAllAudit()">清空全部</button></div></div><div class="seg audit-kind" id="auditKind" role="group" aria-label="紀錄類型"></div><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
   <section class="page" id="page-plans"><p class="page-intro">定期投資與每月收支集中管理。規則在開啟頁面時補記到期月份。</p>    <div class="card" id="dcaCard">
       <div class="dca-head">
         <h2 style="flex:1">定期定額快捷</h2>
@@ -612,7 +612,7 @@
 </div>
 
 <script src="strategy-core.js?v=4cc7c2db8ca2e967"></script>
-<script src="market-core.js?v=ae442268c1f06d9c"></script>
+<script src="market-core.js?v=5e865e2948907333"></script>
 <script src="strategies.js?v=9396b65c2173888f"></script>
 <script>
 const ARCHIVE_SEED={};  // 歷史快照將從備份還原
@@ -1910,5 +1910,5 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=f0d31b34900453b8"></script><script src="enhancements.js?v=97f58625dbcd4a67"></script><script src="cloud-sync.js?v=24d9cfdc09487aa4"></script><script src="setup-assets.js?v=77e8d616ba7db874"></script><script src="interface.js?v=98dd54aee6f456ca"></script><script src="dividends.js?v=39e24ccf868ea0a8"></script><script src="market.js?v=a14ec54d5d2fb246"></script></body>
+<script src="portfolio-core.js?v=0df6562b07b3782d"></script><script src="enhancements.js?v=b408707e061b2be2"></script><script src="cloud-sync.js?v=24d9cfdc09487aa4"></script><script src="setup-assets.js?v=9521e45f70115c84"></script><script src="interface.js?v=d68a0a21f34b72e2"></script><script src="dividends.js?v=39e24ccf868ea0a8"></script><script src="market.js?v=a14ec54d5d2fb246"></script></body>
 </html>

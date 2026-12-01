@@ -403,3 +403,19 @@ body:has(.audit-trade-form) #toast{visibility:hidden;transition:none}
   .market-row.is-empty{grid-template-columns:1fr}
   .market-settings-form{grid-template-columns:1fr}
 }
+
+/* R1 操作紀錄：類型篩選、日期分組、自動標示、已刪除摘要（R2 起產生） */
+.audit-kind{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.audit-kind button{min-height:36px;padding:6px 12px;font-size:13px;border:1px solid var(--line);border-radius:5px;background:none;color:var(--ink2);cursor:pointer}
+.audit-kind button.on{color:var(--ink)}
+.audit-day{font-size:13px;font-weight:600;color:var(--ink2);margin:20px 0 0;padding-bottom:6px;border-bottom:1px solid var(--line)}
+#auditList>.audit-day:first-child,#auditList>.audit-gap+.audit-day{margin-top:8px}
+#auditList>.audit-entry>summary{grid-template-columns:minmax(0,1fr) 88px}
+#auditList .audit-badge{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid var(--line);border-radius:4px;font-size:11px;line-height:18px;font-weight:400;color:var(--gold);vertical-align:1px}
+#auditList .audit-row-copy>small.audit-meta{font-size:12px;opacity:.85}
+#auditList .audit-gap{display:flex;align-items:center;gap:6px;color:var(--gold);font-size:13px;margin:8px 0}
+#auditList .audit-info{background:none;border:0;color:var(--ink2);cursor:pointer;min-width:28px;min-height:28px;font-size:14px}
+#auditList .audit-entry.is-deleted>summary{min-height:44px;cursor:default;pointer-events:none}
+#auditList .audit-entry.is-deleted .audit-row-copy strong{color:var(--ink2);font-weight:400;text-decoration:line-through;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#auditList .audit-entry.is-deleted .audit-row-copy strong::before{visibility:hidden}
+@media(max-width:640px){#auditList>.audit-entry>summary{grid-template-columns:minmax(0,1fr) auto}#auditList .audit-row-copy{grid-row:1}#auditList .audit-row-actions{grid-column:2;grid-row:1;align-self:center}.audit-kind button{flex:1 1 auto;padding:6px 8px}}

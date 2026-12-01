@@ -1,0 +1,83 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const core=require('../portfolio-core.js');
+
+// Load only the schedule-run block of enhancements.js, with the page globals it needs stubbed.
+function scheduleSandbox({rows,recurring=[],dca=[],audit=[],today='2026-11-30'}){
+  const src=fs.readFileSync(path.join(__dirname,'..','enhancements.js'),'utf8');
+  const block=src.slice(src.indexOf('/* Schedule runs'),src.indexOf('function applyAuditRevision('));
+  let n=0;const ctx={PortfolioCore:core,data:rows,recurring,dca,audit,saved:0,
+    clone:x=>JSON.parse(JSON.stringify(x)),rowId:()=>'id'+(++n),ensureRowIds(){},isLive:()=>true,save(){ctx.saved++;},
+    localToday:()=>today,
+    monthNext:m=>{const [y,k]=m.split('-').map(Number);return k===12?`${y+1}-01`:`${y}-${String(k+1).padStart(2,'0')}`;},
+    dueDate:(m,day)=>{const [y,k]=m.split('-').map(Number);return `${m}-${String(Math.min(day,new Date(y,k,0).getDate())).padStart(2,'0')}`;},
+    applyDueRecurring:null};
+  vm.createContext(ctx);
+  vm.runInContext(`
+    function recurringDue(r){if(!r.enabled||!r.start||!(r.amount>0))return [];const today=localToday(),out=[];let m=r.start;for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){if(dueDate(m,r.day)>today)continue;if(!(r.applied||[]).includes(m))out.push(m);}return out;}
+    function dcaDue(p){if(!p||!p.auto||!p.start||!(Number(p.amt)>0))return [];const today=localToday(),out=[];let m=p.start;for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){if(dueDate(m,p.day)>today)continue;if(!(p.applied||[]).includes(m))out.push(m);}return out;}
+    function dcaSharesForAmount(amt,price,fx,fee=0){const net=amt-fee*fx;if(!(net>0)||!(price>0)||!(fx>0))return 0;return Number((net/(price*fx)).toFixed(4));}
+    ${block}
+    this.applyDueRecurring=applyDueRecurring;this.applyDueDCA=applyDueDCA;
+    this.state=()=>({data,audit,recurring,dca});`,ctx);
+  return ctx;
+}
+const loanRow={_id:'L',code:'LOANX',name:'貸款',cls:'貸款',shares:-100000,prin:-100000,price:1,avg:1,fx:1,lastUp:'2026-10'};
+const loanRule={id:'rec_1',name:'測試貸款',type:'loan',code:'LOANX',amount:5000,day:26,start:'2026-10',enabled:true,applied:['2026-10']};
+
+test('貸款還本：餘額、lastUp、紀錄在同一步寫入，並帶自動欄位',()=>{
+  const ctx=scheduleSandbox({rows:[{...loanRow}],recurring:[{...loanRule,applied:[...loanRule.applied]}],audit:[{id:'m',createdAt:'2026-11-06T00:00:00Z',label:'加碼／餘額更新',changes:[]}]});
+  assert.equal(ctx.applyDueRecurring(),1);
+  const s=ctx.state(),row=s.data[0],entry=s.audit.at(-1);
+  assert.equal(row.shares,-95000);assert.equal(row.lastUp,'2026-11');
+  assert.deepEqual(s.recurring[0].applied,['2026-10','2026-11']);
+  assert.equal(entry.auto,true);assert.equal(entry.scheduleType,'recurring');assert.equal(entry.scheduleId,'rec_1');assert.equal(entry.dueDate,'2026-11-26');assert.ok(entry.recordedAt);
+  assert.equal(entry.changes[0].after.shares,-95000);
+  assert.deepEqual(core.scheduleGaps(s),[]);
+  assert.equal(ctx.applyDueRecurring(),0,'同月不重複');
+});
+
+test('同步後 applied 遺失但紀錄還在：只補標，不重複扣',()=>{
+  const ctx=scheduleSandbox({rows:[{...loanRow}],recurring:[{...loanRule,applied:['2026-10']}]});
+  ctx.applyDueRecurring();
+  const s=ctx.state(),shares=s.data[0].shares;
+  s.recurring[0].applied=['2026-10'];
+  assert.equal(ctx.applyDueRecurring(),0);
+  assert.equal(ctx.state().data[0].shares,shares);
+  assert.equal(ctx.state().audit.filter(a=>a.auto).length,1);
+  assert.deepEqual(ctx.state().recurring[0].applied,['2026-10','2026-11']);
+});
+
+test('舊版頁面只改餘額與 applied、沒寫紀錄 → scheduleGaps 標出那一期',()=>{
+  const audit=[{checkpoint:true},{id:'a',createdAt:'2026-11-06T08:00:00Z',label:'加碼／餘額更新',changes:[]}];
+  const gaps=core.scheduleGaps({recurring:[{...loanRule,applied:['2026-10','2026-11']}],audit});
+  assert.deepEqual(gaps.map(g=>[g.type,g.id,g.month]),[['recurring','rec_1','2026-11']]);
+});
+
+test('舊資料的自動紀錄（無 auto 欄位）以 label 或 source 辨識',()=>{
+  const legacyLoan={id:'x',createdAt:'2026-11-26T01:00:00Z',label:'貸款自動還本：測試貸款',tradeDate:'2026-11-26',changes:[{id:'L',before:{...loanRow},after:{...loanRow,shares:-95000}}]};
+  const legacyDca={id:'y',createdAt:'2026-11-30T13:00:00Z',label:'加碼',tradeDate:'2026-11-16',input:{source:'定期定額自動記錄',kind:'trade',direction:'buy',shares:1,tradeDate:'2026-11-16'},changes:[{id:'A',before:{code:'AAA',cls:'台股'},after:{code:'AAA',cls:'台股'}}]};
+  assert.deepEqual(core.autoInfo(legacyLoan),{type:'recurring',scheduleId:null,dueDate:'2026-11-26',recordedAt:'2026-11-26T01:00:00Z'});
+  assert.equal(core.autoInfo(legacyDca).type,'dca');assert.equal(core.autoInfo(legacyDca).dueDate,'2026-11-16');
+  assert.equal(core.autoInfo({label:'加碼',input:{source:'現價估算'}}),null);
+  assert.deepEqual(core.scheduleGaps({recurring:[{...loanRule,applied:['2026-11']}],audit:[legacyLoan]}),[]);
+});
+
+test('篩選分類：交易、現金與貸款、自動排程、部位編輯',()=>{
+  const trade={label:'加碼',input:{kind:'trade',direction:'buy',shares:1,tradeDate:'2026-11-01'},changes:[{before:{code:'AAA',cls:'台股'},after:{code:'AAA',cls:'台股'}}]};
+  const cash={label:'加碼／餘額更新',changes:[{before:{code:'CASH',cls:'現金',shares:1},after:{code:'CASH',cls:'現金',shares:2}}]};
+  const edit={label:'編輯部位',changes:[{before:{code:'AAA',cls:'台股',note:''},after:{code:'AAA',cls:'台股',note:'x'}}]};
+  const auto={label:'固定支出：房租',auto:true,changes:cash.changes};
+  assert.equal(core.auditCategory(trade),'trade');assert.equal(core.auditCategory(cash),'cash');assert.equal(core.auditCategory(edit),'edit');
+  assert.equal(core.auditFilterMatch(auto,'auto'),true);assert.equal(core.auditFilterMatch(auto,'cash'),true);assert.equal(core.auditFilterMatch(trade,'auto'),false);
+  assert.equal(core.auditFilterMatch(edit,'all'),true);assert.equal(core.auditFilterMatch(edit,'trade'),false);
+});
+
+test('定期定額自動記錄：交易與 applied 同步，帶 scheduleId 與到期日',()=>{
+  const row={_id:'A',code:'AAA',name:'測試',cls:'台股',shares:10,prin:1000,avg:100,price:100,fx:1,lastUp:'2026-10'};
+  const ctx=scheduleSandbox({rows:[row],dca:[{code:'AAA',amt:1000,day:16,auto:true,start:'2026-11',fee:0,applied:[]}]});
+  assert.equal(ctx.applyDueDCA(),1);
+  const s=ctx.state(),entry=s.audit.at(-1);
+  assert.equal(s.data[0].shares,20);assert.equal(entry.input.source,'定期定額自動記錄');
+  assert.equal(entry.scheduleId,'dca:AAA');assert.equal(entry.dueDate,'2026-11-16');assert.deepEqual(s.dca[0].applied,['2026-11']);
+  assert.equal(ctx.applyDueDCA(),0);
+});

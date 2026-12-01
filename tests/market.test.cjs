@@ -50,3 +50,82 @@ test('staleness and cache validation',()=>{
  assert.doesNotThrow(()=>M.validateCache({history:{AAA:{rows:[]}}}));
  assert.throws(()=>M.validateCache({history:{'bad code':{rows:[]}}}));assert.throws(()=>M.validateCache({}));
 });
+
+/* ---------- P2: risk temperature and rebalance ---------- */
+const mseries=vals=>vals.map((v,i)=>[day(i),v]);
+test('temperature defaults validate; P1 settings without temperature still load',()=>{
+ const p1={...M.defaults()};delete p1.temperature;
+ assert.doesNotThrow(()=>M.validate(p1));
+ const n=M.normalize(p1);assert.deepEqual(n.temperature,M.defaultTemperature());
+ const partial=M.normalize({...p1,temperature:{weights:{index:50}}});
+ assert.equal(partial.temperature.weights.index,50);assert.equal(partial.temperature.weights.margin,25);assert.equal(partial.temperature.steps.length,5);
+});
+test('validateTemperature rejects bad weights and steps',()=>{
+ const t=M.defaultTemperature(),bad=[
+  {...t,weights:{index:0,foreign:0,margin:0,volume:0}},
+  {...t,weights:{...t.weights,index:-1}},
+  {...t,window:30},
+  {...t,minWindow:300},
+  {...t,steps:[{max:50,equity:[80,90]},{max:40,equity:[70,80]}]},
+  {...t,steps:[{max:50,equity:[80,90]},{max:90,equity:[70,80]}]},
+  {...t,steps:[{max:50,equity:[90,80]},{max:100,equity:[70,80]}]}
+ ];
+ for(const b of bad)assert.throws(()=>M.validateTemperature(b));
+ assert.throws(()=>M.validate({...M.defaults(),temperature:bad[0]}));
+});
+test('percentile uses mid-rank and trailing window',()=>{
+ assert.equal(M.percentileRank([1,2,3,4],4),87.5);
+ assert.equal(M.percentileRank([5,5,5,5],5),50);
+ assert.equal(M.percentileRank([],1),null);
+ const s=mseries([...Array(300).keys()]);
+ const p=M.trailingPercentile(s,250,60);assert.equal(p.n,250);assert.equal(p.short,false);assert.ok(p.value>99);
+ assert.equal(M.trailingPercentile(mseries([1,2,3]),250,60),null);
+ const short=M.trailingPercentile(mseries([...Array(100).keys()]),250,60);assert.equal(short.n,100);assert.equal(short.short,true);
+});
+test('derived series: rolling sum, change rate, ratio to average',()=>{
+ assert.deepEqual(M.rollingSum(mseries([1,2,3,4]),2).map(r=>r[1]),[3,5,7]);
+ assert.deepEqual(M.changeRate(mseries([100,110,121]),1).map(r=>Math.round(r[1]*100)),[10,10]);
+ const r=M.ratioToAverage(mseries([10,10,10,40]),3);assert.equal(r.length,1);assert.equal(r[0][1],4);
+ assert.deepEqual(M.cleanSeries([['2026-01-02',2],['2026-01-01',1],['x',null],['2026-01-02',3]]),[['2026-01-01',1],['2026-01-02',3]]);
+});
+test('subscores: each source normalised separately; missing data gives null',()=>{
+ const n=300,up=mseries(Array.from({length:n},(_,i)=>i)),flat=mseries(Array(n).fill(100));
+ const s=M.subscores({foreignNet:up,foreignFutOI:up,margin:up.map(([d,v])=>[d,1000+v]),volume:flat},72,M.defaults());
+ assert.equal(s.index.value,72);
+ assert.ok(s.foreign.value>99);assert.equal(s.foreign.partial,false);
+ assert.ok(s.margin.value<5,'growth rate slows as the balance grows, so latest change is lowest');
+ assert.equal(s.volume.value,50);
+ const only=M.subscores({foreignNet:up},null,M.defaults());
+ assert.equal(only.index,null);assert.equal(only.margin,null);assert.equal(only.volume,null);assert.equal(only.foreign.partial,true);
+ assert.deepEqual(M.subscores(null,null,M.defaults()),{index:null,foreign:null,margin:null,volume:null});
+});
+test('temperature redistributes weights of missing parts and maps to a step',()=>{
+ const s=M.defaults(),full={index:{value:80},foreign:{value:60},margin:{value:40},volume:{value:20}};
+ const t=M.temperature(full,s);assert.equal(t.value,(80*30+60*25+40*25+20*20)/100);assert.deepEqual(t.missing,[]);
+ assert.equal(t.step.index,2);assert.deepEqual(t.step.equity,[70,80]);
+ const part=M.temperature({index:{value:80},foreign:null,margin:{value:40},volume:null},s);
+ assert.equal(part.value,(80*30+40*25)/55);assert.deepEqual(part.missing,['foreign','volume']);
+ assert.ok(Math.abs(part.used.reduce((a,u)=>a+u.weight,0)-100)<1e-9);
+ assert.equal(M.temperature({},s).value,null);
+ const zeroW=M.normalize({...s,temperature:{weights:{index:0,foreign:100,margin:0,volume:0}}});
+ assert.deepEqual(M.temperature(full,zeroW).missing,[]);assert.equal(M.temperature(full,zeroW).value,60);
+});
+test('tempStep edges are inclusive of max',()=>{
+ assert.equal(M.tempStep(20).index,0);assert.equal(M.tempStep(20.01).index,1);assert.equal(M.tempStep(100).index,4);assert.equal(M.tempStep(0).index,0);assert.equal(M.tempStep(null),null);
+});
+test('rebalance uses total assets; cash floor caps adding only',()=>{
+ // total 1000, stocks 600 = 60%, target 70–80%
+ const add=M.rebalance({stockValue:600,cash:400,equity:[70,80],cashFloor:0});
+ assert.equal(add.total,1000);assert.equal(add.current,60);assert.equal(add.action,'add');assert.equal(add.amount,100);assert.equal(add.limited,false);
+ assert.equal(add.toLow,100);assert.equal(add.toHigh,200);
+ const capped=M.rebalance({stockValue:600,cash:400,equity:[70,80],cashFloor:350});
+ assert.equal(capped.available,50);assert.equal(capped.amount,50);assert.equal(capped.limited,true);assert.equal(capped.shortfall,50);
+ assert.equal(capped.current,60,'floor does not change the ratio');
+ const below=M.rebalance({stockValue:600,cash:400,equity:[70,80],cashFloor:500});
+ assert.equal(below.amount,0);assert.equal(below.floorHit,true);
+ const trim=M.rebalance({stockValue:900,cash:100,equity:[70,80],cashFloor:5000});
+ assert.equal(trim.action,'trim');assert.equal(trim.amount,100);
+ const hold=M.rebalance({stockValue:750,cash:250,equity:[70,80]});assert.equal(hold.action,'hold');assert.equal(hold.amount,0);
+ assert.equal(M.rebalance({stockValue:0,cash:0,equity:[70,80]}),null);
+ assert.equal(M.rebalance({stockValue:-1,cash:10,equity:[70,80]}),null);
+});

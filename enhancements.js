@@ -69,37 +69,60 @@ function dcaSharesForAmount(amt,price,fx,fee=0){
   const rounded=Number(raw.toFixed(4));
   return rounded>0?rounded:Number(raw.toFixed(6));
 }
+/* Schedule runs: the position change and its audit entry are written together, or not at all. */
+function scheduleKey(type,s){return type==='dca'?'dca:'+s.code:s.id;}
+function markScheduleApplied(s,month){s.applied=s.applied||[];if(s.applied.includes(month))return false;s.applied.push(month);return true;}
+function scheduleRecorded(type,s,month){const key=scheduleKey(type,s);return audit.some(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.auto&&a.scheduleType===type&&a.scheduleId===key&&String(a.dueDate||'').slice(0,7)===month);}
+function scheduleEntry(type,s,month,before,next,extra){
+  const now=new Date(),due=dueDate(month,s.day);
+  return {id:rowId(),createdAt:now.toISOString(),at:now.toLocaleString('zh-TW'),auto:true,scheduleType:type,scheduleId:scheduleKey(type,s),dueDate:due,recordedAt:now.toISOString(),tradeDate:due,...extra,changes:PortfolioCore.changes(before,next)};
+}
+// Returns 'recorded' | 'marked' | 'skip'.
+function runRecurring(r,month){
+  const target=data.find(x=>x.code===r.code&&x.cls===(r.type==='loan'?'貸款':'現金'));
+  if(!target)return 'skip';
+  if(scheduleRecorded('recurring',r,month))return markScheduleApplied(r,month)?'marked':'skip';
+  const before=clone(data),next=clone(data),row=next.find(x=>x._id===target._id),current=Number(row.shares)||0;
+  const value=r.type==='loan'?Math.min(0,current+Number(r.amount)):current+(r.type==='income'?1:-1)*Number(r.amount);
+  Object.assign(row,{shares:value,prin:value,price:1,avg:1,fx:1});
+  if(!row.lastUp||month>=row.lastUp)row.lastUp=month;
+  const kind=r.type==='loan'?'貸款自動還本':r.type==='income'?'固定收入':'固定支出';
+  const entry=scheduleEntry('recurring',r,month,before,next,{label:`${kind}：${r.name||r.code}`});
+  // A cleared loan has nothing to change: mark the period so it is not retried on every load.
+  if(!entry.changes.length)return markScheduleApplied(r,month)?'marked':'skip';
+  data=next;audit.push(entry);markScheduleApplied(r,month);
+  return 'recorded';
+}
+function runDca(p,month){
+  const target=data.find(x=>x.code===p.code&&!['現金','貸款'].includes(x.cls));
+  if(!target||!(target.price>0)||!(target.fx>0)||target.prin==null||!Number.isFinite(target.prin))return 'skip';
+  if(scheduleRecorded('dca',p,month))return markScheduleApplied(p,month)?'marked':'skip';
+  // R1 keeps the existing rule; R3 turns this into a 待確認 question (decision 4).
+  const manual=audit.some(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.some(c=>c.id===target._id)&&PortfolioCore.tradeInput(a)?.direction==='buy'&&(a.input?.tradeDate||a.tradeDate||'').slice(0,7)===month);
+  if(manual)return markScheduleApplied(p,month)?'marked':'skip';
+  const amt=Number(p.amt),fee=Number(p.fee)||0,shares=dcaSharesForAmount(amt,target.price,target.fx,fee);
+  if(!(shares>0))return 'skip';
+  const tradeDate=dueDate(month,p.day),trade=PortfolioCore.trade(target,{direction:'buy',shares,price:null,fee,total:amt});
+  const before=clone(data),next=clone(data),r=next.find(x=>x._id===target._id);
+  Object.assign(r,trade.result);if(!r.lastUp||month>=r.lastUp)r.lastUp=month;
+  const input={source:'定期定額自動記錄',kind:'trade',direction:'buy',fixed:true,tradeDate,shares,fx:trade.fx,fee:trade.fee,feeTWD:trade.feeTWD,currency:trade.currency,gross:trade.gross,price:trade.price,total:trade.total,cost:trade.cost};
+  const entry=scheduleEntry('dca',p,month,before,next,{label:'加碼',input});
+  try{const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);data=plan.rows;audit=plan.audit;}
+  catch(e){data=next;audit.push(entry);}
+  markScheduleApplied(p,month);
+  return 'recorded';
+}
+// Both return the number of new records; marked-only periods are saved silently.
+applyDueRecurring=function(){
+  ensureRowIds();let count=0,dirty=false;
+  for(const r of recurring)for(const month of recurringDue(r)){const result=runRecurring(r,month);if(result!=='skip')dirty=true;if(result==='recorded')count++;}
+  if(dirty)save();
+  return count;
+};
 function applyDueDCA(){
   if(!isLive())return 0;
-  ensureRowIds();
-  let count=0,dirty=false;
-  for(const p of dca){
-    const pending=dcaDue(p);
-    if(!pending.length)continue;
-    for(const month of pending){
-      const target=data.find(x=>x.code===p.code&&!['現金','貸款'].includes(x.cls));
-      if(!target||!(target.price>0)||!(target.fx>0)||target.prin==null||!Number.isFinite(target.prin))continue;
-      const alreadyRecorded=audit.some(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.some(c=>c.id===target._id)&&PortfolioCore.tradeInput(a)?.direction==='buy'&&(a.input?.tradeDate||a.tradeDate||'').slice(0,7)===month);
-      if(alreadyRecorded){p.applied=p.applied||[];if(!p.applied.includes(month)){p.applied.push(month);dirty=true;}continue;}
-      const amt=Number(p.amt),fee=Number(p.fee)||0;
-      const shares=dcaSharesForAmount(amt,target.price,target.fx,fee);
-      if(!(shares>0))continue;
-      const tradeDate=dueDate(month,p.day);
-      const trade=PortfolioCore.trade(target,{direction:'buy',shares,price:null,fee,total:amt});
-      const before=clone(data),next=clone(data),r=next.find(x=>x._id===target._id);
-      Object.assign(r,trade.result);
-      if(!r.lastUp||month>=r.lastUp)r.lastUp=month;
-      const input={source:'定期定額自動記錄',kind:'trade',direction:'buy',fixed:true,tradeDate,shares,fx:trade.fx,fee:trade.fee,feeTWD:trade.feeTWD,currency:trade.currency,gross:trade.gross,price:trade.price,total:trade.total,cost:trade.cost};
-      const entry={id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:'加碼',tradeDate,input,changes:PortfolioCore.changes(before,next)};
-      try{
-        const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);
-        data=plan.rows;audit=plan.audit;
-      }catch(e){
-        data=next;audit.push(entry);
-      }
-      p.applied=p.applied||[];p.applied.push(month);count++;dirty=true;
-    }
-  }
+  ensureRowIds();let count=0,dirty=false;
+  for(const p of dca)for(const month of dcaDue(p)){const result=runDca(p,month);if(result!=='skip')dirty=true;if(result==='recorded')count++;}
   if(dirty)save();
   return count;
 }
