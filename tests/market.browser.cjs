@@ -1,0 +1,62 @@
+const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('../work/browser/node_modules/playwright');
+const root=path.resolve(__dirname,'..');
+const fixture={live:[{_id:'a',code:'AAA',name:'測試股票',cls:'台股',shares:1000,price:115,fx:1,avg:50,prin:50000,note:''},{_id:'u',code:'USX',name:'美元測試',cls:'美股',shares:5,price:20,fx:32,avg:20,prin:3200},{_id:'c',code:'CASH',name:'現金',cls:'現金',shares:1,price:100000,fx:1}],archives:{},dca:[],cal:[],yield:[],recurring:[],notes:'',audit:[]};
+const day=i=>new Date(Date.UTC(2026,0,1)+i*864e5).toISOString().slice(0,10);
+const rows=(n,f)=>Array.from({length:n},(_,i)=>[day(i),f(i),1000]);
+const serviceUrl='https://script.google.com/macros/s/TESTMARKET/exec',token='c'.repeat(64);
+const server=http.createServer((req,res)=>{const name=decodeURIComponent(req.url.split('?')[0]);const file=path.join(root,name==='/'?'index.html':name);if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}try{res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8');res.end(fs.readFileSync(file));}catch(e){res.writeHead(404).end();}});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;let browser;
+try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+const context=await browser.newContext({viewport:{width:1280,height:900}});
+const calls=[];let watch=[],market={api:1,updatedAt:new Date().toISOString(),history:{},errors:[]};
+await context.route('https://**/*',r=>r.abort());
+await context.route(serviceUrl,async r=>{const body=JSON.parse(r.request().postData()||'{}');calls.push(body.method);const reply=o=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(o)});
+ if(body.token!==token)return reply({ok:false,error:'市場服務驗證碼不正確或服務尚未設定'});
+ if(body.method==='info')return reply({ok:true,service:'stock-tracker-market',api:1});
+ if(body.method==='setWatchlist'){watch=body.items;return reply({ok:true,count:watch.length});}
+ if(body.method==='refresh'){market={api:1,updatedAt:new Date().toISOString(),history:{AAA:{source:'yahoo',rows:rows(260,i=>i<259?100+i*0.2:110)},USX:{source:'yahoo',rows:rows(40,i=>20+i)}},errors:[{code:'USX',error:'Yahoo HTTP 429'}]};return reply({ok:true,updatedAt:market.updatedAt,errors:market.errors});}
+ if(body.method==='getMarket')return reply({ok:true,service:'stock-tracker-market',api:1,market,watchlist:watch});
+ return reply({ok:false,error:'不支援的操作'});});
+await context.addInitScript(seed=>{if(!localStorage.getItem('portfolioDemo_v3'))localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));},fixture);
+const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.goto(url);
+// Empty state, then connect from settings.
+await page.locator('[data-page=market]').click();assert.match(await page.locator('#marketBody').innerText(),/設定市場資料來源/);assert.equal(calls.length,0);
+await page.locator('#marketBody').getByRole('button',{name:'設定市場資料來源'}).click();
+assert.match(await page.locator('#marketSetupBody').innerText(),/自動包含 2 檔持倉/);
+await page.locator('#marketServiceUrl').fill(serviceUrl);await page.locator('#marketServiceToken').fill('d'.repeat(64));await page.getByRole('button',{name:'測試並儲存市場連線'}).click();
+await page.getByText(/✗ 市場服務驗證碼不正確/).waitFor();
+await page.locator('#marketServiceToken').fill(token);await page.getByRole('button',{name:'測試並儲存市場連線'}).click();await page.getByText('✓ 連線成功').waitFor();
+assert.equal(await page.evaluate(()=>JSON.stringify(JSON.parse(localStorage.getItem('portfolioDemo_v3'))).includes('TESTMARKET')),false);
+// Opening the tab sends the holdings watchlist, triggers a first refresh and renders rows.
+await page.locator('[data-page=market]').click();await page.locator('.market-row[data-code=AAA] .pos-value').waitFor();
+assert.deepEqual(calls.slice(-3),['setWatchlist','refresh','getMarket']);assert.deepEqual(watch,[{code:'AAA',market:'TW'},{code:'USX',market:'US'}]);
+const aaa=await page.locator('.market-row[data-code=AAA]').innerText();assert.match(aaa,/測試股票/);assert.match(aaa,/價值區/);assert.match(aaa,/低檔/);assert.match(aaa,/MA100/);
+assert.match(await page.locator('.market-row[data-code=USX]').innerText(),/Yahoo HTTP 429/);assert.match(await page.locator('.market-status').innerText(),/1 檔更新失敗/);
+// Cached data shows after reload without another call within the hour.
+const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.locator('.market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
+// Unchanged watchlist does not resend; manual read only fetches.
+await page.getByRole('button',{name:'讀取最新資料'}).click();await page.waitForFunction(n=>window.__n===undefined&&document.querySelector('.market-status'),null);await page.waitForTimeout(200);assert.deepEqual(calls.slice(before),['getMarket']);
+// Threshold editing: invalid input is refused, valid input persists, syncs into backups.
+await page.evaluate(()=>focusSetting('marketPanel'));await page.locator('.market-settings-form').evaluate(f=>f.closest('details').open=true);
+await page.locator('#ms_bands').fill('40, 20, 60, 80');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/✗ 位階分級/);
+await page.locator('#ms_bands').fill('10, 30, 70, 90');await page.locator('#ms_extra').fill('1234, ABC');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/已儲存/);
+await page.evaluate(()=>persistNow());await page.reload();assert.deepEqual(await page.evaluate(()=>marketSettings.position.bands),[10,30,70,90]);assert.deepEqual(await page.evaluate(()=>marketWatchlist().map(i=>i.code)),['AAA','USX','1234','ABC']);
+const exp=page.waitForEvent('download');await page.evaluate(()=>exportJSON());const backup=JSON.parse(fs.readFileSync(await (await exp).path(),'utf8'));assert.deepEqual(backup.market.extraWatch,['1234','ABC']);assert.equal(JSON.stringify(backup).includes(token),false);assert.equal(JSON.stringify(backup).includes('history'),false);
+await page.evaluate(()=>{const o=JSON.parse(JSON.stringify({live:data,archives,dca,audit,recurring,notes,yield:YIELD}));pendingImport=o;applyImport();});assert.deepEqual(await page.evaluate(()=>marketSettings),await page.evaluate(()=>MarketCore.defaults()));
+await page.evaluate(o=>{pendingImport=o;applyImport();},backup);assert.deepEqual(await page.evaluate(()=>marketSettings.extraWatch),['1234','ABC']);
+await page.evaluate(o=>{pendingImport={...o,market:{version:1,indexCode:'bad code!'}};try{applyImport();}catch(e){}},backup);assert.deepEqual(await page.evaluate(()=>marketSettings.extraWatch),['1234','ABC']);
+// Corrupt stored settings fall back to defaults instead of breaking the page.
+await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('portfolioDemo_v3'));s.market={version:9};localStorage.setItem('portfolioDemo_v3',JSON.stringify(s));});await page.reload();assert.equal(await page.evaluate(()=>marketSettings.version),1);
+await page.evaluate(()=>{marketSettings.extraWatch=['1234','ABC'];save();persistNow();});
+// Changed watchlist is resent and new codes trigger a refresh.
+await page.locator('[data-page=market]').click();await page.getByRole('button',{name:'讀取最新資料'}).click();await page.waitForFunction(()=>!document.querySelector('.market-actions button[disabled]'));
+assert.deepEqual(watch.map(i=>i.code),['AAA','USX','1234','ABC']);assert.ok(calls.slice(-3).includes('refresh'));
+assert.match(await page.locator('.market-row[data-code="1234"]').innerText(),/尚無資料/);
+for(const width of [1440,768,390]){await page.setViewportSize({width,height:900});await page.screenshot({path:path.join(root,'work/market-'+width+'.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'overflow at '+width);}
+await page.evaluate(()=>focusSetting('marketPanel'));await page.screenshot({path:path.join(root,'work/market-settings-390.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+await page.setViewportSize({width:1280,height:900});
+// Disconnect removes only local connection and cache.
+await page.locator('#marketSetupBody').getByRole('button',{name:'中斷連線'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_market_connection')),null);assert.equal(await page.evaluate(()=>data.length),3);
+assert.deepEqual(errors,[]);console.log('PASS: market tab, watchlist from holdings, first refresh, cache, thresholds, backup/import, layout 1440/768/390');
+}finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

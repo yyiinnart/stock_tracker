@@ -1,6 +1,6 @@
 /* Workspace navigation, responsive data views and guided setup. */
 let analysisSection='compare',setupChoice='new',comparisonAscending=false;
-const pageNames={hold:'我的持倉',analy:'比較與分析',records:'操作紀錄',plans:'投資計畫',settings:'設定'};
+const pageNames={hold:'我的持倉',analy:'比較與分析',market:'市場',records:'操作紀錄',plans:'投資計畫',settings:'設定'};
 function setTab(t){
   if(!pageNames[t])t='hold';tab=t;
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='page-'+t));
@@ -9,6 +9,7 @@ function setTab(t){
   document.getElementById('histBanner').classList.toggle('show',!isLive()&&t==='analy'&&analysisSection==='charts');
   if(t==='analy'){showAnalysis(analysisSection);refreshAiPreview();}
   if(t==='records')renderAuditPage();
+  if(t==='market'&&typeof showMarketPage==='function')showMarketPage();
   if(t==='settings')renderSettings();
   if(t==='plans'){if(!isLive())switchView('live');document.getElementById('dcaCard').style.display='';document.getElementById('recurringCard').style.display='';}
   window.scrollTo({top:0,behavior:'instant'});
@@ -139,7 +140,7 @@ function purgeAllAudit(){
 }
 function purgeAuditRecords(ids){try{const plan=PortfolioCore.purge(data,audit,ids);if(!confirm(`永久刪除 ${plan.roots} 筆已撤銷紀錄及相關歷程，共 ${plan.removed} 筆？\n持倉數字不變，其餘交易仍可修改或撤銷。這項刪除無法復原。`))return;audit=plan.audit;save();persistNow();renderAuditPage();showToast(`已永久刪除 ${plan.removed} 筆紀錄`,null);}catch(e){alert(e.message);}}
 
-function renderSettings(){document.getElementById('quoteConnectionState').textContent=sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();}
+function renderSettings(){document.getElementById('quoteConnectionState').textContent=sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
 function chooseSetup(value){setupChoice=value;renderCloudSetup();}
 function savedPrivateUrl(){try{return localStorage.getItem('portfolio_private_url')||'';}catch{return '';}}
 function renderCloudSetup(){

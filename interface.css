@@ -361,3 +361,45 @@ body:has(.audit-trade-form) #toast{visibility:hidden;transition:none}
 .dca-auto-toggle{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
 .dca-auto-toggle input{width:auto!important;min-height:0!important;accent-color:var(--accent);margin:0}
 .dca-auto-tag{font-size:11px;margin-left:8px;padding:1px 6px;border-radius:4px;color:var(--gain);background:rgba(46,204,113,.12)}
+
+/* ===== 市場觀測 ===== */
+.market-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.market-status{margin:6px 0 0;color:var(--ink2);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.market-empty p{color:var(--ink2);max-width:60ch}
+.market-sort{font-size:13px;color:var(--ink2);display:flex;gap:6px;align-items:center}
+.market-list{display:flex;flex-direction:column}
+.market-row{display:grid;grid-template-columns:minmax(120px,1.2fr) minmax(160px,1.6fr) minmax(130px,1fr) minmax(110px,1fr) minmax(90px,.8fr);gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.market-row:last-child{border-bottom:0}
+.market-row.is-empty{grid-template-columns:minmax(120px,1.2fr) 4fr}
+.market-name{display:flex;flex-direction:column;gap:2px;min-width:0}
+.market-name b{font-size:15px}
+.market-name span{color:var(--ink2);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.market-name small,.market-close small{color:var(--ink2);font-size:11px}
+.market-missing{color:var(--ink2);font-size:13px}
+.pos-bar{position:relative;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--loss) 0 20%,color-mix(in srgb,var(--loss) 45%,#555) 20% 40%,#555 40% 60%,color-mix(in srgb,var(--gain) 45%,#555) 60% 80%,var(--gain) 80% 100%)}
+.pos-bar i{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:var(--ink);border:2px solid var(--bg);transform:translate(-50%,-50%)}
+.pos-value{display:flex;gap:8px;align-items:baseline;margin-top:8px;font-size:13px}
+.pos-value b{font-size:17px;font-variant-numeric:tabular-nums}
+.band-0{color:var(--loss)}.band-1{color:color-mix(in srgb,var(--loss) 70%,var(--ink))}.band-2{color:var(--ink2)}.band-3{color:color-mix(in srgb,var(--gain) 70%,var(--ink))}.band-4{color:var(--gain)}
+.market-bias{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink2)}
+.market-bias b{color:var(--ink);font-variant-numeric:tabular-nums}
+.market-tags{display:flex;gap:6px;flex-wrap:wrap}
+.market-label{display:inline-block;font-size:12px;line-height:1.5;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)}
+.market-label.is-value{color:var(--loss);border-color:var(--loss)}
+.market-label.is-heat{color:var(--gain);border-color:var(--gain)}
+.market-label.is-premium,.market-label.is-warn,.market-label.is-stale{color:var(--gold);border-color:var(--gold)}
+.market-close{display:flex;flex-direction:column;gap:2px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.market-legend{margin-top:14px}
+.market-settings-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-top:12px}
+.market-settings-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
+.market-settings-form .setup-actions,.market-settings-form .status-note{grid-column:1/-1}
+@media(max-width:880px){
+  .app-nav{grid-template-columns:repeat(6,1fr)}
+  .app-nav button{font-size:12px}
+  .market-row{grid-template-columns:1fr auto;gap:10px 12px}
+  .market-row .market-pos{grid-column:1/-1;order:3}
+  .market-row .market-bias{order:4;flex-direction:row;gap:12px}
+  .market-row .market-tags{order:5;justify-content:flex-end}
+  .market-row.is-empty{grid-template-columns:1fr}
+  .market-settings-form{grid-template-columns:1fr}
+}

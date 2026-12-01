@@ -10,13 +10,17 @@ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(
 let calls=0,remote={revision:1,payload:null};const sc=await browser.newContext();await sc.route('https://**/*',r=>r.abort());
 await sc.exposeBinding('mockCloud',(_,method,args)=>{calls++;if(method==='readPortfolio')return JSON.parse(JSON.stringify(remote));remote={revision:remote.revision+1,payload:args[1]};return {revision:remote.revision,updatedAt:new Date().toISOString()};});
 await sc.addInitScript(seed=>{localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));function runner(ok=()=>{},fail=()=>{}){return new Proxy({withSuccessHandler:f=>runner(f,fail),withFailureHandler:f=>runner(ok,f)},{get:(o,k)=>o[k]||((...args)=>window.mockCloud(k,args).then(ok,fail))});}window.google={script:{run:runner()}};},fixture);
-const sp=await sc.newPage();sp.on('dialog',d=>d.accept());sp.on('pageerror',e=>errors.push(e.message));await sp.clock.install();await sp.goto(url);await sp.clock.fastForward(35000);assert.equal(calls,0);
-remote.payload=await sp.evaluate(()=>portfolioPayload());await sp.evaluate(()=>syncCloud(true));assert.equal(calls,1);
-await sp.evaluate(()=>{for(const t of ['analy','records','plans','settings','hold'])setTab(t);document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('online'));save();});await sp.clock.fastForward(35000);assert.equal(calls,1);
-await sp.evaluate(()=>{notes='實際修改';save();});await sp.clock.fastForward(1700);await sp.waitForFunction(()=>!cloudBusy&&cloudMeta.ack?.includes('實際修改'));assert.equal(calls,3);
-await sp.evaluate(()=>{openEdit(0);notes='編輯未關閉';save();});await sp.clock.fastForward(2500);assert.equal(calls,3);await sp.evaluate(()=>closeModal());await sp.clock.fastForward(600);await sp.waitForFunction(()=>!cloudBusy&&cloudMeta.ack?.includes('編輯未關閉'));assert.equal(calls,5);
-await sp.evaluate(()=>{sheetUrl='https://example.com/quotes';fetchSheet=async()=>({prices:{AAA:{price:123,fx:1}}});});await sp.locator('#syncBtn').click();await sp.waitForFunction(()=>data[0].price===123);await sp.clock.fastForward(1800);await sp.waitForFunction(()=>!cloudBusy&&cloudMeta.ack?.includes('123'));assert.equal(calls,7);
-await sp.evaluate(()=>{setTab('records');setTab('hold');});await sp.clock.fastForward(65000);assert.equal(calls,7);await sc.close();
-assert.deepEqual(errors,[]);console.log('PASS: no startup/tab/visibility/poll sync; actual edits and quote updates sync once; pending edits resume after closing forms');
+const sp=await sc.newPage();sp.on('dialog',d=>d.accept());sp.on('pageerror',e=>errors.push(e.message));await sp.clock.install();await sp.goto(url);await sp.clock.fastForward(35000);assert.equal(calls,1,'opening the page pulls once');
+// Empty cloud on first open asks which copy to keep; choosing this device uploads once.
+assert.equal(await sp.evaluate(()=>!!cloudConflict),true);await sp.evaluate(()=>resolveCloud('local'));assert.equal(calls,2);assert.equal(await sp.evaluate(()=>cloudConflict),null);
+// Returning to the page pulls again only after 30 seconds since the last pull.
+await sp.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await sp.waitForFunction(()=>!cloudBusy);assert.equal(calls,3);
+await sp.clock.fastForward(10000);await sp.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await sp.clock.fastForward(1000);assert.equal(calls,3);
+await sp.evaluate(()=>{for(const t of ['analy','records','plans','settings','hold'])setTab(t);window.dispatchEvent(new Event('online'));save();});await sp.clock.fastForward(35000);assert.equal(calls,3);
+await sp.evaluate(()=>{notes='實際修改';save();});await sp.clock.fastForward(1700);await sp.waitForFunction(()=>!cloudBusy&&cloudMeta.ack?.includes('實際修改'));assert.equal(calls,5);
+await sp.evaluate(()=>{openEdit(0);notes='編輯未關閉';save();});await sp.clock.fastForward(2500);assert.equal(calls,5);await sp.evaluate(()=>closeModal());await sp.clock.fastForward(600);await sp.waitForFunction(()=>!cloudBusy&&cloudMeta.ack?.includes('編輯未關閉'));assert.equal(calls,7);
+await sp.evaluate(()=>{sheetUrl='https://example.com/quotes';fetchSheet=async()=>({prices:{AAA:{price:123,fx:1}}});});await sp.locator('#syncBtn').click();await sp.waitForFunction(()=>data[0].price===123);await sp.clock.fastForward(1800);await sp.waitForFunction(()=>!cloudBusy&&cloudMeta.ack?.includes('123'));assert.equal(calls,9);
+await sp.evaluate(()=>{setTab('records');setTab('hold');});await sp.clock.fastForward(65000);assert.equal(calls,9);await sc.close();
+assert.deepEqual(errors,[]);console.log('PASS: one pull on open and on return after 30s; no tab/poll sync; actual edits and quote updates sync once; pending edits resume after closing forms');
 }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
