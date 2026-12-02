@@ -5,7 +5,7 @@
    Ticker lists arrive from the app and live in Script Properties, never in this file.
    Market-wide data (turnover, foreign flows, margin, futures OI) is public and contains
    nothing personal; first-time history is filled in batches by a temporary trigger. */
-var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=2000,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3;
+var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3;
 function reply_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
 function doGet(){return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API});}
 function doPost(e){
@@ -16,6 +16,7 @@ function doPost(e){
   if(request.method==='info')return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API});
   if(request.method==='setWatchlist'){var items=validItems_(request.items);withLock_(function(){PropertiesService.getScriptProperties().setProperty('MARKET_WATCHLIST',JSON.stringify(items));});return reply_({ok:true,count:items.length});}
   if(request.method==='getMarket'){var file=dataFile_(),text=file.getBlob().getDataAsString('UTF-8');return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,market:text?JSON.parse(text):emptyMarket_(),watchlist:readWatchlist_()});}
+  if(request.method==='importMarket'){var n=importMarket_(request.series);return reply_({ok:true,imported:n});}
   if(request.method==='refresh'){var result=updateMarket(WEB_MARKET_BUDGET_MS);return reply_({ok:true,updatedAt:result.updatedAt,errors:result.errors,marketErrors:result.marketErrors||[],marketPending:result.marketPending||0});}
   throw Error('不支援的操作');
  }catch(error){return reply_({ok:false,error:error.message||'市場服務發生錯誤'});}
@@ -53,7 +54,7 @@ function updateMarket(marketBudgetMs){
  var result=updatePrices_();
  var m=updateMarketData_(marketBudgetMs||DAILY_MARKET_BUDGET_MS);
  result.marketErrors=m.errors;result.marketPending=m.pending;
- if(m.pending>0)ensureBackfill_();
+ if(m.pending>0&&!m.blocked)ensureBackfill_();
  return result;
 }
 function updatePrices_(){
@@ -138,7 +139,8 @@ function round_(n){return Math.round(n*10000)/10000;}
    Network work happens outside the script lock; only the merge and write are locked. */
 function backfillMarket(){
  var m=updateMarketData_(BACKFILL_BUDGET_MS);
- if(!m.pending&&!m.blocked)removeBackfill_();
+ // Done, or TWSE is refusing us: stop polling. The daily runs re-create it once TWSE answers again.
+ if(!m.pending||m.blocked)removeBackfill_();
  return m;
 }
 function ensureBackfill_(){
@@ -159,6 +161,11 @@ function updateMarketData_(budgetMs){
 }
 function fetchMarketData_(budgetMs,props){
  var deadline=Date.now()+budgetMs,errors=[],blocked=false,lastTwse=0;
+ // Be gentle with TWSE: a fixed gap, a daily request cap, and a 3-hour pause after any refusal.
+ var until=Number(props.getProperty('TWSE_BLOCKED_UNTIL')||0),dayKey=taipeiDate_(),count={};
+ try{count=JSON.parse(props.getProperty('TWSE_DAY_COUNT')||'{}');}catch(e){}
+ if(count.day!==dayKey)count={day:dayKey,n:0};
+ if(Date.now()<until){blocked=true;errors.push({source:'twse',error:'證交所先前拒絕連線，暫停到 '+new Date(until+8*3600e3).toISOString().slice(11,16)+'（台北時間）'});}
  var file=dataFile_(),text=file.getBlob().getDataAsString('UTF-8'),old=text?JSON.parse(text):emptyMarket_(),om=old.market||{};
  var today=taipeiDate_(),start=addDays_(today,-MARKET_START_DAYS);
  var vol=seriesMap_(om.volume),fn=seriesMap_(om.foreignNet),mg=seriesMap_(om.margin),oi=seriesMap_(om.foreignFutOI),ce=om.checkedEmpty||{};
@@ -166,11 +173,12 @@ function fetchMarketData_(budgetMs,props){
  var done={};try{done=JSON.parse(props.getProperty('MARKET_VOL_MONTHS')||'{}');}catch(e){}
  function twse(url){
   if(blocked||Date.now()>deadline)return null;
+  if(count.n>=TWSE_DAILY_CAP){blocked=true;errors.push({source:'twse',error:'今天的證交所請求已達上限 '+TWSE_DAILY_CAP+' 次，明天再補'});return null;}
   var wait=TWSE_GAP_MS-(Date.now()-lastTwse);if(lastTwse&&wait>0)Utilities.sleep(wait);
-  lastTwse=Date.now();
+  lastTwse=Date.now();count.n++;
   try{
    var res=UrlFetchApp.fetch(url,{muteHttpExceptions:true,headers:{'User-Agent':'Mozilla/5.0'}}),body=res.getContentText();
-   if(res.getResponseCode()!==200||!/^\s*\{/.test(body)){blocked=true;errors.push({source:'twse',error:'證交所暫時限制或無回應（HTTP '+res.getResponseCode()+'），下次再試'});return null;}
+   if(res.getResponseCode()!==200||!/^\s*\{/.test(body)){blocked=true;props.setProperty('TWSE_BLOCKED_UNTIL',String(Date.now()+TWSE_BACKOFF_MS));errors.push({source:'twse',error:'證交所暫時限制或無回應（HTTP '+res.getResponseCode()+'），暫停 3 小時'});return null;}
    return JSON.parse(body);
   }catch(e){blocked=true;errors.push({source:'twse',error:'證交所回應無法解析'});return null;}
  }
@@ -185,7 +193,7 @@ function fetchMarketData_(budgetMs,props){
   (j.data||[]).forEach(function(r){var day=rocDate_(r[0]),v=toNum_(r[2]);if(day&&v>0)vol[day]=v;});
   if(j.stat==='OK'||!(j.data||[]).length)done[key]=true;
  }
- props.setProperty('MARKET_VOL_MONTHS',JSON.stringify(done));
+ props.setProperty('MARKET_VOL_MONTHS',JSON.stringify(done));props.setProperty('TWSE_DAY_COUNT',JSON.stringify(count));
  var days=Object.keys(vol).filter(function(d){return d>=start;}).sort();
  // 2) Foreign spot net and margin balance: one request per trading day each, newest first.
  var stale=addDays_(today,-3);
@@ -214,6 +222,7 @@ function fetchMarketData_(budgetMs,props){
    }else errors.push({source:'taifex',error:'期交所 HTTP '+res.getResponseCode()});
   }catch(e){errors.push({source:'taifex',error:'期交所回應無法解析'});}
  }
+ props.setProperty('TWSE_DAY_COUNT',JSON.stringify(count));
  var clean=function(o){var out={};Object.keys(o).forEach(function(k){if(o[k]!==null&&k>=start)out[k]=o[k];});return out;};
  // Today's figures arrive in the evening and are left to the daily runs, not the backfill.
  var pending=days.filter(function(d){return d<today&&(!(d in fn)||!(d in mg));}).length;
@@ -227,4 +236,25 @@ function fetchMarketData_(budgetMs,props){
   now.market=market;file.setContent(JSON.stringify(now));
  });
  return {errors:errors,pending:pending,blocked:blocked};
+}
+/* History fetched on the user's own computer (work/seed-market.cjs) can be uploaded once,
+   so the service never has to request a year of TWSE pages from Google's servers. */
+var SERIES_KEYS=['volume','foreignNet','margin','foreignFutOI'];
+function importMarket_(series){
+ if(!series||typeof series!=='object')throw Error('匯入資料格式不正確');
+ var clean={},total=0;
+ SERIES_KEYS.forEach(function(k){
+  var rows=series[k]||[];if(!Array.isArray(rows)||rows.length>600)throw Error('匯入資料格式不正確：'+k);
+  clean[k]=rows.map(function(r){
+   if(!Array.isArray(r)||!/^\d{4}-\d{2}-\d{2}$/.test(r[0])||typeof r[1]!=='number'||!isFinite(r[1]))throw Error('匯入資料格式不正確：'+k);
+   return [r[0],r[1]];
+  });total+=clean[k].length;
+ });
+ var file=dataFile_();
+ withLock_(function(){
+  var cur=file.getBlob().getDataAsString('UTF-8'),now=cur?JSON.parse(cur):emptyMarket_(),m=now.market||{};
+  SERIES_KEYS.forEach(function(k){var map=seriesMap_(m[k]);clean[k].forEach(function(r){map[r[0]]=r[1];});m[k]=mapSeries_(map);});
+  m.importedAt=new Date().toISOString();now.market=m;file.setContent(JSON.stringify(now));
+ });
+ return total;
 }

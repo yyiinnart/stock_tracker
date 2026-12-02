@@ -72,18 +72,44 @@ test('market data: turnover, foreign net, margin and futures OI are parsed into 
  assert.ok(again.filter(u=>u.includes('FMTQIK')).length<=2,'only the last two months are refreshed');
  assert.equal(s.content.history&&typeof s.content.history,'object','price history kept alongside');
 });
-test('market data: blocked TWSE stops the run, keeps going later via a single backfill trigger',()=>{
+test('market data: a TWSE refusal pauses TWSE for 3 hours and stops the backfill polling',()=>{
  let blocked=true;
- const s=service({routes:marketRoutes({BFI82U:()=>blocked?{code:200,body:'<html>please wait</html>'}:{body:bfi}})});
+ const s=service({routes:marketRoutes({BFI82U:()=>blocked?{code:307,body:''}:{body:bfi}})});
  const r=s.call({method:'refresh'});
- assert.match(r.marketErrors[0].error,/證交所/);assert.ok(r.marketPending>0);
- assert.equal(s.calls.filter(u=>u.includes('MI_MARGN')).length,0,'no further TWSE calls after a block');
- s.call({method:'refresh'});
- assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,1);
+ assert.match(r.marketErrors[0].error,/暫停 3 小時/);assert.ok(r.marketPending>0);
+ assert.equal(s.calls.filter(u=>u.includes('MI_MARGN')).length,0,'no further TWSE calls after a refusal');
+ assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,0,'no polling while refused');
+ blocked=false;const n=s.calls.length;s.call({method:'refresh'});
+ assert.equal(s.calls.slice(n).filter(u=>u.includes('twse')).length,0,'still paused');
+ assert.match(s.content.market.errors[0].error,/暫停到/);
+ s.props.TWSE_BLOCKED_UNTIL=String(Date.now()-1);
+ const r3=s.call({method:'refresh'});assert.equal(r3.marketPending,0);assert.equal(s.content.market.foreignNet.length,2);
+});
+test('market data: backfill trigger is created for pending days and removes itself',()=>{
+ const s=service({routes:marketRoutes()});
+ s.props.TWSE_DAY_COUNT=JSON.stringify({day:new Date(Date.now()+8*3600e3).toISOString().slice(0,10),n:149});
+ const r=s.call({method:'refresh'});
+ assert.match(r.marketErrors.at(-1).error,/上限/);
+ assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,0,'cap counts as refused: no polling');
+ s.props.TWSE_DAY_COUNT='{}';
+ s.c.ensureBackfill_();s.c.ensureBackfill_();
+ assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,1,'never duplicated');
  assert.equal(s.installed.find(t=>t.getHandlerFunction()==='backfillMarket').spec.minutes,10);
- blocked=false;const b=s.c.backfillMarket();
- assert.equal(b.pending,0);assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,0,'backfill removes itself when done');
- assert.equal(s.content.market.foreignNet.length,2);
+ const b=s.c.backfillMarket();assert.equal(b.pending,0);
+ assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,0);
+ assert.ok(JSON.parse(s.props.TWSE_DAY_COUNT).n>0,'requests are counted per day');
+});
+test('importMarket merges locally fetched history and is validated',()=>{
+ const s=service({routes:marketRoutes()});
+ s.setContent({api:1,history:{},errors:[],market:{volume:[[D1,1]],foreignNet:[],margin:[],foreignFutOI:[]}});
+ const r=s.call({method:'importMarket',series:{volume:[[D1,400e9],[D2,500e9]],foreignNet:[[D1,800]],margin:[],foreignFutOI:[[D2,-1]]}});
+ assert.equal(r.ok,true);assert.equal(r.imported,4);
+ const m=s.content.market;assert.deepEqual(m.volume,[[D1,400e9],[D2,500e9]]);assert.deepEqual(m.foreignNet,[[D1,800]]);assert.ok(m.importedAt);
+ assert.equal(s.call({method:'importMarket',series:{volume:[['bad',1]]}}).ok,false);
+ assert.equal(s.call({method:'importMarket',series:{volume:[[D1,'1']]}}).ok,false);
+ assert.equal(s.raw({method:'importMarket',token:'x',series:{}}).ok,false);
+ const n=s.calls.length;s.call({method:'refresh'});
+ assert.equal(s.calls.slice(n).filter(u=>u.includes('BFI82U')&&u.includes(D1.replace(/-/g,''))).length,0,'imported days are not refetched');
 });
 test('market data: old days with no data are remembered and not refetched',()=>{
  const s=service({routes:marketRoutes({BFI82U:{body:JSON.stringify({stat:'很抱歉，沒有符合條件的資料!'})}})});
