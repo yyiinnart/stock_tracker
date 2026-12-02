@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="d896c33409090986">
+<meta name="app-version" content="69facc549beed4f4">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -894,6 +894,27 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
   .privacy-btn .privacy-label{display:none}
   .header-actions{max-width:72%;min-width:0}
 }
+/* ===== 市場 P3：分組熱力圖與美股區（2026-12） ===== */
+.market-heat-card .section-heading{margin-bottom:14px}
+.heat-size{display:inline-flex;gap:4px}.heat-size button{min-height:36px;padding:6px 12px;font-size:13px;white-space:nowrap}
+.heat-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px 20px}
+.heat-group h3{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;margin:0 0 6px}.heat-group h3 small{font-size:12px;color:var(--ink2);font-weight:400;white-space:nowrap}
+.heat-tiles{display:flex;flex-wrap:wrap;gap:4px}
+.heat-tile{flex:1 1 72px;min-width:72px;min-height:56px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:6px 8px;border:1px solid transparent;border-radius:4px;color:var(--ink);text-align:left;cursor:pointer;overflow:hidden;font:inherit}
+.heat-tile b{font-size:13px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.heat-tile span{font-size:12px;font-variant-numeric:tabular-nums;opacity:.9}
+.heat-tile:hover,.heat-tile:focus-visible{border-color:var(--ink);outline:none}
+.heat-0{background:color-mix(in srgb,var(--loss) 55%,var(--panel))}.heat-1{background:color-mix(in srgb,var(--loss) 28%,var(--panel))}.heat-2{background:var(--panel2)}.heat-3{background:color-mix(in srgb,var(--gain) 28%,var(--panel))}.heat-4{background:color-mix(in srgb,var(--gain) 55%,var(--panel))}.heat-none{background:var(--panel);border-color:var(--line);color:var(--ink2)}
+.heat-legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}.heat-keys{display:inline-flex;gap:12px;white-space:nowrap}.heat-key{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.market-row.is-flash{outline:2px solid var(--accent);outline-offset:2px;transition:outline-color .4s}
+.market-us-card .section-heading{margin-bottom:12px}.us-temp{align-items:center}.us-parts{flex:1;min-width:0;display:grid;gap:8px}
+.us-level-0 b,.us-level-0 span{color:var(--loss)}.us-level-1 b{color:color-mix(in srgb,var(--loss) 70%,var(--ink))}.us-level-3 b{color:color-mix(in srgb,var(--gain) 70%,var(--ink))}.us-level-4 b,.us-level-4 span{color:var(--gain)}
+@media (max-width:600px){.heat-tile{flex-basis:64px;min-width:64px;min-height:52px}.heat-group h3{flex-wrap:wrap}.us-temp{flex-wrap:wrap}}
+/* ===== 排程對話框合一、紀錄頁補說明按鈕（2026-12） ===== */
+.plan-kind{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:4px;margin:4px 0 10px}.plan-kind button{min-height:40px;padding:6px 8px;font-size:13px;white-space:nowrap}.plan-kind button[hidden]{display:none}
+@media (max-width:420px){.plan-kind{grid-template-columns:repeat(2,1fr)}}
+.plan-dialog #planDlgSub{margin-bottom:14px}
+#auditList .audit-gap{display:block}#auditList .audit-gap p{display:flex;align-items:center;gap:6px;margin:0}
+.audit-gap-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}.audit-gap-list li{display:flex;align-items:center;gap:8px;color:var(--ink2)}.audit-gap-list .text-btn{min-height:36px;font-size:13px}
 
 </style>
 </head>
@@ -1118,41 +1139,35 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
 </div>
 
 <!-- ===== Recurring transaction setting ===== -->
-<div class="ov" id="ovRecurring"><div class="modal" style="max-width:460px">
-  <h3 id="recTitle">新增固定收支規則</h3>
-  <div class="msub">每月到期後，自動套用至指定現金或貸款部位；支援暫停與補登。</div>
-  <div class="fg"><label>規則名稱</label><input id="recName" placeholder="例：信貸每月償還本金"></div>
-  <div class="fg"><label>計算類型</label><select id="recType" onchange="updateRecHelp()"><option value="loan">貸款本金減少</option><option value="expense">現金支出（餘額減少）</option><option value="income">現金收入（餘額增加）</option></select></div>
-  <div class="fg"><label>更新哪個持倉？</label><select id="recCode" onchange="updateRecPreview()"></select><div class="hint" id="recHelp"></div></div>
-  <div class="frow"><div class="fg"><label id="recAmountLabel">每月償還本金 (TWD)</label><input id="recAmount" type="number" step="0.01" min="0" placeholder="例：5000" oninput="updateRecPreview()"></div><div class="fg"><label>每月日期</label><input id="recDay" type="number" min="1" max="31" value="5"></div></div>
-  <div id="recLoanPreview" class="preview" style="display:none;float:none" aria-live="polite"></div>
-  <div class="fg"><label>開始月份</label><input id="recStart" type="month"></div>
-  <div class="fg"><label><input type="checkbox" id="recEnabled" checked> 啟用自動記帳</label></div>
-  <div class="hint" style="margin-bottom:14px">每月沒有指定日期時取月底；第一次建立時從開始月份計算。建議從尚未手動記錄的月份開始，以免重複扣款。</div>
-  <div class="modal-actions"><button class="btn danger" id="recDelete" onclick="deleteRecurring()">刪除</button><button class="btn" onclick="closeRecurring()">取消</button><button class="btn primary" onclick="saveRecurring()">儲存</button></div>
-</div></div>
-<!-- ===== DCA setting modal ===== -->
-<div class="ov" id="ovDca">
-  <div class="modal" style="max-width:380px">
-    <h3 id="dcaTitle">設定 DCA 標的</h3>
-    <div class="msub">這裡只設定「每月固定扣款」的標的與金額</div>
-    <div class="fg"><label>代碼</label><input id="d_code" placeholder="例 0050"><div class="hint">需與持倉代碼一致才會自動帶入持股</div></div>
-    <div class="fg"><label>每月扣款金額 (TWD)</label><input id="d_amt" type="number" step="any" placeholder="例 12000"></div>
-    <div class="fg"><label>每月扣款日</label><input id="d_day" type="number" min="1" max="31" step="1" placeholder="例 6（可留空）"><div class="hint">1–31；遇當月沒有該日（如 31 日）視為當月最後一天</div></div>
-    <div class="fg"><label class="dca-auto-toggle"><input type="checkbox" id="d_auto" onchange="toggleDcaAutoFields()"> 啟用到期自動記錄</label><div class="hint">到期後於開啟頁面時依當時現價計算股數（保留小數零股）並寫入操作紀錄；若當月已有買進則不重複扣款。</div></div>
+<!-- ===== 排程對話框：定期定額與固定收支共用（2026-12 合一） ===== -->
+<div class="ov" id="ovPlan"><div class="modal plan-dialog" style="max-width:460px" role="dialog" aria-modal="true" aria-labelledby="planDlgTitle">
+  <h3 id="planDlgTitle">新增排程</h3>
+  <div class="seg plan-kind" id="planDlgKind" role="radiogroup" aria-label="排程類型"><button type="button" role="radio" data-kind="dca" onclick="setPlanDialogKind('dca')">定期定額</button><button type="button" role="radio" data-kind="loan" onclick="setPlanDialogKind('loan')">貸款還本</button><button type="button" role="radio" data-kind="expense" onclick="setPlanDialogKind('expense')">固定支出</button><button type="button" role="radio" data-kind="income" onclick="setPlanDialogKind('income')">固定收入</button></div>
+  <div class="msub" id="planDlgSub"></div>
+  <div id="planDcaFields">
+    <div class="fg"><label for="d_code">代碼</label><input id="d_code" placeholder="例 0050"><div class="hint">需與持倉代碼一致才會自動帶入持股</div></div>
+    <div class="frow"><div class="fg"><label for="d_amt">每月扣款金額 (TWD)</label><input id="d_amt" type="number" step="any" placeholder="例 12000"></div><div class="fg"><label for="d_day">每月扣款日</label><input id="d_day" type="number" min="1" max="31" step="1" placeholder="例 6"></div></div>
+    <div class="hint" style="margin:-6px 0 12px">扣款日 1–31；當月沒有該日（如 31 日）時視為月底。</div>
+    <div class="fg"><label class="dca-auto-toggle"><input type="checkbox" id="d_auto" onchange="toggleDcaAutoFields()"> 啟用到期自動記錄</label><div class="hint">到期後開啟頁面時依當時現價計算股數（保留小數零股）並寫入操作紀錄；當月已有手動買進時會先問你。</div></div>
     <div id="dcaAutoFields" style="display:none">
       <div class="frow">
         <div class="fg"><label for="d_start">開始月份</label><input id="d_start" type="month"></div>
         <div class="fg"><label for="d_fee">每次手續費（選填）</label><input id="d_fee" type="number" min="0" step="any" placeholder="0"><div class="hint">同該標的幣別，含於扣款金額內</div></div>
       </div>
     </div>
-    <div class="modal-actions">
-      <button class="btn danger" id="dcaDelBtn" onclick="dcaDel()">刪除</button>
-      <button class="btn" onclick="closeDca()">取消</button>
-      <button class="btn primary" onclick="dcaSave()">儲存</button>
-    </div>
   </div>
-</div>
+  <div id="planRecFields" hidden>
+    <div class="fg"><label for="recName">規則名稱</label><input id="recName" placeholder="例：信貸每月償還本金"></div>
+    <div class="fg" hidden><label for="recType">計算類型</label><select id="recType" onchange="updateRecHelp()"><option value="loan">貸款本金減少</option><option value="expense">現金支出（餘額減少）</option><option value="income">現金收入（餘額增加）</option></select></div>
+    <div class="fg"><label for="recCode">更新哪個持倉？</label><select id="recCode" onchange="updateRecPreview()"></select><div class="hint" id="recHelp"></div></div>
+    <div class="frow"><div class="fg"><label id="recAmountLabel" for="recAmount">每月償還本金 (TWD)</label><input id="recAmount" type="number" step="0.01" min="0" placeholder="例：5000" oninput="updateRecPreview()"></div><div class="fg"><label for="recDay">每月日期</label><input id="recDay" type="number" min="1" max="31" value="5"></div></div>
+    <div id="recLoanPreview" class="preview" style="display:none;float:none" aria-live="polite"></div>
+    <div class="fg"><label for="recStart">開始月份</label><input id="recStart" type="month"></div>
+    <div class="fg"><label class="dca-auto-toggle"><input type="checkbox" id="recEnabled" checked> 啟用自動記帳</label></div>
+    <div class="hint" style="margin-bottom:14px">每月沒有指定日期時取月底；從開始月份計算。建議從尚未手動記錄的月份開始，以免重複扣款。</div>
+  </div>
+  <div class="modal-actions"><button class="btn danger" id="planDelBtn" onclick="planDialogDelete()">刪除</button><button class="btn" onclick="closePlanDialog()">取消</button><button class="btn primary" onclick="planDialogSave()">儲存</button></div>
+</div></div>
 
 <!-- ===== Yield target setting modal ===== -->
 <div class="ov" id="ovYld">
@@ -1294,7 +1309,9 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
   labels:{valueMaxPosition:30,valueMaxPremium:0.3,heatMinPosition:70,heatMinReturn20:15,heatMinVolRatio:1.5,premiumWarn:1},
   // cashIds: null = every cash row counts; an array lists the cash rows (by _id) that may be invested.
   rebalance:{base:'total',cashFloor:500000,cashFloorCurrency:'TWD',cashIds:null},
-  temperature:defaultTemperature()
+  temperature:defaultTemperature(),
+  // US zone: an index-like code (e.g. a broad ETF) and a volatility index; both user-set, empty = off.
+  us:{indexCode:'',vixCode:''}
  };}
  const TEMP_KEYS=['index','foreign','margin','volume'];
  const TEMP_NAMES={index:'大盤位階',foreign:'外資動向',margin:'融資變化',volume:'成交量能'};
@@ -1326,6 +1343,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
   if(r.cashIds!==undefined&&r.cashIds!==null&&(!Array.isArray(r.cashIds)||r.cashIds.length>50||r.cashIds.some(id=>typeof id!=='string'||!id||id.length>80)))throw Error('再平衡現金帳戶設定不正確');
   // P1 backups have no temperature section; normalize() fills it in.
   if(value.temperature!==undefined)validateTemperature(value.temperature);
+  if(value.us!==undefined){const u=value.us;if(!u||typeof u!=='object'||Array.isArray(u)||['indexCode','vixCode'].some(k=>typeof u[k]!=='string'||(u[k]&&!CODE_RE.test(u[k]))))throw Error('美股區代號格式不正確');}
  }
  function validateTemperature(t){
   if(!t||typeof t!=='object'||Array.isArray(t))throw Error('風控溫度設定格式不正確');
@@ -1368,7 +1386,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
   const t=v.temperature||{};
   // Before the P2 screen existed nobody could set the floor, so a stored 0 is the old default.
   if(v.rebalance&&!('cashIds' in v.rebalance)&&v.rebalance.cashFloor===0)v.rebalance.cashFloor=d.rebalance.cashFloor;
-  const out={...d,...v,position:{...d.position,...(v.position||{})},labels:{...d.labels,...(v.labels||{})},rebalance:{...d.rebalance,...(v.rebalance||{})},
+  const out={...d,...v,position:{...d.position,...(v.position||{})},labels:{...d.labels,...(v.labels||{})},rebalance:{...d.rebalance,...(v.rebalance||{})},us:{...d.us,...(v.us||{})},
    temperature:{...d.temperature,...t,weights:{...d.temperature.weights,...(t.weights||{})},steps:Array.isArray(t.steps)&&JSON.stringify(t.steps)!==LEGACY_STEPS?t.steps:d.temperature.steps}};
   out.extraWatch=Array.isArray(out.extraWatch)?out.extraWatch:[];
   // watch is the source of truth; codes an older page added to extraWatch are merged in.
@@ -1389,13 +1407,13 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
    if(num(r.shares)&&r.shares<=0)continue;
    seen.set(code,{code,market:marketOf(code,r.fx),name:r.name||'',source:'holding'});
   }
-  if(s.indexCode&&!seen.has(s.indexCode))seen.set(s.indexCode,{code:s.indexCode,market:marketOf(s.indexCode),name:'',source:'index'});
+  for(const code of [s.indexCode,s.us&&s.us.indexCode,s.us&&s.us.vixCode])if(code&&!seen.has(code))seen.set(code,{code,market:marketOf(code),name:'',source:'index'});
   const extra=Array.isArray(s.watch)&&s.watch.length?s.watch:(s.extraWatch||[]).map(code=>({code,name:''}));
   for(const w of extra)if(!seen.has(w.code))seen.set(w.code,{code:w.code,market:marketOf(w.code),name:w.name||'',source:'extra'});
   return [...seen.values()];
  }
  /* ---------- Watchlist display: groups, hidden, editing (all pure; return new settings) ---------- */
- const EXTRA_GROUP='自選',INDEX_GROUP='大盤';
+ const EXTRA_GROUP='自選',INDEX_GROUP='大盤',US_GROUP='美股大盤';
  const clone=o=>JSON.parse(JSON.stringify(o));
  function finishWatch(s){s.extraWatch=s.watch.map(w=>w.code);validate(s);return s;}
  // item from watchlist(); live rows give each holding its class (cls).
@@ -1403,7 +1421,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
   const s=settings||defaults(),hv=(s.holdingView||{})[item.code];
   if(item.source==='extra')return (s.watch||[]).find(w=>w.code===item.code)?.group||EXTRA_GROUP;
   if(hv&&hv.group)return hv.group;
-  if(item.source==='index')return INDEX_GROUP;
+  if(item.source==='index')return item.code===s.indexCode?INDEX_GROUP:US_GROUP;
   const row=(live||[]).find(r=>r&&typeof r.code==='string'&&r.code.trim()===item.code&&!SKIP_CLASSES.includes(r.cls));
   return row&&okGroup(String(row.cls||'').trim())?String(row.cls).trim():'持倉';
  }
@@ -1607,7 +1625,38 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
   const short=Object.values(parts).some(p=>p&&p.detail&&Object.values(p.detail).some(d=>d&&d.short));
   return {...t,parts,dataDate:dates.length?dates[dates.length-1]:null,days:cleanSeries(m.volume).length,short,pending:num(m.pending)?m.pending:0};
  }
- root.MarketCore={defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
+ /* ---------- P3: group heatmap and US zone ---------- */
+ // rows: [{code,name,group,position,hidden}] in display order; live: holdings for weights (value in TWD).
+ function heatmap(rows,live,order){
+  const value=new Map();
+  for(const r of live||[]){if(!r||typeof r.code!=='string'||SKIP_CLASSES.includes(r.cls))continue;const v=(num(r.shares)?r.shares:0)*(num(r.price)?r.price:0)*(num(r.fx)?r.fx:1);if(v>0){const c=r.code.trim();value.set(c,(value.get(c)||0)+v);}}
+  const total=[...value.values()].reduce((a,v)=>a+v,0);
+  const groups=new Map();for(const g of order||[])groups.set(g,[]);
+  for(const r of rows||[]){if(r.hidden)continue;if(!groups.has(r.group))groups.set(r.group,[]);const v=value.get(r.code)||0;groups.get(r.group).push({code:r.code,name:r.name||'',position:num(r.position)?r.position:null,value:v,weight:total>0?v/total*100:0});}
+  const out=[];
+  for(const [name,items] of groups){
+   if(!items.length)continue;
+   const w=items.reduce((a,i)=>a+i.weight,0),withPos=items.filter(i=>i.position!=null),held=withPos.filter(i=>i.value>0);
+   // Weighted by holding value when the group holds something with data; otherwise a plain average.
+   const position=held.length?held.reduce((a,i)=>a+i.position*i.value,0)/held.reduce((a,i)=>a+i.value,0):withPos.length?withPos.reduce((a,i)=>a+i.position,0)/withPos.length:null;
+   out.push({name,items,weight:w,position,count:items.length});
+  }
+  return out;
+ }
+ const US_TEMP_NAMES=['低溫','偏冷','中性','偏熱','過熱'];
+ // US simplified temperature: index position × 60% + (100 − VIX percentile) × 40%; a missing part reweights.
+ function usTemperature(cache,settings){
+  const s=settings||defaults(),u=s.us||{},h=cache&&cache.history||{},t=s.temperature||defaultTemperature();
+  const idx=u.indexCode&&h[u.indexCode]?metrics(h[u.indexCode].rows,s):null;
+  const vixP=u.vixCode&&h[u.vixCode]?trailingPercentile(cleanSeries(h[u.vixCode].rows),t.window,t.minWindow):null;
+  const parts={index:idx&&num(idx.position)?{value:idx.position,weight:60}:null,vix:vixP?{value:100-vixP.value,raw:vixP.value,weight:40,short:vixP.short}:null};
+  const have=Object.values(parts).filter(Boolean),missing=Object.keys(parts).filter(k=>!parts[k]);
+  if(!have.length)return {value:null,parts,missing};
+  const value=have.reduce((a,p)=>a+p.value*p.weight,0)/have.reduce((a,p)=>a+p.weight,0);
+  const i=[20,40,60,80].filter(x=>value>=x).length;
+  return {value,parts,missing,level:{index:i,name:US_TEMP_NAMES[i]},short:!!parts.vix?.short};
+ }
+ root.MarketCore={heatmap,usTemperature,US_GROUP,defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
   defaultTemperature,validateTemperature,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
   EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
@@ -1731,7 +1780,7 @@ let reorderMode=false, dragIdx=null;   // 拖曳排序狀態
 
 function loadStore(){
   try{const s=localStorage.getItem(KEY);if(s){const o=JSON.parse(s);
-    return {modifiedAt:o.modifiedAt,audit:o.audit,cloudMeta:o.cloudMeta,quoteUpdatedAt:o.quoteUpdatedAt,live:o.live||[],dca:o.dca||[],archives:o.archives||{},sheetUrl:o.sheetUrl||'',cal:o.cal||[],yield:o.yield||[],notes:o.notes||'',strategies:o.strategies,market:o.market,recurring:Array.isArray(o.recurring)?o.recurring:[]};}}catch(e){}
+    return {schema:o.schema,modifiedAt:o.modifiedAt,audit:o.audit,cloudMeta:o.cloudMeta,quoteUpdatedAt:o.quoteUpdatedAt,live:o.live||[],dca:o.dca||[],archives:o.archives||{},sheetUrl:o.sheetUrl||'',cal:o.cal||[],yield:o.yield||[],notes:o.notes||'',strategies:o.strategies,market:o.market,recurring:Array.isArray(o.recurring)?o.recurring:[]};}}catch(e){}
   return {live:[],dca:[],archives:{},sheetUrl:'',cal:[],yield:[],notes:'',recurring:[]};
 }
 function clone(x){return JSON.parse(JSON.stringify(x));}
@@ -1740,8 +1789,9 @@ let saveTimer=null, saveDirty=false;
 function persistNow(){
   clearTimeout(saveTimer);saveTimer=null;
   if(!saveDirty)return;
+  if(globalThis.storeLocked)return;   // 本機資料由較新版程式寫入：舊頁面不覆寫
   try{
-    localStorage.setItem(KEY,JSON.stringify({live:data,dca,archives,sheetUrl,cal:CAL,yield:YIELD,notes,strategies,market:marketSettings,recurring,audit,cloudMeta,quoteUpdatedAt,modifiedAt}));
+    localStorage.setItem(KEY,JSON.stringify({schema:globalThis.PortfolioCore?.SCHEMA,live:data,dca,archives,sheetUrl,cal:CAL,yield:YIELD,notes,strategies,market:marketSettings,recurring,audit,cloudMeta,quoteUpdatedAt,modifiedAt}));
     if(sheetUrl)localStorage.setItem(URL_KEY,sheetUrl);
     saveDirty=false;
   }catch(e){console.error('資料儲存失敗',e);showToast?.('儲存失敗：請先匯出備份，確認瀏覽器儲存空間',null);}
@@ -2550,21 +2600,40 @@ function toggleDcaAutoFields(){
   document.getElementById('dcaAutoFields').style.display=on?'block':'none';
   if(on&&!document.getElementById('d_start').value)document.getElementById('d_start').value=curMonth();
 }
+/* ===== 排程對話框：定期定額與固定收支共用 ===== */
+let planDlgKind='dca',planIsNew=true;
+const PLAN_SUB={dca:'每月固定金額買進同一檔；啟用自動記錄後，到期開頁時依現價寫入股數。',loan:'每月到期後減少指定貸款部位的本金。',expense:'每月到期後從指定現金部位扣除固定金額。',income:'每月到期後在指定現金部位加上固定金額。'};
+function setPlanDialogKind(kind){
+  // 編輯既有排程時不能在「定期定額」與「固定收支」之間轉換（資料結構不同）。
+  if(!planIsNew&&(kind==='dca')!==(planDlgKind==='dca'))return;
+  planDlgKind=kind;
+  document.querySelectorAll('#planDlgKind button').forEach(x=>{const on=x.dataset.kind===kind,locked=!planIsNew&&(x.dataset.kind==='dca')!==(kind==='dca');x.classList.toggle('on',on);x.setAttribute('aria-checked',on);x.disabled=locked;x.hidden=locked;});
+  document.getElementById('planDcaFields').hidden=kind!=='dca';document.getElementById('planRecFields').hidden=kind==='dca';
+  if(kind!=='dca'){document.getElementById('recType').value=kind;updateRecHelp();}
+  document.getElementById('planDlgSub').textContent=PLAN_SUB[kind];
+  document.getElementById('planDlgTitle').textContent=planIsNew?'新增排程':kind==='dca'?'編輯定期定額':'編輯固定收支';
+  document.getElementById('planDelBtn').style.display=planIsNew?'none':'';
+}
+function showPlanDialog(){document.getElementById('ovPlan').classList.add('show');}
+function closePlanDialog(){document.getElementById('ovPlan').classList.remove('show');}
+function planDialogSave(){if(planDlgKind==='dca')dcaSave();else saveRecurring();}
+function planDialogDelete(){if(planDlgKind==='dca')dcaDel();else deleteRecurring();}
+function resetDcaFields(){dcaEditIdx=-1;d_code.value='';d_amt.value='';d_day.value='';document.getElementById('d_auto').checked=true;document.getElementById('d_start').value=curMonth();document.getElementById('d_fee').value='';toggleDcaAutoFields();}
+function resetRecFields(){recurringEdit=-1;document.getElementById('recName').value='';document.getElementById('recAmount').value='';document.getElementById('recDay').value=5;document.getElementById('recStart').value=curMonth();document.getElementById('recEnabled').checked=true;}
+function openPlanDialog(kind='dca'){planIsNew=true;planDlgKind=kind;resetDcaFields();resetRecFields();setPlanDialogKind(kind);showPlanDialog();}
 function openDCAEdit(idx){
-  dcaEditIdx=idx;
-  const p=idx<0?null:dca[idx];
-  document.getElementById('dcaTitle').textContent=idx<0?'新增 DCA 標的':'編輯 DCA 標的';
-  document.getElementById('dcaDelBtn').style.display=idx<0?'none':'block';
+  if(idx<0)return openPlanDialog('dca');
+  dcaEditIdx=idx;planIsNew=false;planDlgKind='dca';
+  const p=dca[idx];
   d_code.value=p?p.code:'';
   d_amt.value=p?p.amt:'';
   d_day.value=p?(p.day||''):'';
   document.getElementById('d_auto').checked=!!(p&&p.auto);
   document.getElementById('d_start').value=(p&&p.start)||curMonth();
   document.getElementById('d_fee').value=(p&&p.fee!=null&&p.fee!==0)?p.fee:'';
-  toggleDcaAutoFields();
-  document.getElementById('ovDca').classList.add('show');
+  toggleDcaAutoFields();setPlanDialogKind('dca');showPlanDialog();
 }
-function closeDca(){document.getElementById('ovDca').classList.remove('show');}
+function closeDca(){closePlanDialog();}
 function dcaSave(){
   const code=d_code.value.trim(),amt=parseFloat(d_amt.value)||0;
   if(!code||amt<=0){alert('請填代碼與金額');return;}
@@ -2593,7 +2662,7 @@ function dcaSave(){
   if(autoCount)showToast(`已自動記錄 ${autoCount} 筆排程，可在操作紀錄查看`,null);
 }
 function dcaDel(){if(dcaEditIdx>=0&&confirm('刪除這個 DCA 標的？')){dca.splice(dcaEditIdx,1);save();closeDca();renderDCA();}}
-document.getElementById('ovDca').addEventListener('click',e=>{if(e.target.id==='ovDca')closeDca();});
+document.getElementById('ovPlan').addEventListener('click',e=>{if(e.target.id==='ovPlan')closePlanDialog();});
 
 /* ===== Google Sheet sync (read-only prices) ===== */
 function openSync(){
@@ -2699,7 +2768,7 @@ function stamp(){const d=new Date();return d.getFullYear()+
 function exportJSON(){
   persistNow();
   const now=new Date().toISOString();
-  const payload={v:5,exportedAt:now,live:data,dca,archives,sheetUrl,cal:CAL,yield:YIELD,notes,strategies,market:marketSettings,recurring,audit,quoteUpdatedAt,modifiedAt};
+  const payload={v:5,schema:PortfolioCore.SCHEMA,exportedAt:now,live:data,dca,archives,sheetUrl,cal:CAL,yield:YIELD,notes,strategies,market:marketSettings,recurring,audit,quoteUpdatedAt,modifiedAt};
   download(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),
     `資產備份_${stamp()}.json`);
   markBackedUp(now);
@@ -2927,8 +2996,8 @@ function updateRecPreview(){
   el.append(top,nums,msg);
 }
 function openRecurring(i=-1){
-  recurringEdit=i;const r=i<0?{name:'',type:'loan',code:'',amount:'',day:5,start:curMonth(),enabled:true}:{...recurring[i]};
-  document.getElementById('recTitle').textContent=i<0?'新增固定收支規則':'編輯固定收支規則';
+  if(i<0)return openPlanDialog('loan');
+  recurringEdit=i;planIsNew=false;planDlgKind=recurring[i].type;const r={...recurring[i]};
   document.getElementById('recName').value=r.name;
   document.getElementById('recType').value=r.type;updateRecHelp();
   if(r.code&&[...document.getElementById('recCode').options].some(o=>o.value===r.code))document.getElementById('recCode').value=r.code;
@@ -2937,10 +3006,10 @@ function openRecurring(i=-1){
   document.getElementById('recDay').value=r.day;
   document.getElementById('recStart').value=r.start;
   document.getElementById('recEnabled').checked=r.enabled!==false;
-  document.getElementById('recDelete').style.display=i<0?'none':'';
-  document.getElementById('ovRecurring').classList.add('show');
+  setPlanDialogKind(r.type);updatePlanCode(r.code);updateRecPreview();showPlanDialog();
 }
-function closeRecurring(){document.getElementById('ovRecurring').classList.remove('show');}
+function updatePlanCode(code){const sel=document.getElementById('recCode');if(code&&[...sel.options].some(o=>o.value===code))sel.value=code;}
+function closeRecurring(){closePlanDialog();}
 function saveRecurring(){
   const v=id=>document.getElementById(id).value;
   const amt=Number(v('recAmount')),day=Number(v('recDay'));
@@ -2958,7 +3027,6 @@ function deleteRecurring(){
   if(recurringEdit<0||!confirm('刪除這條規則？已入帳的餘額不會自動回復，請自行校正。'))return;
   recurring.splice(recurringEdit,1);save();closeRecurring();render();
 }
-document.getElementById('ovRecurring').addEventListener('click',e=>{if(e.target.id==='ovRecurring')closeRecurring();});
 
 /* ===== AI 分析資料：全程在本機產生，不外送 ===== */
 let aiPreviewTimer=null;
@@ -3001,8 +3069,13 @@ try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById(
 (function(root){
   const copy=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  // 資料格式版本：只有「舊版頁面讀寫會弄壞資料」的格式變更才加 1。
+  const SCHEMA=6;
+  const schemaOf=o=>Number.isInteger(o?.schema)&&o.schema>0?o.schema:0;
+  function schemaError(s){const e=Error('這份資料由較新版的程式寫入（資料格式 '+s+'，本頁支援到 '+SCHEMA+'）。請重新載入頁面更新程式後再操作。');e.code='schema';return e;}
   function validate(o){
     if(!o||!Array.isArray(o.live))throw Error('資料缺少持倉清單');
+    if(schemaOf(o)>SCHEMA)throw schemaError(schemaOf(o));
     const row=r=>{
       if(!r||typeof r.code!=='string'||typeof r.cls!=='string')throw Error('持倉代碼或類別不正確');
       for(const k of ['shares','price','fx','avg','prin'])if(r[k]!=null&&(typeof r[k]!=='number'||!Number.isFinite(r[k])))throw Error('持倉數值不正確：'+k);
@@ -3321,7 +3394,7 @@ try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById(
     }
     return {audit:out,removed:ids.length,kept:kept.length};
   }
-  root.PortfolioCore={validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps,statusOnly,mergeAudit,deletedSummary,canDropRecordOnly,removeEntry,scheduleRuns,syncApplied,runView,flattenPlan,flattenEdits};
+  root.PortfolioCore={SCHEMA,schemaOf,schemaError,validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps,statusOnly,mergeAudit,deletedSummary,canDropRecordOnly,removeEntry,scheduleRuns,syncApplied,runView,flattenPlan,flattenEdits};
   if(typeof module!=='undefined')module.exports=root.PortfolioCore;
 })(globalThis);
 
@@ -3563,7 +3636,7 @@ async function callDriveService(connection,method,args=[]){
  return result;
  }catch(e){if(e.name==='AbortError')throw Error('連線逾時，資料留在本機；請重試');throw e;}finally{clearTimeout(timer);}
 }
-function portfolioPayload(){return clone({v:5,live:data,dca,archives,sheetUrl,cal:CAL,yield:YIELD,notes,strategies,market:marketSettings,recurring,audit,quoteUpdatedAt,modifiedAt});}
+function portfolioPayload(){return clone({v:5,schema:PortfolioCore.SCHEMA,live:data,dca,archives,sheetUrl,cal:CAL,yield:YIELD,notes,strategies,market:marketSettings,recurring,audit,quoteUpdatedAt,modifiedAt});}
 function portfolioHasData(o){return !!o&&(!!o.notes?.trim()||StrategyCore.hasData(o.strategies)||['live','dca','cal','yield','recurring','audit'].some(k=>o[k]?.length>0)||Object.keys(o.archives||{}).length>0);}
 function cloudContent(){const o=portfolioPayload();delete o.modifiedAt;return JSON.stringify(o);}
 let cloudObserved=cloudContent();
@@ -3602,12 +3675,22 @@ else if(cloudMeta.revision==null){showCloudConflict(remote);}
 else if(remote.revision!==cloudMeta.revision){if(started!==cloudMeta.ack||!remote.payload)showCloudConflict(remote);else acceptRemote(remote);}
 else if(started!==cloudMeta.ack){await pushCloud(remote.revision);}
 else{cloudPending=false;cloudStatus('已同步 · '+new Date(cloudMeta.syncedAt).toLocaleTimeString('zh-TW'));}
-}catch(e){cloudStatus('同步未完成：'+e.message);}finally{cloudBusy=false;}}
+}catch(e){if(e.code==='schema')blockOldPage(e.message);else cloudStatus('同步未完成：'+e.message);}finally{cloudBusy=false;}}
 function flushPendingCloud(){if(!cloudPending||!cloudAvailable()||cloudConflict||cloudPaused)return;if(cloudBusy||formOpen()){cloudTimer=setTimeout(flushPendingCloud,500);return;}syncCloud();}
 window.addEventListener('portfoliochange',()=>{const content=cloudContent();if(content===cloudObserved)return;cloudObserved=content;cloudPending=true;if(cloudAvailable()){cloudStatus(navigator.onLine?'待同步':'離線，修改保存在本機');clearTimeout(cloudTimer);cloudTimer=setTimeout(flushPendingCloud,1600);}});
 window.addEventListener('online',()=>{if(cloudPending)flushPendingCloud();});
 window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC_CONFIG_KEY){cloudPaused=true;cloudStatus('另一分頁修改了資料：請先備份本頁，再重新整理');}});
 if(cloudAvailable())cloudStatus('已連線 · 修改後同步');else cloudStatus('僅此裝置 · 尚未連線');
+// 舊版頁面防護：資料由較新版程式寫入時，暫停本機儲存與雲端同步，只提示重新載入。
+function blockOldPage(message){
+ cloudPaused=true;cloudStatus('已暫停同步：請重新載入頁面');
+ let banner=document.getElementById('schemaBanner');
+ if(!banner){banner=document.createElement('div');banner.id='schemaBanner';banner.className='histbanner show';banner.setAttribute('role','alert');(document.querySelector('.app-nav')||document.body.firstElementChild)?.after(banner);}
+ banner.innerHTML=`<span>${safeText(message)}${globalThis.storeLocked?'（這一頁的修改不會儲存或同步）':'（已暫停同步；這台裝置的修改仍保存在本機）'}</span><button class="btn" onclick="reloadForSchema()">重新載入</button>`;
+ if(typeof checkAppUpdate==='function')checkAppUpdate();
+}
+function reloadForSchema(){const url=new URL(location.href);url.searchParams.set('_refresh',Date.now());location.replace(url.href);}
+if(PortfolioCore.schemaOf(store)>PortfolioCore.SCHEMA){globalThis.storeLocked=true;blockOldPage(PortfolioCore.schemaError(PortfolioCore.schemaOf(store)).message);}
 let lastCloudPull=0;
 function syncOnOpen(minGap=0){
  if(!cloudAvailable()||cloudBusy||cloudPaused||cloudConflict||formOpen())return;
@@ -3762,8 +3845,8 @@ function auditGapNote(){
   if(!isLive()||!['all','auto','cash'].includes(auditKindFilter))return '';
   const gaps=PortfolioCore.scheduleGaps({recurring,dca,audit}).filter(g=>g.type==='recurring');
   if(!gaps.length)return '';
-  const list=gaps.map(g=>`${safeText(g.name)} ${Number(g.month.slice(5))} 月`).join('、');
-  return `<p class="status-note audit-gap">${gaps.length} 期自動排程已套用但沒有紀錄：${list}<button type="button" class="audit-info" onclick="alert(this.title)" title="通常是另一台裝置開著舊版頁面時套用的。餘額已變動，但當時的頁面沒有寫紀錄。請把各裝置重新整理到最新版。" aria-label="說明：為什麼沒有紀錄">ⓘ</button></p>`;
+  const items=gaps.map(g=>`<li><span>${safeText(g.name)} ${Number(g.month.slice(5))} 月</span><button type="button" class="text-btn" onclick="planAddNote('${g.type}','${safeText(g.type==='dca'?g.code:g.id)}','${g.month}')">補說明紀錄</button></li>`).join('');
+  return `<div class="status-note audit-gap"><p>${gaps.length} 期自動排程已套用但沒有紀錄<button type="button" class="audit-info" onclick="alert(this.title)" title="通常是另一台裝置開著舊版頁面時套用的。餘額已變動，但當時的頁面沒有寫紀錄。補說明紀錄只留一筆說明，不改任何數字。" aria-label="說明：為什麼沒有紀錄">ⓘ</button></p><ul class="audit-gap-list">${items}</ul></div>`;
 }
 function renderAuditRow(a,index){
   const root=auditRoot(a),info=PortfolioCore.autoInfo(root);
@@ -3952,7 +4035,7 @@ function openPlanMenu(type,idx){
   ].filter(Boolean).join('');
   openExtra(item.name,`<p class="muted">${safeText(item.kind)} · ${monthLabel(m)}：${planStatusText(v)}</p><div class="plan-menu">${actions}</div>`);
 }
-function openPlanAdd(){openExtra('新增排程',`<p class="muted">先選類型。</p><div class="plan-menu"><button type="button" class="btn primary" onclick="document.getElementById('extraDialog').close();openDCAEdit(-1);document.getElementById('d_auto').checked=true;toggleDcaAutoFields();">定期定額</button><button type="button" class="btn" onclick="document.getElementById('extraDialog').close();openRecurring(-1)">固定收支或貸款</button></div>`);}
+function openPlanAdd(){openPlanDialog('dca');}
 function planAddNote(type,id,m){
   const s=type==='dca'?dca.find(p=>p.code===id):recurring.find(r=>r.id===id);if(!s)return;
   const target=type==='dca'?data.find(x=>x.code===s.code&&!['現金','貸款'].includes(x.cls)):data.find(x=>x.code===s.code&&x.cls===(s.type==='loan'?'貸款':'現金'));
@@ -4148,7 +4231,7 @@ function saveAuditTrade(){try{const {index,input}=auditTradeDraft();applyAuditRe
 /* ---------- Presentation mode (privacy mask; local only, never synced) ---------- */
 // Editing, deleting, exporting and AI reports would reveal or change real numbers, so they pause while masked.
 const PRIVACY_GUARDED=['archiveNow','deleteSnapshot','openSnap','deleteSelected','removeSnapshots','undoSnapshots','markDCA','toggleMarkRow','editYield','setYield','editDivCell','setDiv','toggleYieldMark','openYieldEdit','toggleReorder','openAdd','openEdit','toggleMark','openDCA','saveRow','delRow','openDCAEdit','openSync','download','exportJSON','importJSON','exportXLSX','openRecurring','saveRecurring','deleteRecurring','makeAiReport','copyAiReport','downloadAiReport',
- 'purgeDeletedAudit','flattenAuditRecords','planLink','planRecordNow','planManual','planSkip','planUnskip','planCheck','planCheckAll','planTogglePause','planEdit','openPlanMenu','openPlanAdd','planAddNote','purgeAuditEntry','purgeCancelledAudit','purgeAllAudit','purgeAuditRecords','editAuditTrade','saveAuditTrade',
+ 'purgeDeletedAudit','flattenAuditRecords','planLink','planRecordNow','planManual','planSkip','planUnskip','planCheck','planCheckAll','planTogglePause','planEdit','openPlanMenu','openPlanAdd','planAddNote','openPlanDialog','planDialogSave','planDialogDelete','purgeAuditEntry','purgeCancelledAudit','purgeAllAudit','purgeAuditRecords','editAuditTrade','saveAuditTrade',
  'undoLastTrade','deleteAuditEntry','confirmDeleteAudit','undoAuditEntry','openTrade','openPositionEditor',
  'removeIncomeMonth','deleteIncomeTracking','saveIncomeActual','addIncomeMonth','manageIncomeMonth','openIncomeImport','toggleIncomeTracking',
  'deleteStrategyCard','addRuleEditor','editStrategyGroup','saveStrategyGroup','editStrategyCard','saveStrategyCard'];
@@ -4469,9 +4552,9 @@ function sortMarketRows(rows){
  const val=r=>marketSort==='bias200'?r.m?.bias200:marketSort==='code'?0:r.m?.position;
  return rows.sort((a,b)=>{const av=val(a),bv=val(b);if(av==null||bv==null)return av==null?(bv==null?code(a,b):1):-1;return marketSort==='code'?code(a,b):(av-bv)||code(a,b);});
 }
-function marketRowHtml(r){
- const {item,h,m,labels,error}=r,menu=rowMenuHtml(r),hid=r.hidden?' is-hidden':'';
- const sourceName={holding:'持倉',index:'大盤',extra:'自選'}[item.source];
+function marketRowHtml(r,compact=false){
+ const {item,h,m,labels,error}=r,menu=compact?'':rowMenuHtml(r),hid=r.hidden?' is-hidden':'';
+ const sourceName={holding:'持倉',index:item.code===marketSettings.indexCode?'大盤':'指數',extra:'自選'}[item.source];
  const name=`<div class="market-name"><b>${safeText(item.code)}</b><span>${safeText(item.name||'')}</span><small>${sourceName}${r.hidden?' · 已隱藏':''}${h?.source==='twse'?' · 證交所':''}</small></div>`;
  if(!m||m.position==null){
   const why=!h?(error||'尚無資料'):(m?`資料不足（${m.days}／${MarketCore.MIN_HISTORY} 日）`:'尚無有效價格')+(error?`；本次更新失敗：${error}`:'');
@@ -4485,6 +4568,43 @@ function marketRowHtml(r){
   <div class="market-tags">${tags||'<span class="market-label">—</span>'}</div>
   <div class="market-close">收盤 ${safeText(String(m.close))}<small>${marketDate(m.date)}${error?' · 本次更新失敗':''}</small></div>${menu}
  </div>`;
+}
+/* ---------- P3: group heatmap and US zone ---------- */
+const HEAT_SIZE_KEY='portfolio_market_heat_size';
+let marketHeatSize=(()=>{try{return localStorage.getItem(HEAT_SIZE_KEY)==='equal'?'equal':'weight';}catch{return 'weight';}})();
+function setHeatSize(v){marketHeatSize=v;try{localStorage.setItem(HEAT_SIZE_KEY,v);}catch{}renderMarketPage();}
+const heatBand=p=>p==null?'none':MarketCore.band(p,marketSettings.position.bands).index;
+function heatmapHtml(rows){
+ const order=MarketCore.groupOrder(rows.map(r=>r.item),marketSettings,data);
+ const groups=MarketCore.heatmap(rows.map(r=>({code:r.item.code,name:r.item.name,group:r.group,position:r.m?.position??null,hidden:r.hidden})),data,order);
+ if(!groups.length||!rows.some(r=>r.m?.position!=null))return '';
+ const pct=n=>n>=0.05?n.toFixed(1)+'%':'';
+ const tile=i=>{const g=marketHeatSize==='weight'?Math.max(i.weight,1.5):1,c=safeText(i.code),pos=i.position==null?'—':Math.round(Math.max(0,Math.min(100,i.position)));
+  return `<button class="heat-tile heat-${heatBand(i.position)}" style="flex-grow:${g.toFixed(2)}" data-code="${c}" onclick="focusMarketRow(this.dataset.code)" title="${c}${i.name?' '+safeText(i.name):''}・位階 ${pos}${i.weight?'・權重 '+i.weight.toFixed(1)+'%':''}"><b>${c}</b><span>${pos}</span></button>`;};
+ const body=groups.map(g=>`<section class="heat-group"><h3><span>${safeText(g.name)}</span><small>${g.count} 檔${g.position!=null?`・位階 <b class="band-${heatBand(g.position)}">${Math.round(g.position)}</b>`:''}${g.weight>=0.05?`・權重 ${pct(g.weight)}`:''}</small></h3><div class="heat-tiles">${g.items.map(tile).join('')}</div></section>`).join('');
+ return `<div class="card market-heat-card"><div class="section-heading"><h2>分組熱力圖</h2><div class="seg heat-size" role="group" aria-label="格子大小"><button class="${marketHeatSize==='weight'?'on':''}" aria-pressed="${marketHeatSize==='weight'}" onclick="setHeatSize('weight')">依權重</button><button class="${marketHeatSize==='equal'?'on':''}" aria-pressed="${marketHeatSize==='equal'}" onclick="setHeatSize('equal')">等大</button></div></div>
+  <div class="heat-groups">${body}</div>
+  <p class="muted heat-legend"><span class="heat-keys"><span><i class="heat-key heat-0"></i>低檔</span><span><i class="heat-key heat-2"></i>中性</span><span><i class="heat-key heat-4"></i>過熱</span></span><span>顏色＝位階；分組位階以持有市值加權（沒有持有就取平均）；權重＝占股票市值比例。點格子跳到下方該檔。</span></p></div>`;
+}
+function focusMarketRow(code){
+ marketGroup='all';renderMarketPage();
+ const el=[...document.querySelectorAll('.market-list-card .market-row')].find(x=>x.dataset.code===code);
+ if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('is-flash');setTimeout(()=>el.classList.remove('is-flash'),1600);}
+}
+function usZoneHtml(rows){
+ const u=marketSettings.us||{},codes=[u.indexCode,u.vixCode].filter(Boolean);
+ const list=rows.filter(r=>!r.hidden&&(r.item.market==='US'||codes.includes(r.item.code)));
+ if(!codes.length&&!list.length)return '';
+ const t=MarketCore.usTemperature(marketCache,marketSettings);
+ const part=(name,p,extra)=>`<div class="temp-part${p?'':' is-missing'}"><span>${name}</span><div class="temp-part-bar"><i style="width:${p?Math.max(2,p.value):0}%"></i></div><b>${p?p.value.toFixed(0):'—'}</b><small>${p?'權重 '+p.weight+'%'+(extra||''):'未計入'}</small></div>`;
+ const head=`<div class="section-heading"><h2>美股區<span class="tag">${list.length} 檔</span></h2><button class="icon-action" title="美股區設定" aria-label="美股區設定" onclick="openMarketSettings('marketWatchBlock')">${SLIDERS_ICON}</button></div>`;
+ let temp;
+ if(!codes.length)temp=`<p class="muted">在「市場資料設定 → 觀察與標籤」填美股指數與 VIX 代號，就能計算美股溫度。</p>`;
+ else if(t.value==null)temp=`<p class="muted">美股指數或 VIX 的資料還不夠（需要約 ${MarketCore.MIN_HISTORY} 個交易日）。按「讀取最新資料」後再看。</p>`;
+ else temp=`<div class="temp-main us-temp"><div class="temp-value us-level-${t.level.index}"><b>${t.value.toFixed(0)}</b><span>${t.level.name}</span></div><div class="us-parts">${part('指數位階',t.parts.index)}${part('VIX（反向）',t.parts.vix,t.parts.vix?`・VIX 百分位 ${t.parts.vix.raw.toFixed(0)}`:'')}</div></div>
+  ${t.missing.length||t.short?`<p class="temp-notes">${[t.missing.length?'缺 '+t.missing.map(k=>k==='index'?'指數位階':'VIX').join('、'):'',t.short?'VIX 資料未滿一年，以較短期間計算':''].filter(Boolean).join('・')}</p>`:''}`;
+ return `<div class="card market-us-card">${head}${temp}<p class="muted">美股溫度＝指數位階 60%＋VIX 百分位反向 40%（VIX 越高越冷）。僅供參考，不計入上方台股溫度與再平衡。</p>
+  <div class="market-list">${sortMarketRows(list).map(r=>marketRowHtml(r,true)).join('')||'<p class="muted">沒有美股標的。</p>'}</div></div>`;
 }
 /* ---------- Risk temperature and rebalance (P2) ---------- */
 const SLIDERS_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>';
@@ -4560,7 +4680,7 @@ function renderMarketPage(){
  const mdate=MarketCore.marketTemperature(marketCache,marketSettings).dataDate;
  el.innerHTML=`<div class="market-toolbar"><p class="market-status">${safeText(status)}${mdate?`<span class="market-sep">・</span>大盤資料至 ${marketDate(mdate)}`:''}${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}</p>
   <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button><details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details></div>
-  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+`
+  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+heatmapHtml(marketRows())+usZoneHtml(marketRows())+`
  `+watchListHtml();
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
 }
@@ -4577,6 +4697,8 @@ function renderMarketSettings(){
   <li><h3>部署</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。複製 /exec 網址填到上方。電腦與手機各填一次。</p></li></ol></details>`;
  const blocks=`<section class="setting-block" id="marketWatchBlock"><h3>觀察與標籤</h3><form class="market-settings-form" onsubmit="event.preventDefault();saveMarketSettings()">
   <label>大盤代號<input id="ms_index" value="${safeText(s.indexCode)}" placeholder="例：^TWII（留空則不顯示）"></label>
+  <label>美股指數代號<input id="ms_us_index" value="${safeText(s.us.indexCode)}" placeholder="例：VOO 或 QQQ（留空則不算美股溫度）"></label>
+  <label>VIX 代號<input id="ms_us_vix" value="${safeText(s.us.vixCode)}" placeholder="例：^VIX"></label>
   <p class="watch-moved">自選觀察標的（${s.watch.length} 檔）改在「市場」分頁管理：新增、分組、隱藏。<button class="text-btn" type="button" onclick="setTab('market');toggleWatchAdd()">前往新增 →</button></p>
   <label>位階回看天數<input id="ms_lookback" type="number" min="120" max="500" step="1" value="${s.position.lookback}"></label>
   <label>位階分級門檻（4 個遞增數字）<input id="ms_bands" value="${s.position.bands.join(', ')}"></label>
@@ -4641,7 +4763,7 @@ function saveMarketSettings(){
  const status=document.getElementById('marketSettingsStatus'),v=id=>document.getElementById(id).value.trim(),n=id=>Number(v(id));
  try{
   const next=JSON.parse(JSON.stringify(marketSettings));
-  next.indexCode=v('ms_index');
+  next.indexCode=v('ms_index');next.us={indexCode:v('ms_us_index').toUpperCase(),vixCode:v('ms_us_vix').toUpperCase()};
   next.position.lookback=n('ms_lookback');next.position.bands=v('ms_bands').split(/[,，\s]+/).filter(Boolean).map(Number);
   Object.assign(next.labels,{valueMaxPosition:n('ms_value'),heatMinPosition:n('ms_heat'),heatMinReturn20:n('ms_ret'),heatMinVolRatio:n('ms_vol')});
   MarketCore.validate(next);marketSettings=next;save();renderMarketSettings();renderMarketPage();

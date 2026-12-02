@@ -139,8 +139,8 @@ function auditGapNote(){
   if(!isLive()||!['all','auto','cash'].includes(auditKindFilter))return '';
   const gaps=PortfolioCore.scheduleGaps({recurring,dca,audit}).filter(g=>g.type==='recurring');
   if(!gaps.length)return '';
-  const list=gaps.map(g=>`${safeText(g.name)} ${Number(g.month.slice(5))} 月`).join('、');
-  return `<p class="status-note audit-gap">${gaps.length} 期自動排程已套用但沒有紀錄：${list}<button type="button" class="audit-info" onclick="alert(this.title)" title="通常是另一台裝置開著舊版頁面時套用的。餘額已變動，但當時的頁面沒有寫紀錄。請把各裝置重新整理到最新版。" aria-label="說明：為什麼沒有紀錄">ⓘ</button></p>`;
+  const items=gaps.map(g=>`<li><span>${safeText(g.name)} ${Number(g.month.slice(5))} 月</span><button type="button" class="text-btn" onclick="planAddNote('${g.type}','${safeText(g.type==='dca'?g.code:g.id)}','${g.month}')">補說明紀錄</button></li>`).join('');
+  return `<div class="status-note audit-gap"><p>${gaps.length} 期自動排程已套用但沒有紀錄<button type="button" class="audit-info" onclick="alert(this.title)" title="通常是另一台裝置開著舊版頁面時套用的。餘額已變動，但當時的頁面沒有寫紀錄。補說明紀錄只留一筆說明，不改任何數字。" aria-label="說明：為什麼沒有紀錄">ⓘ</button></p><ul class="audit-gap-list">${items}</ul></div>`;
 }
 function renderAuditRow(a,index){
   const root=auditRoot(a),info=PortfolioCore.autoInfo(root);
@@ -329,7 +329,7 @@ function openPlanMenu(type,idx){
   ].filter(Boolean).join('');
   openExtra(item.name,`<p class="muted">${safeText(item.kind)} · ${monthLabel(m)}：${planStatusText(v)}</p><div class="plan-menu">${actions}</div>`);
 }
-function openPlanAdd(){openExtra('新增排程',`<p class="muted">先選類型。</p><div class="plan-menu"><button type="button" class="btn primary" onclick="document.getElementById('extraDialog').close();openDCAEdit(-1);document.getElementById('d_auto').checked=true;toggleDcaAutoFields();">定期定額</button><button type="button" class="btn" onclick="document.getElementById('extraDialog').close();openRecurring(-1)">固定收支或貸款</button></div>`);}
+function openPlanAdd(){openPlanDialog('dca');}
 function planAddNote(type,id,m){
   const s=type==='dca'?dca.find(p=>p.code===id):recurring.find(r=>r.id===id);if(!s)return;
   const target=type==='dca'?data.find(x=>x.code===s.code&&!['現金','貸款'].includes(x.cls)):data.find(x=>x.code===s.code&&x.cls===(s.type==='loan'?'貸款':'現金'));
@@ -525,7 +525,7 @@ function saveAuditTrade(){try{const {index,input}=auditTradeDraft();applyAuditRe
 /* ---------- Presentation mode (privacy mask; local only, never synced) ---------- */
 // Editing, deleting, exporting and AI reports would reveal or change real numbers, so they pause while masked.
 const PRIVACY_GUARDED=['archiveNow','deleteSnapshot','openSnap','deleteSelected','removeSnapshots','undoSnapshots','markDCA','toggleMarkRow','editYield','setYield','editDivCell','setDiv','toggleYieldMark','openYieldEdit','toggleReorder','openAdd','openEdit','toggleMark','openDCA','saveRow','delRow','openDCAEdit','openSync','download','exportJSON','importJSON','exportXLSX','openRecurring','saveRecurring','deleteRecurring','makeAiReport','copyAiReport','downloadAiReport',
- 'purgeDeletedAudit','flattenAuditRecords','planLink','planRecordNow','planManual','planSkip','planUnskip','planCheck','planCheckAll','planTogglePause','planEdit','openPlanMenu','openPlanAdd','planAddNote','purgeAuditEntry','purgeCancelledAudit','purgeAllAudit','purgeAuditRecords','editAuditTrade','saveAuditTrade',
+ 'purgeDeletedAudit','flattenAuditRecords','planLink','planRecordNow','planManual','planSkip','planUnskip','planCheck','planCheckAll','planTogglePause','planEdit','openPlanMenu','openPlanAdd','planAddNote','openPlanDialog','planDialogSave','planDialogDelete','purgeAuditEntry','purgeCancelledAudit','purgeAllAudit','purgeAuditRecords','editAuditTrade','saveAuditTrade',
  'undoLastTrade','deleteAuditEntry','confirmDeleteAudit','undoAuditEntry','openTrade','openPositionEditor',
  'removeIncomeMonth','deleteIncomeTracking','saveIncomeActual','addIncomeMonth','manageIncomeMonth','openIncomeImport','toggleIncomeTracking',
  'deleteStrategyCard','addRuleEditor','editStrategyGroup','saveStrategyGroup','editStrategyCard','saveStrategyCard'];

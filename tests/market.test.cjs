@@ -211,3 +211,24 @@ test('groups: rename, delete puts items back, move reorders',()=>{
  s=M.deleteGroup(s,'科技');assert.equal(s.watch[0].group,'自選');assert.deepEqual(s.holdingView,{});assert.deepEqual(s.groups,['其他']);
  assert.throws(()=>M.renameGroup(s,'其他',''),/1–20/);
 });
+test('P3 熱力圖：依分組、權重與加權位階，隱藏不計',()=>{
+ const live=[{code:'AAA',cls:'台股',shares:100,price:10,fx:1},{code:'ABC',cls:'台股',shares:300,price:10,fx:1},{code:'USX',cls:'美股',shares:1,price:100,fx:30},{code:'CASH',cls:'現金',shares:1,price:9999,fx:1}];
+ const rows=[{code:'AAA',group:'台股',position:20},{code:'ABC',group:'台股',position:60},{code:'USX',group:'美股',position:90},{code:'1234',group:'自選',position:40},{code:'LOANX',group:'自選',position:10,hidden:true},{code:'ZZZ',group:'空組',position:null,hidden:true}];
+ const g=M.heatmap(rows,live,['美股','台股','自選','空組']);
+ assert.deepEqual(g.map(x=>x.name),['美股','台股','自選'],'順序照 order、空組略過');
+ const tw=g[1];assert.equal(tw.count,2);assert.equal(Math.round(tw.weight),57);assert.equal(tw.position,50,'(20×1000+60×3000)/4000');
+ assert.equal(g[2].position,40,'沒有持有時取平均');assert.equal(g[2].weight,0);assert.equal(g[2].count,1,'隱藏不計');
+ assert.equal(Math.round(g.reduce((a,x)=>a+x.weight,0)),100,'現金不算權重');
+});
+test('P3 美股區：設定相容、觀察清單、簡化溫度',()=>{
+ const old=M.defaults();delete old.us;const s=M.normalize(old);assert.deepEqual(s.us,{indexCode:'',vixCode:''});
+ assert.throws(()=>M.validate({...s,us:{indexCode:'bad code',vixCode:''}}),/美股區/);
+ s.indexCode='^TWII';s.us={indexCode:'USX',vixCode:'^VIX'};M.validate(s);
+ const list=M.watchlist([],s);assert.deepEqual(list.map(i=>i.code),['^TWII','USX','^VIX']);
+ assert.equal(M.groupOf(list[0],s,[]),M.INDEX_GROUP);assert.equal(M.groupOf(list[2],s,[]),M.US_GROUP);
+ assert.equal(M.usTemperature({history:{}},s).value,null);
+ const idx=series(ramp(250,100,200)),vix=series(ramp(250,40,10));   // index at its high, VIX at its low
+ const t=M.usTemperature({history:{USX:{rows:idx},'^VIX':{rows:vix}}},s);
+ assert.ok(Math.abs(t.value-(100*0.6+(100-0.2)*0.4))<0.5,'位階 100、VIX 最低 → 接近 100');assert.equal(t.level.name,'過熱');assert.deepEqual(t.missing,[]);
+ const only=M.usTemperature({history:{USX:{rows:series(ramp(250,200,100))}}},s);assert.equal(Math.round(only.value),0);assert.deepEqual(only.missing,['vix']);assert.equal(only.level.name,'低溫');
+});

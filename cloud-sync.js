@@ -16,7 +16,7 @@ async function callDriveService(connection,method,args=[]){
  return result;
  }catch(e){if(e.name==='AbortError')throw Error('連線逾時，資料留在本機；請重試');throw e;}finally{clearTimeout(timer);}
 }
-function portfolioPayload(){return clone({v:5,live:data,dca,archives,sheetUrl,cal:CAL,yield:YIELD,notes,strategies,market:marketSettings,recurring,audit,quoteUpdatedAt,modifiedAt});}
+function portfolioPayload(){return clone({v:5,schema:PortfolioCore.SCHEMA,live:data,dca,archives,sheetUrl,cal:CAL,yield:YIELD,notes,strategies,market:marketSettings,recurring,audit,quoteUpdatedAt,modifiedAt});}
 function portfolioHasData(o){return !!o&&(!!o.notes?.trim()||StrategyCore.hasData(o.strategies)||['live','dca','cal','yield','recurring','audit'].some(k=>o[k]?.length>0)||Object.keys(o.archives||{}).length>0);}
 function cloudContent(){const o=portfolioPayload();delete o.modifiedAt;return JSON.stringify(o);}
 let cloudObserved=cloudContent();
@@ -55,12 +55,22 @@ else if(cloudMeta.revision==null){showCloudConflict(remote);}
 else if(remote.revision!==cloudMeta.revision){if(started!==cloudMeta.ack||!remote.payload)showCloudConflict(remote);else acceptRemote(remote);}
 else if(started!==cloudMeta.ack){await pushCloud(remote.revision);}
 else{cloudPending=false;cloudStatus('已同步 · '+new Date(cloudMeta.syncedAt).toLocaleTimeString('zh-TW'));}
-}catch(e){cloudStatus('同步未完成：'+e.message);}finally{cloudBusy=false;}}
+}catch(e){if(e.code==='schema')blockOldPage(e.message);else cloudStatus('同步未完成：'+e.message);}finally{cloudBusy=false;}}
 function flushPendingCloud(){if(!cloudPending||!cloudAvailable()||cloudConflict||cloudPaused)return;if(cloudBusy||formOpen()){cloudTimer=setTimeout(flushPendingCloud,500);return;}syncCloud();}
 window.addEventListener('portfoliochange',()=>{const content=cloudContent();if(content===cloudObserved)return;cloudObserved=content;cloudPending=true;if(cloudAvailable()){cloudStatus(navigator.onLine?'待同步':'離線，修改保存在本機');clearTimeout(cloudTimer);cloudTimer=setTimeout(flushPendingCloud,1600);}});
 window.addEventListener('online',()=>{if(cloudPending)flushPendingCloud();});
 window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC_CONFIG_KEY){cloudPaused=true;cloudStatus('另一分頁修改了資料：請先備份本頁，再重新整理');}});
 if(cloudAvailable())cloudStatus('已連線 · 修改後同步');else cloudStatus('僅此裝置 · 尚未連線');
+// 舊版頁面防護：資料由較新版程式寫入時，暫停本機儲存與雲端同步，只提示重新載入。
+function blockOldPage(message){
+ cloudPaused=true;cloudStatus('已暫停同步：請重新載入頁面');
+ let banner=document.getElementById('schemaBanner');
+ if(!banner){banner=document.createElement('div');banner.id='schemaBanner';banner.className='histbanner show';banner.setAttribute('role','alert');(document.querySelector('.app-nav')||document.body.firstElementChild)?.after(banner);}
+ banner.innerHTML=`<span>${safeText(message)}${globalThis.storeLocked?'（這一頁的修改不會儲存或同步）':'（已暫停同步；這台裝置的修改仍保存在本機）'}</span><button class="btn" onclick="reloadForSchema()">重新載入</button>`;
+ if(typeof checkAppUpdate==='function')checkAppUpdate();
+}
+function reloadForSchema(){const url=new URL(location.href);url.searchParams.set('_refresh',Date.now());location.replace(url.href);}
+if(PortfolioCore.schemaOf(store)>PortfolioCore.SCHEMA){globalThis.storeLocked=true;blockOldPage(PortfolioCore.schemaError(PortfolioCore.schemaOf(store)).message);}
 let lastCloudPull=0;
 function syncOnOpen(minGap=0){
  if(!cloudAvailable()||cloudBusy||cloudPaused||cloudConflict||formOpen())return;

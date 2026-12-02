@@ -133,9 +133,9 @@ function sortMarketRows(rows){
  const val=r=>marketSort==='bias200'?r.m?.bias200:marketSort==='code'?0:r.m?.position;
  return rows.sort((a,b)=>{const av=val(a),bv=val(b);if(av==null||bv==null)return av==null?(bv==null?code(a,b):1):-1;return marketSort==='code'?code(a,b):(av-bv)||code(a,b);});
 }
-function marketRowHtml(r){
- const {item,h,m,labels,error}=r,menu=rowMenuHtml(r),hid=r.hidden?' is-hidden':'';
- const sourceName={holding:'持倉',index:'大盤',extra:'自選'}[item.source];
+function marketRowHtml(r,compact=false){
+ const {item,h,m,labels,error}=r,menu=compact?'':rowMenuHtml(r),hid=r.hidden?' is-hidden':'';
+ const sourceName={holding:'持倉',index:item.code===marketSettings.indexCode?'大盤':'指數',extra:'自選'}[item.source];
  const name=`<div class="market-name"><b>${safeText(item.code)}</b><span>${safeText(item.name||'')}</span><small>${sourceName}${r.hidden?' · 已隱藏':''}${h?.source==='twse'?' · 證交所':''}</small></div>`;
  if(!m||m.position==null){
   const why=!h?(error||'尚無資料'):(m?`資料不足（${m.days}／${MarketCore.MIN_HISTORY} 日）`:'尚無有效價格')+(error?`；本次更新失敗：${error}`:'');
@@ -149,6 +149,43 @@ function marketRowHtml(r){
   <div class="market-tags">${tags||'<span class="market-label">—</span>'}</div>
   <div class="market-close">收盤 ${safeText(String(m.close))}<small>${marketDate(m.date)}${error?' · 本次更新失敗':''}</small></div>${menu}
  </div>`;
+}
+/* ---------- P3: group heatmap and US zone ---------- */
+const HEAT_SIZE_KEY='portfolio_market_heat_size';
+let marketHeatSize=(()=>{try{return localStorage.getItem(HEAT_SIZE_KEY)==='equal'?'equal':'weight';}catch{return 'weight';}})();
+function setHeatSize(v){marketHeatSize=v;try{localStorage.setItem(HEAT_SIZE_KEY,v);}catch{}renderMarketPage();}
+const heatBand=p=>p==null?'none':MarketCore.band(p,marketSettings.position.bands).index;
+function heatmapHtml(rows){
+ const order=MarketCore.groupOrder(rows.map(r=>r.item),marketSettings,data);
+ const groups=MarketCore.heatmap(rows.map(r=>({code:r.item.code,name:r.item.name,group:r.group,position:r.m?.position??null,hidden:r.hidden})),data,order);
+ if(!groups.length||!rows.some(r=>r.m?.position!=null))return '';
+ const pct=n=>n>=0.05?n.toFixed(1)+'%':'';
+ const tile=i=>{const g=marketHeatSize==='weight'?Math.max(i.weight,1.5):1,c=safeText(i.code),pos=i.position==null?'—':Math.round(Math.max(0,Math.min(100,i.position)));
+  return `<button class="heat-tile heat-${heatBand(i.position)}" style="flex-grow:${g.toFixed(2)}" data-code="${c}" onclick="focusMarketRow(this.dataset.code)" title="${c}${i.name?' '+safeText(i.name):''}・位階 ${pos}${i.weight?'・權重 '+i.weight.toFixed(1)+'%':''}"><b>${c}</b><span>${pos}</span></button>`;};
+ const body=groups.map(g=>`<section class="heat-group"><h3><span>${safeText(g.name)}</span><small>${g.count} 檔${g.position!=null?`・位階 <b class="band-${heatBand(g.position)}">${Math.round(g.position)}</b>`:''}${g.weight>=0.05?`・權重 ${pct(g.weight)}`:''}</small></h3><div class="heat-tiles">${g.items.map(tile).join('')}</div></section>`).join('');
+ return `<div class="card market-heat-card"><div class="section-heading"><h2>分組熱力圖</h2><div class="seg heat-size" role="group" aria-label="格子大小"><button class="${marketHeatSize==='weight'?'on':''}" aria-pressed="${marketHeatSize==='weight'}" onclick="setHeatSize('weight')">依權重</button><button class="${marketHeatSize==='equal'?'on':''}" aria-pressed="${marketHeatSize==='equal'}" onclick="setHeatSize('equal')">等大</button></div></div>
+  <div class="heat-groups">${body}</div>
+  <p class="muted heat-legend"><span class="heat-keys"><span><i class="heat-key heat-0"></i>低檔</span><span><i class="heat-key heat-2"></i>中性</span><span><i class="heat-key heat-4"></i>過熱</span></span><span>顏色＝位階；分組位階以持有市值加權（沒有持有就取平均）；權重＝占股票市值比例。點格子跳到下方該檔。</span></p></div>`;
+}
+function focusMarketRow(code){
+ marketGroup='all';renderMarketPage();
+ const el=[...document.querySelectorAll('.market-list-card .market-row')].find(x=>x.dataset.code===code);
+ if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('is-flash');setTimeout(()=>el.classList.remove('is-flash'),1600);}
+}
+function usZoneHtml(rows){
+ const u=marketSettings.us||{},codes=[u.indexCode,u.vixCode].filter(Boolean);
+ const list=rows.filter(r=>!r.hidden&&(r.item.market==='US'||codes.includes(r.item.code)));
+ if(!codes.length&&!list.length)return '';
+ const t=MarketCore.usTemperature(marketCache,marketSettings);
+ const part=(name,p,extra)=>`<div class="temp-part${p?'':' is-missing'}"><span>${name}</span><div class="temp-part-bar"><i style="width:${p?Math.max(2,p.value):0}%"></i></div><b>${p?p.value.toFixed(0):'—'}</b><small>${p?'權重 '+p.weight+'%'+(extra||''):'未計入'}</small></div>`;
+ const head=`<div class="section-heading"><h2>美股區<span class="tag">${list.length} 檔</span></h2><button class="icon-action" title="美股區設定" aria-label="美股區設定" onclick="openMarketSettings('marketWatchBlock')">${SLIDERS_ICON}</button></div>`;
+ let temp;
+ if(!codes.length)temp=`<p class="muted">在「市場資料設定 → 觀察與標籤」填美股指數與 VIX 代號，就能計算美股溫度。</p>`;
+ else if(t.value==null)temp=`<p class="muted">美股指數或 VIX 的資料還不夠（需要約 ${MarketCore.MIN_HISTORY} 個交易日）。按「讀取最新資料」後再看。</p>`;
+ else temp=`<div class="temp-main us-temp"><div class="temp-value us-level-${t.level.index}"><b>${t.value.toFixed(0)}</b><span>${t.level.name}</span></div><div class="us-parts">${part('指數位階',t.parts.index)}${part('VIX（反向）',t.parts.vix,t.parts.vix?`・VIX 百分位 ${t.parts.vix.raw.toFixed(0)}`:'')}</div></div>
+  ${t.missing.length||t.short?`<p class="temp-notes">${[t.missing.length?'缺 '+t.missing.map(k=>k==='index'?'指數位階':'VIX').join('、'):'',t.short?'VIX 資料未滿一年，以較短期間計算':''].filter(Boolean).join('・')}</p>`:''}`;
+ return `<div class="card market-us-card">${head}${temp}<p class="muted">美股溫度＝指數位階 60%＋VIX 百分位反向 40%（VIX 越高越冷）。僅供參考，不計入上方台股溫度與再平衡。</p>
+  <div class="market-list">${sortMarketRows(list).map(r=>marketRowHtml(r,true)).join('')||'<p class="muted">沒有美股標的。</p>'}</div></div>`;
 }
 /* ---------- Risk temperature and rebalance (P2) ---------- */
 const SLIDERS_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>';
@@ -224,7 +261,7 @@ function renderMarketPage(){
  const mdate=MarketCore.marketTemperature(marketCache,marketSettings).dataDate;
  el.innerHTML=`<div class="market-toolbar"><p class="market-status">${safeText(status)}${mdate?`<span class="market-sep">・</span>大盤資料至 ${marketDate(mdate)}`:''}${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}</p>
   <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button><details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details></div>
-  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+`
+  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+heatmapHtml(marketRows())+usZoneHtml(marketRows())+`
  `+watchListHtml();
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
 }
@@ -241,6 +278,8 @@ function renderMarketSettings(){
   <li><h3>部署</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。複製 /exec 網址填到上方。電腦與手機各填一次。</p></li></ol></details>`;
  const blocks=`<section class="setting-block" id="marketWatchBlock"><h3>觀察與標籤</h3><form class="market-settings-form" onsubmit="event.preventDefault();saveMarketSettings()">
   <label>大盤代號<input id="ms_index" value="${safeText(s.indexCode)}" placeholder="例：^TWII（留空則不顯示）"></label>
+  <label>美股指數代號<input id="ms_us_index" value="${safeText(s.us.indexCode)}" placeholder="例：VOO 或 QQQ（留空則不算美股溫度）"></label>
+  <label>VIX 代號<input id="ms_us_vix" value="${safeText(s.us.vixCode)}" placeholder="例：^VIX"></label>
   <p class="watch-moved">自選觀察標的（${s.watch.length} 檔）改在「市場」分頁管理：新增、分組、隱藏。<button class="text-btn" type="button" onclick="setTab('market');toggleWatchAdd()">前往新增 →</button></p>
   <label>位階回看天數<input id="ms_lookback" type="number" min="120" max="500" step="1" value="${s.position.lookback}"></label>
   <label>位階分級門檻（4 個遞增數字）<input id="ms_bands" value="${s.position.bands.join(', ')}"></label>
@@ -305,7 +344,7 @@ function saveMarketSettings(){
  const status=document.getElementById('marketSettingsStatus'),v=id=>document.getElementById(id).value.trim(),n=id=>Number(v(id));
  try{
   const next=JSON.parse(JSON.stringify(marketSettings));
-  next.indexCode=v('ms_index');
+  next.indexCode=v('ms_index');next.us={indexCode:v('ms_us_index').toUpperCase(),vixCode:v('ms_us_vix').toUpperCase()};
   next.position.lookback=n('ms_lookback');next.position.bands=v('ms_bands').split(/[,，\s]+/).filter(Boolean).map(Number);
   Object.assign(next.labels,{valueMaxPosition:n('ms_value'),heatMinPosition:n('ms_heat'),heatMinReturn20:n('ms_ret'),heatMinVolRatio:n('ms_vol')});
   MarketCore.validate(next);marketSettings=next;save();renderMarketSettings();renderMarketPage();

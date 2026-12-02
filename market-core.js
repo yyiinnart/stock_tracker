@@ -16,7 +16,9 @@
   labels:{valueMaxPosition:30,valueMaxPremium:0.3,heatMinPosition:70,heatMinReturn20:15,heatMinVolRatio:1.5,premiumWarn:1},
   // cashIds: null = every cash row counts; an array lists the cash rows (by _id) that may be invested.
   rebalance:{base:'total',cashFloor:500000,cashFloorCurrency:'TWD',cashIds:null},
-  temperature:defaultTemperature()
+  temperature:defaultTemperature(),
+  // US zone: an index-like code (e.g. a broad ETF) and a volatility index; both user-set, empty = off.
+  us:{indexCode:'',vixCode:''}
  };}
  const TEMP_KEYS=['index','foreign','margin','volume'];
  const TEMP_NAMES={index:'大盤位階',foreign:'外資動向',margin:'融資變化',volume:'成交量能'};
@@ -48,6 +50,7 @@
   if(r.cashIds!==undefined&&r.cashIds!==null&&(!Array.isArray(r.cashIds)||r.cashIds.length>50||r.cashIds.some(id=>typeof id!=='string'||!id||id.length>80)))throw Error('再平衡現金帳戶設定不正確');
   // P1 backups have no temperature section; normalize() fills it in.
   if(value.temperature!==undefined)validateTemperature(value.temperature);
+  if(value.us!==undefined){const u=value.us;if(!u||typeof u!=='object'||Array.isArray(u)||['indexCode','vixCode'].some(k=>typeof u[k]!=='string'||(u[k]&&!CODE_RE.test(u[k]))))throw Error('美股區代號格式不正確');}
  }
  function validateTemperature(t){
   if(!t||typeof t!=='object'||Array.isArray(t))throw Error('風控溫度設定格式不正確');
@@ -90,7 +93,7 @@
   const t=v.temperature||{};
   // Before the P2 screen existed nobody could set the floor, so a stored 0 is the old default.
   if(v.rebalance&&!('cashIds' in v.rebalance)&&v.rebalance.cashFloor===0)v.rebalance.cashFloor=d.rebalance.cashFloor;
-  const out={...d,...v,position:{...d.position,...(v.position||{})},labels:{...d.labels,...(v.labels||{})},rebalance:{...d.rebalance,...(v.rebalance||{})},
+  const out={...d,...v,position:{...d.position,...(v.position||{})},labels:{...d.labels,...(v.labels||{})},rebalance:{...d.rebalance,...(v.rebalance||{})},us:{...d.us,...(v.us||{})},
    temperature:{...d.temperature,...t,weights:{...d.temperature.weights,...(t.weights||{})},steps:Array.isArray(t.steps)&&JSON.stringify(t.steps)!==LEGACY_STEPS?t.steps:d.temperature.steps}};
   out.extraWatch=Array.isArray(out.extraWatch)?out.extraWatch:[];
   // watch is the source of truth; codes an older page added to extraWatch are merged in.
@@ -111,13 +114,13 @@
    if(num(r.shares)&&r.shares<=0)continue;
    seen.set(code,{code,market:marketOf(code,r.fx),name:r.name||'',source:'holding'});
   }
-  if(s.indexCode&&!seen.has(s.indexCode))seen.set(s.indexCode,{code:s.indexCode,market:marketOf(s.indexCode),name:'',source:'index'});
+  for(const code of [s.indexCode,s.us&&s.us.indexCode,s.us&&s.us.vixCode])if(code&&!seen.has(code))seen.set(code,{code,market:marketOf(code),name:'',source:'index'});
   const extra=Array.isArray(s.watch)&&s.watch.length?s.watch:(s.extraWatch||[]).map(code=>({code,name:''}));
   for(const w of extra)if(!seen.has(w.code))seen.set(w.code,{code:w.code,market:marketOf(w.code),name:w.name||'',source:'extra'});
   return [...seen.values()];
  }
  /* ---------- Watchlist display: groups, hidden, editing (all pure; return new settings) ---------- */
- const EXTRA_GROUP='自選',INDEX_GROUP='大盤';
+ const EXTRA_GROUP='自選',INDEX_GROUP='大盤',US_GROUP='美股大盤';
  const clone=o=>JSON.parse(JSON.stringify(o));
  function finishWatch(s){s.extraWatch=s.watch.map(w=>w.code);validate(s);return s;}
  // item from watchlist(); live rows give each holding its class (cls).
@@ -125,7 +128,7 @@
   const s=settings||defaults(),hv=(s.holdingView||{})[item.code];
   if(item.source==='extra')return (s.watch||[]).find(w=>w.code===item.code)?.group||EXTRA_GROUP;
   if(hv&&hv.group)return hv.group;
-  if(item.source==='index')return INDEX_GROUP;
+  if(item.source==='index')return item.code===s.indexCode?INDEX_GROUP:US_GROUP;
   const row=(live||[]).find(r=>r&&typeof r.code==='string'&&r.code.trim()===item.code&&!SKIP_CLASSES.includes(r.cls));
   return row&&okGroup(String(row.cls||'').trim())?String(row.cls).trim():'持倉';
  }
@@ -329,7 +332,38 @@
   const short=Object.values(parts).some(p=>p&&p.detail&&Object.values(p.detail).some(d=>d&&d.short));
   return {...t,parts,dataDate:dates.length?dates[dates.length-1]:null,days:cleanSeries(m.volume).length,short,pending:num(m.pending)?m.pending:0};
  }
- root.MarketCore={defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
+ /* ---------- P3: group heatmap and US zone ---------- */
+ // rows: [{code,name,group,position,hidden}] in display order; live: holdings for weights (value in TWD).
+ function heatmap(rows,live,order){
+  const value=new Map();
+  for(const r of live||[]){if(!r||typeof r.code!=='string'||SKIP_CLASSES.includes(r.cls))continue;const v=(num(r.shares)?r.shares:0)*(num(r.price)?r.price:0)*(num(r.fx)?r.fx:1);if(v>0){const c=r.code.trim();value.set(c,(value.get(c)||0)+v);}}
+  const total=[...value.values()].reduce((a,v)=>a+v,0);
+  const groups=new Map();for(const g of order||[])groups.set(g,[]);
+  for(const r of rows||[]){if(r.hidden)continue;if(!groups.has(r.group))groups.set(r.group,[]);const v=value.get(r.code)||0;groups.get(r.group).push({code:r.code,name:r.name||'',position:num(r.position)?r.position:null,value:v,weight:total>0?v/total*100:0});}
+  const out=[];
+  for(const [name,items] of groups){
+   if(!items.length)continue;
+   const w=items.reduce((a,i)=>a+i.weight,0),withPos=items.filter(i=>i.position!=null),held=withPos.filter(i=>i.value>0);
+   // Weighted by holding value when the group holds something with data; otherwise a plain average.
+   const position=held.length?held.reduce((a,i)=>a+i.position*i.value,0)/held.reduce((a,i)=>a+i.value,0):withPos.length?withPos.reduce((a,i)=>a+i.position,0)/withPos.length:null;
+   out.push({name,items,weight:w,position,count:items.length});
+  }
+  return out;
+ }
+ const US_TEMP_NAMES=['低溫','偏冷','中性','偏熱','過熱'];
+ // US simplified temperature: index position × 60% + (100 − VIX percentile) × 40%; a missing part reweights.
+ function usTemperature(cache,settings){
+  const s=settings||defaults(),u=s.us||{},h=cache&&cache.history||{},t=s.temperature||defaultTemperature();
+  const idx=u.indexCode&&h[u.indexCode]?metrics(h[u.indexCode].rows,s):null;
+  const vixP=u.vixCode&&h[u.vixCode]?trailingPercentile(cleanSeries(h[u.vixCode].rows),t.window,t.minWindow):null;
+  const parts={index:idx&&num(idx.position)?{value:idx.position,weight:60}:null,vix:vixP?{value:100-vixP.value,raw:vixP.value,weight:40,short:vixP.short}:null};
+  const have=Object.values(parts).filter(Boolean),missing=Object.keys(parts).filter(k=>!parts[k]);
+  if(!have.length)return {value:null,parts,missing};
+  const value=have.reduce((a,p)=>a+p.value*p.weight,0)/have.reduce((a,p)=>a+p.weight,0);
+  const i=[20,40,60,80].filter(x=>value>=x).length;
+  return {value,parts,missing,level:{index:i,name:US_TEMP_NAMES[i]},short:!!parts.vix?.short};
+ }
+ root.MarketCore={heatmap,usTemperature,US_GROUP,defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
   defaultTemperature,validateTemperature,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
   EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;

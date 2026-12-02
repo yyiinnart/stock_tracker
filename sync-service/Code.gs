@@ -19,12 +19,15 @@ function doPost(e){
    const file=dataFile_(),text=file.getBlob().getDataAsString('UTF-8');
    const current=text?JSON.parse(text):{revision:0,payload:null,updatedAt:null};
    if(request.method==='readPortfolio')return reply_({ok:true,...current});
+   if(schema_(current.payload)>schema_(request.payload))return reply_({ok:false,error:'雲端資料已由新版程式更新，這一頁是舊版。請重新載入頁面（設定 → 程式更新）後再同步；本機修改不會遺失。'});
    if(current.revision!==request.revision)return reply_({ok:true,conflict:true,...current});
    const next={revision:current.revision+1,updatedAt:new Date().toISOString(),payload:request.payload};
    file.setContent(JSON.stringify(next));return reply_({ok:true,revision:next.revision,updatedAt:next.updatedAt});
   }finally{lock.releaseLock();}
  }catch(error){return reply_({ok:false,error:error.message||'同步服務發生錯誤'});}
 }
+// 舊版頁面防護：資料格式版本較舊的頁面不能覆寫較新的資料。
+function schema_(payload){const s=payload&&payload.schema;return Number.isInteger(s)&&s>0?s:0;}
 function dataFile_(){
  const props=PropertiesService.getScriptProperties();const id=props.getProperty('SYNC_FILE_ID');
  if(id){const file=DriveApp.getFileById(id);if(file.isTrashed())throw Error('同步資料檔已移至垃圾桶，請先還原');return file;}

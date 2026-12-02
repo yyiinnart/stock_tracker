@@ -2,8 +2,13 @@
 (function(root){
   const copy=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  // 資料格式版本：只有「舊版頁面讀寫會弄壞資料」的格式變更才加 1。
+  const SCHEMA=6;
+  const schemaOf=o=>Number.isInteger(o?.schema)&&o.schema>0?o.schema:0;
+  function schemaError(s){const e=Error('這份資料由較新版的程式寫入（資料格式 '+s+'，本頁支援到 '+SCHEMA+'）。請重新載入頁面更新程式後再操作。');e.code='schema';return e;}
   function validate(o){
     if(!o||!Array.isArray(o.live))throw Error('資料缺少持倉清單');
+    if(schemaOf(o)>SCHEMA)throw schemaError(schemaOf(o));
     const row=r=>{
       if(!r||typeof r.code!=='string'||typeof r.cls!=='string')throw Error('持倉代碼或類別不正確');
       for(const k of ['shares','price','fx','avg','prin'])if(r[k]!=null&&(typeof r[k]!=='number'||!Number.isFinite(r[k])))throw Error('持倉數值不正確：'+k);
@@ -322,6 +327,6 @@
     }
     return {audit:out,removed:ids.length,kept:kept.length};
   }
-  root.PortfolioCore={validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps,statusOnly,mergeAudit,deletedSummary,canDropRecordOnly,removeEntry,scheduleRuns,syncApplied,runView,flattenPlan,flattenEdits};
+  root.PortfolioCore={SCHEMA,schemaOf,schemaError,validate,changes,undo,trade,validDate,tradeInput,revise,purge,comparisonRows,sortComparisons,autoInfo,auditCategory,auditFilterMatch,scheduleGaps,statusOnly,mergeAudit,deletedSummary,canDropRecordOnly,removeEntry,scheduleRuns,syncApplied,runView,flattenPlan,flattenEdits};
   if(typeof module!=='undefined')module.exports=root.PortfolioCore;
 })(globalThis);

@@ -1,4 +1,4 @@
-# 市場觀測（P1＋P2）資料與行為
+# 市場觀測（P1–P3）資料與行為
 
 - `market-core.js`：預設門檻、設定驗證、觀察清單推導、位階／乖離／標籤計算。node 與瀏覽器共用。
 - `market.js`：「市場」分頁、設定頁「市場資料」面板、服務連線與本機快取。
@@ -12,7 +12,9 @@
 - `version: 1`、`indexCode`、`extraWatch`
 - `position`：`lookback`（120–500）、`bands`（4 個遞增門檻）
 - `labels`：`valueMaxPosition`、`heatMinPosition`、`heatMinReturn20`、`heatMinVolRatio`、`valueMaxPremium`、`premiumWarn`
-- `rebalance`：`base: 'total'`、`cashFloor`（禁買令金額，P2 再平衡使用）、`cashFloorCurrency`
+- `rebalance`：`base: 'total'`、`cashFloor`（禁買令金額，預設 500,000）、`cashFloorCurrency`、`cashIds`（計入再平衡的現金部位 `_id`；`null`＝全部）
+- `temperature`：`weights`（index／foreign／margin／volume）、`window`、`minWindow`、`steps`（溫度級距，見下方「介面」）
+- `us`：`indexCode`、`vixCode`（P3 美股區，空字串＝不計算）
 
 舊備份沒有 `market` 時使用預設值；本機存的設定無效時改用預設值，頁面不中斷。匯入無效設定會被拒絕。
 
@@ -80,3 +82,36 @@
 - 相容：舊資料只有 `extraWatch` 時轉成 `watch`（分組「自選」）；舊版頁面在 `extraWatch` 加的代號會併入 `watch`（舊頁面的移除不會反映）。
 - 介面：市場分頁「觀察標的」卡片——分組切換、＋ 新增標的、管理分組、每列 ⋯（分組、隱藏、改名稱、從自選移除）、顯示已隱藏。設定頁不再有「自選觀察代號」欄位。
 - 純函式：`MarketCore.addWatch`、`removeWatch`、`renameWatch`、`setItemGroup`、`setItemHidden`、`addGroup`、`renameGroup`、`deleteGroup`、`moveGroup`、`groupOf`、`isHidden`、`groupOrder`（都回傳新設定，不改原物件）。
+
+## 介面（P2–P3，2026-12）
+
+市場分頁由上而下：工具列 → 風控溫度卡 → 分組熱力圖 → 美股區 → 觀察標的。
+
+**工具列**：價格更新時間、大盤資料日期、過期／失敗標籤；「讀取最新資料」與 ⋯（請服務重新抓取、市場資料設定）。
+
+**風控溫度卡**
+- 溫度 0–100、級距與模式（偏冷・可加碼／正常／過熱・暫停加碼）、刻度條；「四項指標」展開看各子分數與實際權重。缺項時權重分給其他項並標示。
+- 預設級距不對稱（使用者長期投入、很少出場）：≤30 → 90–100%（加碼）；30–60 → 85–95%；60–80 → 80–95%；>80 → 80–90%（暫停加碼）。
+- 再平衡試算：持股比例＝股票市值 ÷（股票市值＋計入的現金）。債券類持倉算在股票市值內（使用者 12/03 確認不分開），貸款不計。
+- `cashIds` 由卡片底部「計入的現金帳戶」勾選；新增現金帳戶在 `cashIds` 為陣列時預設不計入。
+- 禁買令 `cashFloor` 只限制可動用加碼金額，不影響比例；建議減碼不受限制。
+- 遷移：P2 第一版存進備份的舊級距（20/40/60/80/100 對稱）視為未自訂，改用新預設；`rebalance` 沒有 `cashIds` 且 `cashFloor` 為 0 時視為舊預設，改成 500,000。
+
+**分組熱力圖（P3）**
+- 每組一區，組別順序＝觀察標的的分組順序（`MarketCore.groupOrder`），隱藏的標的不列入。
+- 格子顏色＝位階分級（低檔綠 → 過熱紅，沿用 `position.bands`）；沒有資料的格子為灰框。
+- 組別標題：檔數、分組位階（以持有市值加權；組內沒有持有就取平均）、權重（占所有非現金、非貸款持倉市值的比例）。
+- 格子大小可切換「依權重／等大」，存在本機 `portfolio_market_heat_size`（不同步）。點格子會切到「全部」並在清單中標示該檔。
+- 純函式：`MarketCore.heatmap(rows, live, order)`。
+
+**美股區（P3）**
+- 列出美股持倉（匯率 > 1.5）、不是數字開頭、也不含 `^`、`=`、`.` 的自選代號，以及 `us.indexCode`、`us.vixCode`。
+- 美股溫度＝指數位階 × 60%＋（100 − VIX 近 `temperature.window` 日百分位）× 40%；缺一項時只用另一項並標示。分級 20／40／60／80：低溫、偏冷、中性、偏熱、過熱。只供參考，不影響台股溫度與再平衡。
+- `us` 兩個代號會加入服務觀察清單（分組預設「美股大盤」，列表標示「指數」），服務不需要修改：含 `^` 的代號原樣查 Yahoo。
+- 設定在設定頁「市場資料 → 觀察與標籤」。純函式：`MarketCore.usTemperature(cache, settings)`。
+
+**設定頁**：一次顯示一個分類（同步｜報價｜市場資料｜備份｜程式更新），記住上次分類（`sessionStorage`）。市場分類：連線狀態 → 觀察與標籤（大盤、美股指數、VIX 代號、位階與標籤門檻）→ 風控溫度與再平衡（權重、級距表、禁買令）→ 設定教學。
+
+**展示模式**：溫度卡、再平衡、熱力圖中的金額一律遮蓋；百分比、位階、溫度、收盤價照常顯示。
+
+驗證：`tests/market.test.cjs`（含 P3 熱力圖與美股溫度）、`tests/heatmap.browser.cjs`（熱力圖分組、顏色、權重、切換、跳轉；美股區設定與溫度；390 版面）。

@@ -29,10 +29,10 @@ await page.getByText(/✗ 市場服務驗證碼不正確/).waitFor();
 await page.locator('#marketServiceToken').fill(token);await page.getByRole('button',{name:'測試並儲存市場連線'}).click();await page.getByText('✓ 連線成功').waitFor();
 assert.equal(await page.evaluate(()=>JSON.stringify(JSON.parse(localStorage.getItem('portfolioDemo_v3'))).includes('TESTMARKET')),false);
 // Opening the tab sends the holdings watchlist, triggers a first refresh and renders rows.
-await page.locator('[data-page=market]').click();await page.locator('.market-row[data-code=AAA] .pos-value').waitFor();
+await page.locator('[data-page=market]').click();await page.locator('.market-list-card .market-row[data-code=AAA] .pos-value').waitFor();
 assert.deepEqual(calls.slice(-3),['setWatchlist','refresh','getMarket']);assert.deepEqual(watch,[{code:'AAA',market:'TW'},{code:'USX',market:'US'}]);
-const aaa=await page.locator('.market-row[data-code=AAA]').innerText();assert.match(aaa,/測試股票/);assert.match(aaa,/價值區/);assert.match(aaa,/低檔/);assert.match(aaa,/MA100/);
-assert.match(await page.locator('.market-row[data-code=USX]').innerText(),/Yahoo HTTP 429/);assert.match(await page.locator('.market-status').innerText(),/1 檔更新失敗/);
+const aaa=await page.locator('.market-list-card .market-row[data-code=AAA]').innerText();assert.match(aaa,/測試股票/);assert.match(aaa,/價值區/);assert.match(aaa,/低檔/);assert.match(aaa,/MA100/);
+assert.match(await page.locator('.market-list-card .market-row[data-code=USX]').innerText(),/Yahoo HTTP 429/);assert.match(await page.locator('.market-status').innerText(),/1 檔更新失敗/);
 // Watchlist groups: holdings group by class, chips filter, hidden items leave the count but stay in the service list.
 const card=page.locator('.market-list-card');assert.match(await card.locator('h2').innerText(),/觀察標的\s*2 檔/);
 assert.deepEqual(await card.locator('.watch-group-title').evaluateAll(e=>e.map(x=>x.firstChild.textContent)),['台股','美股']);
@@ -49,7 +49,7 @@ assert.equal(await page.evaluate(()=>marketSettings.holdingView.AAA.group),'核�
 await card.locator('.market-row[data-code=AAA] .row-more > summary').click();await card.locator('.market-row[data-code=AAA] .row-more select').selectOption('__auto');assert.deepEqual(await page.evaluate(()=>marketSettings.holdingView),{});
 assert.equal(await card.locator('.watch-groups-panel').isVisible(),true,'panel stays open while editing');await card.locator('.watch-groups-panel').getByRole('button',{name:'刪除'}).click();assert.deepEqual(await page.evaluate(()=>marketSettings.groups),[]);
 // Page order: toolbar (status + actions), temperature card, list. No separate status card.
-assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.slice(0,3).map(e=>e.className)),['market-toolbar','card market-temp-card','card market-list-card']);
+assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.map(e=>e.className).filter(c=>!/market-(heat|us)-card/.test(c))),['market-toolbar','card market-temp-card','card market-list-card'],'order: toolbar → temperature → (P3 heatmap / US zone) → list');
 assert.equal(await page.locator('.market-status-card').count(),0);assert.match(await page.locator('.market-toolbar').innerText(),/大盤資料至/);
 await page.locator('.market-toolbar .market-more > summary').click();assert.equal(await page.getByRole('button',{name:/請服務重新抓取/}).isVisible(),true);await page.locator('.market-toolbar .market-more > summary').click();
 // Temperature card sits above the list; without an index code the index part is reported missing.
@@ -75,7 +75,7 @@ await page.locator('#ts_lo_0').fill('90');await page.locator('#ts_hi_0').fill('1
 assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/已儲存/);assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),20000);
 await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-temp-card').innerText(),/禁買令 NT\$ 20,000/);
 // Cached data shows after reload without another call within the hour.
-const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.locator('.market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
+const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.locator('.market-list-card .market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
 // Unchanged watchlist does not resend; manual read only fetches.
 await page.getByRole('button',{name:'讀取最新資料'}).click();await page.waitForFunction(n=>window.__n===undefined&&document.querySelector('.market-status'),null);await page.waitForTimeout(200);assert.deepEqual(calls.slice(before),['getMarket']);
 // Threshold editing: invalid input is refused, valid input persists, syncs into backups.
@@ -100,7 +100,7 @@ await page.evaluate(()=>{marketSettings=MarketCore.normalize({...marketSettings,
 // Changed watchlist is resent and new codes trigger a refresh.
 await page.locator('[data-page=market]').click();await page.getByRole('button',{name:'讀取最新資料'}).click();await page.waitForFunction(()=>!document.querySelector('.market-actions button[disabled]'));
 assert.deepEqual(watch.map(i=>i.code),['AAA','USX','1234','ABC']);assert.ok(calls.slice(-3).includes('refresh'));
-assert.match(await page.locator('.market-row[data-code="1234"]').innerText(),/尚無資料/);
+assert.match(await page.locator('.market-list-card .market-row[data-code="1234"]').innerText(),/尚無資料/);
 for(const width of [1440,768,390]){await page.setViewportSize({width,height:900});await page.screenshot({path:path.join(root,'work/market-'+width+'.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'overflow at '+width);}
 await page.evaluate(()=>focusSetting('marketPanel'));await page.screenshot({path:path.join(root,'work/market-settings-390.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await page.setViewportSize({width:1280,height:900});

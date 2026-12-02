@@ -11,6 +11,8 @@ function readState_(sheet){
   const values=sheet.getRange(1,1,sheet.getLastRow(),1).getValues().flat().join('');
   return JSON.parse(Utilities.newBlob(Utilities.base64Decode(values)).getDataAsString('UTF-8'));
 }
+// 舊版頁面防護：資料格式版本較舊的頁面不能覆寫較新的資料。
+function schema_(payload){const s=payload&&payload.schema;return Number.isInteger(s)&&s>0?s:0;}
 function readPortfolio(){ownerOnly_();const lock=LockService.getScriptLock();lock.waitLock(20000);try{return readState_(storeSheet_());}finally{lock.releaseLock();}}
 function savePortfolio(expectedRevision,payload){
   ownerOnly_();
@@ -19,6 +21,7 @@ function savePortfolio(expectedRevision,payload){
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
     const sheet=storeSheet_(),current=readState_(sheet);
+    if(schema_(current.payload)>schema_(payload))throw Error('雲端資料已由新版程式更新，這一頁是舊版。請重新載入頁面（設定 → 程式更新）後再同步；本機修改不會遺失。');
     if(current.revision!==expectedRevision)return Object.assign({conflict:true},current);
     const next={revision:current.revision+1,updatedAt:new Date().toISOString(),payload:payload};
     // Base64 prevents spreadsheet formula interpretation and preserves Unicode.

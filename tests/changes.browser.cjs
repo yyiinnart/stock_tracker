@@ -84,11 +84,14 @@ const server=http.createServer((req,res)=>{
     await page.locator('#planList [data-plan="dca:0"] [aria-label="更多操作"]').click();
     await page.locator('#extraDialog').getByRole('button',{name:'編輯',exact:true}).click();
     assert.equal(await page.locator('#d_auto').isChecked(),false);
-    await page.locator('#ovDca').getByRole('button',{name:'取消',exact:true}).click();
+    // Unified dialog: editing a DCA cannot switch to a recurring type.
+    assert.equal(await page.locator('#planDlgTitle').innerText(),'編輯定期定額');
+    assert.equal(await page.locator('#planDlgKind [data-kind="loan"]').isVisible(),false);
+    await page.locator('#ovPlan').getByRole('button',{name:'取消',exact:true}).click();
 
     // New schedules: one 新增 button, choose type first; DCA defaults to auto-record.
     await page.getByRole('button',{name:'＋ 新增',exact:true}).click();
-    await page.locator('#extraDialog').getByRole('button',{name:'定期定額',exact:true}).click();
+    assert.equal(await page.locator('#planDlgKind [data-kind="dca"]').getAttribute('aria-checked'),'true');
     assert.equal(await page.locator('#d_auto').isChecked(),true);
     await page.locator('#d_code').fill('0050');
     await page.locator('#d_amt').fill('3000');
@@ -100,7 +103,7 @@ const server=http.createServer((req,res)=>{
     });
     await page.locator('#d_start').fill(twoMonthsAgo);
     await page.locator('#d_fee').fill('20');
-    await page.locator('#ovDca').getByRole('button',{name:'儲存',exact:true}).click();
+    await page.locator('#ovPlan').getByRole('button',{name:'儲存',exact:true}).click();
 
     // Verify 2 months auto-recorded with fractional shares ((3000-20)/200 = 14.9 shares each -> 29.8 added).
     const afterAuto=await page.evaluate(()=>({
@@ -150,13 +153,13 @@ const server=http.createServer((req,res)=>{
     // Recurring auto-record ALSO creates audit entry and supports undo without re-triggering.
     await page.evaluate(()=>setTab('plans'));
     await page.getByRole('button',{name:'＋ 新增',exact:true}).click();
-    await page.locator('#extraDialog').getByRole('button',{name:'固定收支或貸款',exact:true}).click();
+    await page.locator('#planDlgKind').getByRole('radio',{name:'固定支出',exact:true}).click();
+    assert.equal(await page.locator('#planRecFields').isVisible(),true);assert.equal(await page.locator('#planDcaFields').isVisible(),false);
     await page.locator('#recName').fill('每月固定支出');
-    await page.locator('#recType').selectOption('expense');
     await page.locator('#recCode').selectOption('CASH');
     await page.locator('#recAmount').fill('5000');
     await page.locator('#recDay').fill('1');
-    await page.locator('#ovRecurring').getByRole('button',{name:'儲存',exact:true}).click();
+    await page.locator('#ovPlan').getByRole('button',{name:'儲存',exact:true}).click();
     assert.equal(await page.evaluate(()=>data[2].shares),45000);
     await page.evaluate(()=>setTab('records'));
     const recAudit=page.locator('#auditList .audit-entry:not(.is-deleted):not(.is-note)').filter({hasText:'每月固定支出'}).first();
