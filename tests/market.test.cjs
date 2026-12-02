@@ -220,9 +220,9 @@ test('P3 熱力圖：依分組、權重與加權位階，隱藏不計',()=>{
  assert.equal(g[2].position,40,'沒有持有時取平均');assert.equal(g[2].weight,0);assert.equal(g[2].count,1,'隱藏不計');
  assert.equal(Math.round(g.reduce((a,x)=>a+x.weight,0)),100,'現金不算權重');
 });
-test('P3 美股區：設定相容、觀察清單、簡化溫度',()=>{
+test('P3 美股溫度：設定相容、觀察清單、簡化溫度',()=>{
  const old=M.defaults();delete old.us;const s=M.normalize(old);assert.deepEqual(s.us,{indexCode:'',vixCode:''});
- assert.throws(()=>M.validate({...s,us:{indexCode:'bad code',vixCode:''}}),/美股區/);
+ assert.throws(()=>M.validate({...s,us:{indexCode:'bad code',vixCode:''}}),/美股溫度/);
  s.indexCode='^TWII';s.us={indexCode:'USX',vixCode:'^VIX'};M.validate(s);
  const list=M.watchlist([],s);assert.deepEqual(list.map(i=>i.code),['^TWII','USX','^VIX']);
  assert.equal(M.groupOf(list[0],s,[]),M.INDEX_GROUP);assert.equal(M.groupOf(list[2],s,[]),M.US_GROUP);

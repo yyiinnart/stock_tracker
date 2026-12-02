@@ -319,12 +319,13 @@ function openPlanMenu(type,idx){
   const item=planItems().find(i=>i.type===type&&i.idx===idx);if(!item)return;
   const m=planFocusMonth(item),v=planMonthState(item,m),args=`'${type}',${idx},'${m}'`,b=(label,fn,extra='')=>`<button type="button" class="btn" ${extra} onclick="${fn}">${label}</button>`;
   const can=['upcoming','due','pending'].includes(v.status)||v.status==='needsReview';
+  // 待確認時，處理方式已列在排程下方（連結／補記／略過），選單不再重複；暫停或手動記錄改在「編輯」裡切換。
+  const review=v.status==='needsReview';
   const actions=[
-    can?b(type==='dca'?'手動記錄本期':'立即記錄本期',`planManual(${args})`):'',
-    v.status==='skipped'?b('取消略過',`planUnskip(${args})`):['recorded','checked'].includes(v.status)?'':b('略過本期',`planSkip(${args})`),
+    can&&!review?b(type==='dca'?'手動記錄本期':'立即記錄本期',`planManual(${args})`):'',
+    review?'':v.status==='skipped'?b('取消略過',`planUnskip(${args})`):['recorded','checked'].includes(v.status)?'':b('略過本期',`planSkip(${args})`),
     v.status==='recorded'?b('核對本期',`planCheck(${args})`):v.status==='checked'?b('取消核對',`planCheck(${args},false)`):'',
     b('編輯',`planEdit('${type}',${idx})`),
-    b(type==='dca'?(item.active?'改為手動記錄':'啟用自動記錄'):(item.active?'暫停':'恢復'),`planTogglePause('${type}',${idx})`),
     b('查看紀錄',`document.getElementById('extraDialog').close();planOpenRecords('${safeText(item.code)}')`)
   ].filter(Boolean).join('');
   openExtra(item.name,`<p class="muted">${safeText(item.kind)} · ${monthLabel(m)}：${planStatusText(v)}</p><div class="plan-menu">${actions}</div>`);

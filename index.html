@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="69facc549beed4f4">
+<meta name="app-version" content="24426dacee4076c1">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -268,7 +268,7 @@
     .strat-blk .sb-row{flex-wrap:wrap} .strat-blk .sb-act{min-width:0;flex-basis:100%}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=218387cecfab64c5">
+<link rel="stylesheet" href="interface.css?v=f3577eb4da22dc6d">
 </head>
 <body>
 <div class="wrap">
@@ -494,7 +494,7 @@
 <!-- ===== 排程對話框：定期定額與固定收支共用（2026-12 合一） ===== -->
 <div class="ov" id="ovPlan"><div class="modal plan-dialog" style="max-width:460px" role="dialog" aria-modal="true" aria-labelledby="planDlgTitle">
   <h3 id="planDlgTitle">新增排程</h3>
-  <div class="seg plan-kind" id="planDlgKind" role="radiogroup" aria-label="排程類型"><button type="button" role="radio" data-kind="dca" onclick="setPlanDialogKind('dca')">定期定額</button><button type="button" role="radio" data-kind="loan" onclick="setPlanDialogKind('loan')">貸款還本</button><button type="button" role="radio" data-kind="expense" onclick="setPlanDialogKind('expense')">固定支出</button><button type="button" role="radio" data-kind="income" onclick="setPlanDialogKind('income')">固定收入</button></div>
+  <div class="seg plan-dlg-kind" id="planDlgKind" role="radiogroup" aria-label="排程類型"><button type="button" role="radio" data-kind="dca" onclick="setPlanDialogKind('dca')">定期定額</button><button type="button" role="radio" data-kind="loan" onclick="setPlanDialogKind('loan')">貸款還本</button><button type="button" role="radio" data-kind="expense" onclick="setPlanDialogKind('expense')">固定支出</button><button type="button" role="radio" data-kind="income" onclick="setPlanDialogKind('income')">固定收入</button></div>
   <div class="msub" id="planDlgSub"></div>
   <div id="planDcaFields">
     <div class="fg"><label for="d_code">代碼</label><input id="d_code" placeholder="例 0050"><div class="hint">需與持倉代碼一致才會自動帶入持股</div></div>
@@ -596,7 +596,7 @@
 </div>
 
 <script src="strategy-core.js?v=4cc7c2db8ca2e967"></script>
-<script src="market-core.js?v=649e469317beca19"></script>
+<script src="market-core.js?v=63d6aebc87bf4a4d"></script>
 <script src="strategies.js?v=30d8fbcf10c1ab15"></script>
 <script>
 const ARCHIVE_SEED={};  // 歷史快照將從備份還原
@@ -1461,6 +1461,7 @@ function setPlanDialogKind(kind){
   if(!planIsNew&&(kind==='dca')!==(planDlgKind==='dca'))return;
   planDlgKind=kind;
   document.querySelectorAll('#planDlgKind button').forEach(x=>{const on=x.dataset.kind===kind,locked=!planIsNew&&(x.dataset.kind==='dca')!==(kind==='dca');x.classList.toggle('on',on);x.setAttribute('aria-checked',on);x.disabled=locked;x.hidden=locked;});
+  document.getElementById('planDlgKind').hidden=!planIsNew&&kind==='dca';   // 編輯定期定額只有一種類型，不顯示切換
   document.getElementById('planDcaFields').hidden=kind!=='dca';document.getElementById('planRecFields').hidden=kind==='dca';
   if(kind!=='dca'){document.getElementById('recType').value=kind;updateRecHelp();}
   document.getElementById('planDlgSub').textContent=PLAN_SUB[kind];
@@ -1917,5 +1918,5 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=4a05e8348026a7ab"></script><script src="cloud-sync.js?v=70ee40c8c1d3ac41"></script><script src="setup-assets.js?v=a2e618fa2a9afdc7"></script><script src="interface.js?v=30e407b8da197362"></script><script src="dividends.js?v=e116471640f47744"></script><script src="market.js?v=1661563b9ba82b07"></script></body>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=4a05e8348026a7ab"></script><script src="cloud-sync.js?v=70ee40c8c1d3ac41"></script><script src="setup-assets.js?v=07dc209510c10a31"></script><script src="interface.js?v=1cbce2d9f30b8ac7"></script><script src="dividends.js?v=e116471640f47744"></script><script src="market.js?v=b12baf33468c62c5"></script></body>
 </html>

@@ -50,7 +50,7 @@
   if(r.cashIds!==undefined&&r.cashIds!==null&&(!Array.isArray(r.cashIds)||r.cashIds.length>50||r.cashIds.some(id=>typeof id!=='string'||!id||id.length>80)))throw Error('再平衡現金帳戶設定不正確');
   // P1 backups have no temperature section; normalize() fills it in.
   if(value.temperature!==undefined)validateTemperature(value.temperature);
-  if(value.us!==undefined){const u=value.us;if(!u||typeof u!=='object'||Array.isArray(u)||['indexCode','vixCode'].some(k=>typeof u[k]!=='string'||(u[k]&&!CODE_RE.test(u[k]))))throw Error('美股區代號格式不正確');}
+  if(value.us!==undefined){const u=value.us;if(!u||typeof u!=='object'||Array.isArray(u)||['indexCode','vixCode'].some(k=>typeof u[k]!=='string'||(u[k]&&!CODE_RE.test(u[k]))))throw Error('美股溫度代號格式不正確');}
  }
  function validateTemperature(t){
   if(!t||typeof t!=='object'||Array.isArray(t))throw Error('風控溫度設定格式不正確');

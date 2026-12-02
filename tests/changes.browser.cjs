@@ -82,8 +82,11 @@ const server=http.createServer((req,res)=>{
     await page.evaluate(()=>setTab('plans'));
     assert.equal(await page.locator('#planList .plan-item').count(),1);
     await page.locator('#planList [data-plan="dca:0"] [aria-label="更多操作"]').click();
+    const menuBox=await page.locator('#extraDialog').boundingBox();assert.ok(menuBox.x>20&&menuBox.y>20,'menu dialog is centred, not stuck top-left');
+    assert.equal(await page.locator('#extraDialog').getByRole('button',{name:/改為手動記錄|啟用自動記錄|暫停/}).count(),0,'auto on/off lives in 編輯 only');
     await page.locator('#extraDialog').getByRole('button',{name:'編輯',exact:true}).click();
     assert.equal(await page.locator('#d_auto').isChecked(),false);
+    assert.equal(await page.locator('#planDlgKind').isVisible(),false,'editing a DCA shows no type switch');
     // Unified dialog: editing a DCA cannot switch to a recurring type.
     assert.equal(await page.locator('#planDlgTitle').innerText(),'編輯定期定額');
     assert.equal(await page.locator('#planDlgKind [data-kind="loan"]').isVisible(),false);

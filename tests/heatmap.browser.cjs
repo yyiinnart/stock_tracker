@@ -34,16 +34,15 @@ assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_market_heat
 await page.evaluate(()=>setMarketGroup('美股'));
 await page.locator('.market-heat-card .heat-tile[data-code="1234"]').click();
 assert.equal(await page.evaluate(()=>marketGroup),'all');assert.equal(await page.locator('.market-list-card .market-row.is-flash[data-code="1234"]').count(),1);
-// US zone: shows US holdings; asks for codes before computing the temperature.
-let us=page.locator('.market-us-card');assert.equal(await us.count(),1);assert.match(await us.innerText(),/填美股指數與 VIX 代號/);
-assert.equal(await us.locator('.market-row[data-code="USX"]').count(),1);
+// US temperature: hidden until codes are set; never repeats the US rows (they stay in the watchlist).
+let us=page.locator('.market-us-card');assert.equal(await us.count(),0);
 await page.evaluate(()=>openMarketSettings('marketWatchBlock'));
 await page.locator('#ms_us_index').fill('usx');await page.locator('#ms_us_vix').fill('^vix');
 await page.locator('#marketWatchBlock').getByRole('button',{name:'儲存門檻',exact:true}).click();
 assert.deepEqual(await page.evaluate(()=>marketSettings.us),{indexCode:'USX',vixCode:'^VIX'});
 assert.equal(await page.evaluate(()=>MarketCore.watchlist(data,marketSettings).some(i=>i.code==='^VIX')),true,'VIX joins the service watchlist');
 await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);us=page.locator('.market-us-card');
-assert.match(await us.locator('.temp-value').innerText(),/\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);assert.match(await us.innerText(),/VIX 百分位/);
+assert.match(await us.locator('.temp-value').innerText(),/\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);assert.match(await us.innerText(),/VIX 百分位/);assert.equal(await us.locator('.market-row').count(),0,'no duplicate rows');
 assert.equal(await heat.locator('.heat-group h3 > span',{hasText:'美股大盤'}).count(),1,'VIX appears under 美股大盤');
 // Settings and heat size survive reload; no overflow on a phone.
 await page.reload();await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);
@@ -51,5 +50,5 @@ assert.deepEqual(await page.evaluate(()=>marketSettings.us),{indexCode:'USX',vix
 await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no horizontal overflow at 390');
 fs.mkdirSync(path.join(root,'work'),{recursive:true});await page.screenshot({path:path.join(root,'work','heatmap-390.png'),fullPage:true});
-assert.deepEqual(errors,[]);console.log('PASS: heatmap groups, weights, colours, size toggle, jump; US zone settings and temperature; 390 layout');
+assert.deepEqual(errors,[]);console.log('PASS: heatmap groups, weights, colours, size toggle, jump; US temperature settings (no duplicate rows); 390 layout');
 }finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});

@@ -639,8 +639,11 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
 .us-level-0 b,.us-level-0 span{color:var(--loss)}.us-level-1 b{color:color-mix(in srgb,var(--loss) 70%,var(--ink))}.us-level-3 b{color:color-mix(in srgb,var(--gain) 70%,var(--ink))}.us-level-4 b,.us-level-4 span{color:var(--gain)}
 @media (max-width:600px){.heat-tile{flex-basis:64px;min-width:64px;min-height:52px}.heat-group h3{flex-wrap:wrap}.us-temp{flex-wrap:wrap}}
 /* ===== 排程對話框合一、紀錄頁補說明按鈕（2026-12） ===== */
-.plan-kind{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:4px;margin:4px 0 10px}.plan-kind button{min-height:40px;padding:6px 8px;font-size:13px;white-space:nowrap}.plan-kind button[hidden]{display:none}
-@media (max-width:420px){.plan-kind{grid-template-columns:repeat(2,1fr)}}
+.plan-dlg-kind{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:4px;margin:4px 0 10px}.plan-dlg-kind[hidden],.plan-dlg-kind button[hidden]{display:none}.plan-dlg-kind button{min-height:40px;padding:6px 8px;font-size:13px;white-space:nowrap}
+@media (max-width:420px){.plan-dlg-kind{grid-template-columns:repeat(2,1fr)}}
+.plan-kind button{white-space:nowrap}
+/* 全域 *{margin:0} 讓原生 dialog 跑到左上角；置中 */
+#extraDialog{margin:auto}
 .plan-dialog #planDlgSub{margin-bottom:14px}
 #auditList .audit-gap{display:block}#auditList .audit-gap p{display:flex;align-items:center;gap:6px;margin:0}
 .audit-gap-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}.audit-gap-list li{display:flex;align-items:center;gap:8px;color:var(--ink2)}.audit-gap-list .text-btn{min-height:36px;font-size:13px}
