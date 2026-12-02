@@ -5,7 +5,7 @@ const series=(closes,vol=1000)=>closes.map((c,i)=>[day(i),c,typeof vol==='functi
 const ramp=(n,from,to)=>Array.from({length:n},(_,i)=>from+(to-from)*i/(n-1));
 
 test('defaults validate and contain no tickers',()=>{const d=M.defaults();M.validate(d);assert.equal(d.indexCode,'');assert.deepEqual(d.extraWatch,[]);});
-test('normalize fills missing sections and keeps user values',()=>{const s=M.normalize({version:1,indexCode:'IDX',extraWatch:['ABC'],labels:{valueMaxPosition:25}});assert.equal(s.labels.valueMaxPosition,25);assert.equal(s.labels.heatMinPosition,70);assert.equal(s.position.lookback,250);assert.equal(s.rebalance.cashFloor,0);});
+test('normalize fills missing sections and keeps user values',()=>{const s=M.normalize({version:1,indexCode:'IDX',extraWatch:['ABC'],labels:{valueMaxPosition:25}});assert.equal(s.labels.valueMaxPosition,25);assert.equal(s.labels.heatMinPosition,70);assert.equal(s.position.lookback,250);assert.equal(s.rebalance.cashFloor,500000);assert.equal(s.rebalance.cashIds,null);});
 test('validate rejects bad settings',()=>{
  const bad=[{...M.defaults(),version:2},{...M.defaults(),indexCode:'bad code!'},{...M.defaults(),position:{lookback:50,bands:[20,40,60,80]}},{...M.defaults(),position:{lookback:250,bands:[40,20,60,80]}},{...M.defaults(),rebalance:{base:'total',cashFloor:-1,cashFloorCurrency:'TWD'}}];
  for(const b of bad)assert.throws(()=>M.validate(b));
@@ -58,7 +58,11 @@ test('temperature defaults validate; P1 settings without temperature still load'
  assert.doesNotThrow(()=>M.validate(p1));
  const n=M.normalize(p1);assert.deepEqual(n.temperature,M.defaultTemperature());
  const partial=M.normalize({...p1,temperature:{weights:{index:50}}});
- assert.equal(partial.temperature.weights.index,50);assert.equal(partial.temperature.weights.margin,25);assert.equal(partial.temperature.steps.length,5);
+ assert.equal(partial.temperature.weights.index,50);assert.equal(partial.temperature.weights.margin,25);assert.equal(partial.temperature.steps.length,4);
+ const legacy=[{max:20,equity:[90,100]},{max:40,equity:[80,90]},{max:60,equity:[70,80]},{max:80,equity:[60,70]},{max:100,equity:[50,60]}];
+ assert.deepEqual(M.normalize({...p1,temperature:{...M.defaultTemperature(),steps:legacy}}).temperature.steps,M.defaultTemperature().steps,'untouched first-build default is upgraded');
+ const custom=[{max:50,equity:[70,80]},{max:100,equity:[60,70]}];
+ assert.deepEqual(M.normalize({...p1,temperature:{...M.defaultTemperature(),steps:custom}}).temperature.steps,custom,'user steps are kept');
 });
 test('validateTemperature rejects bad weights and steps',()=>{
  const t=M.defaultTemperature(),bad=[
@@ -68,7 +72,8 @@ test('validateTemperature rejects bad weights and steps',()=>{
   {...t,minWindow:300},
   {...t,steps:[{max:50,equity:[80,90]},{max:40,equity:[70,80]}]},
   {...t,steps:[{max:50,equity:[80,90]},{max:90,equity:[70,80]}]},
-  {...t,steps:[{max:50,equity:[90,80]},{max:100,equity:[70,80]}]}
+  {...t,steps:[{max:50,equity:[90,80]},{max:100,equity:[70,80]}]},
+  {...t,steps:[{max:50,equity:[80,90],mode:'sell'},{max:100,equity:[70,80]}]}
  ];
  for(const b of bad)assert.throws(()=>M.validateTemperature(b));
  assert.throws(()=>M.validate({...M.defaults(),temperature:bad[0]}));
@@ -102,7 +107,7 @@ test('subscores: each source normalised separately; missing data gives null',()=
 test('temperature redistributes weights of missing parts and maps to a step',()=>{
  const s=M.defaults(),full={index:{value:80},foreign:{value:60},margin:{value:40},volume:{value:20}};
  const t=M.temperature(full,s);assert.equal(t.value,(80*30+60*25+40*25+20*20)/100);assert.deepEqual(t.missing,[]);
- assert.equal(t.step.index,2);assert.deepEqual(t.step.equity,[70,80]);
+ assert.equal(t.step.index,1);assert.deepEqual(t.step.equity,[85,95]);assert.equal(t.step.mode,'normal');
  const part=M.temperature({index:{value:80},foreign:null,margin:{value:40},volume:null},s);
  assert.equal(part.value,(80*30+40*25)/55);assert.deepEqual(part.missing,['foreign','volume']);
  assert.ok(Math.abs(part.used.reduce((a,u)=>a+u.weight,0)-100)<1e-9);
@@ -110,8 +115,10 @@ test('temperature redistributes weights of missing parts and maps to a step',()=
  const zeroW=M.normalize({...s,temperature:{weights:{index:0,foreign:100,margin:0,volume:0}}});
  assert.deepEqual(M.temperature(full,zeroW).missing,[]);assert.equal(M.temperature(full,zeroW).value,60);
 });
-test('tempStep edges are inclusive of max',()=>{
- assert.equal(M.tempStep(20).index,0);assert.equal(M.tempStep(20.01).index,1);assert.equal(M.tempStep(100).index,4);assert.equal(M.tempStep(0).index,0);assert.equal(M.tempStep(null),null);
+test('tempStep edges are inclusive of max; default steps are asymmetric',()=>{
+ assert.equal(M.tempStep(30).index,0);assert.equal(M.tempStep(30.01).index,1);assert.equal(M.tempStep(100).index,3);assert.equal(M.tempStep(0).index,0);assert.equal(M.tempStep(null),null);
+ assert.equal(M.tempStep(10).mode,'add');assert.equal(M.tempStep(90).mode,'pause');
+ assert.equal(M.tempStep(50,[{max:100,equity:[50,60]}]).mode,'normal','steps without mode default to normal');
 });
 test('rebalance uses total assets; cash floor caps adding only',()=>{
  // total 1000, stocks 600 = 60%, target 70–80%
@@ -127,5 +134,38 @@ test('rebalance uses total assets; cash floor caps adding only',()=>{
  assert.equal(trim.action,'trim');assert.equal(trim.amount,100);
  const hold=M.rebalance({stockValue:750,cash:250,equity:[70,80]});assert.equal(hold.action,'hold');assert.equal(hold.amount,0);
  assert.equal(M.rebalance({stockValue:0,cash:0,equity:[70,80]}),null);
+ const paused=M.rebalance({stockValue:600,cash:400,equity:[80,90],mode:'pause'});
+ assert.equal(paused.action,'pause');assert.equal(paused.amount,0);assert.equal(paused.paused,true);assert.equal(paused.toLow,200);
+ const pausedTrim=M.rebalance({stockValue:950,cash:50,equity:[80,90],mode:'pause'});assert.equal(pausedTrim.action,'trim');assert.equal(pausedTrim.amount,50);
  assert.equal(M.rebalance({stockValue:-1,cash:10,equity:[70,80]}),null);
+});
+
+/* ---------- P2 screen: cash selection, floor default, page temperature ---------- */
+test('cash floor: old stored 0 becomes the 500k default; explicit choices are kept',()=>{
+ const p1={...M.defaults(),rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD'}};delete p1.temperature;
+ assert.equal(M.normalize(p1).rebalance.cashFloor,500000);
+ assert.equal(M.normalize({...p1,rebalance:{...p1.rebalance,cashFloor:0,cashIds:null}}).rebalance.cashFloor,0,'user-set 0 after P2 stays 0');
+ assert.equal(M.normalize({...p1,rebalance:{...p1.rebalance,cashFloor:120000}}).rebalance.cashFloor,120000);
+ assert.deepEqual(M.normalize({...p1,rebalance:{...p1.rebalance,cashIds:['c1']}}).rebalance.cashIds,['c1']);
+ assert.throws(()=>M.validate({...M.defaults(),rebalance:{...M.defaults().rebalance,cashIds:'c1'}}));
+ assert.throws(()=>M.validate({...M.defaults(),rebalance:{...M.defaults().rebalance,cashIds:[1]}}));
+});
+test('portfolioSplit: stocks exclude cash and loans; cash follows the selection',()=>{
+ const rows=[{_id:'a',code:'AAA',cls:'台股',shares:10,price:100,fx:1},{_id:'u',code:'USX',cls:'美股',shares:2,price:10,fx:32},{_id:'z',code:'ZERO',cls:'台股',shares:0,price:5,fx:1},
+  {_id:'c1',code:'CASH',name:'甲帳戶',cls:'現金',shares:1,price:3000,fx:1},{_id:'c2',code:'CASH',name:'乙帳戶',cls:'現金',shares:1,price:700,fx:1},{_id:'l',code:'LOAN',cls:'貸款',shares:-5000,price:1,fx:1}];
+ const all=M.portfolioSplit(rows,M.defaults());assert.equal(all.stockValue,1640);assert.equal(all.cash,3700);assert.equal(all.cashRows.length,2);assert.ok(all.cashRows.every(r=>r.included));
+ const some=M.portfolioSplit(rows,{...M.defaults(),rebalance:{...M.defaults().rebalance,cashIds:['c2']}});
+ assert.equal(some.cash,700);assert.deepEqual(some.cashRows.map(r=>[r.id,r.name,r.included]),[['c1','甲帳戶',false],['c2','乙帳戶',true]]);
+ assert.equal(M.portfolioSplit(rows,{...M.defaults(),rebalance:{...M.defaults().rebalance,cashIds:[]}}).cash,0);
+});
+test('marketTemperature combines the index history with market series',()=>{
+ const n=300,mk=f=>Array.from({length:n},(_,i)=>[day(i),f(i)]);
+ const cache={history:{IDX:{rows:series(ramp(n,100,200))}},market:{volume:mk(()=>100),foreignNet:mk(i=>i),foreignFutOI:mk(i=>i),margin:mk(i=>1000+i),pending:3}};
+ const s={...M.defaults(),indexCode:'IDX'};
+ const t=M.marketTemperature(cache,s);
+ assert.equal(Math.round(t.parts.index.value),100);assert.deepEqual(t.missing,[]);assert.equal(t.dataDate,day(n-1));assert.equal(t.days,n);assert.equal(t.pending,3);assert.equal(t.short,false);
+ assert.ok(t.step&&['add','normal','pause'].includes(t.step.mode));
+ const none=M.marketTemperature({history:{}},M.defaults());assert.equal(none.value,null);assert.deepEqual(none.missing,['index','foreign','margin','volume']);assert.equal(none.dataDate,null);
+ const shortCache={history:{},market:{volume:mk(()=>100).slice(-100),foreignNet:[],margin:[],foreignFutOI:[]}};
+ const sh=M.marketTemperature(shortCache,M.defaults());assert.equal(sh.short,true);assert.deepEqual(sh.missing,['index','foreign','margin']);
 });

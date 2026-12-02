@@ -11,7 +11,8 @@
   extraWatch:[],
   position:{lookback:250,bands:[20,40,60,80]},
   labels:{valueMaxPosition:30,valueMaxPremium:0.3,heatMinPosition:70,heatMinReturn20:15,heatMinVolRatio:1.5,premiumWarn:1},
-  rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD'},
+  // cashIds: null = every cash row counts; an array lists the cash rows (by _id) that may be invested.
+  rebalance:{base:'total',cashFloor:500000,cashFloorCurrency:'TWD',cashIds:null},
   temperature:defaultTemperature()
  };}
  const TEMP_KEYS=['index','foreign','margin','volume'];
@@ -19,8 +20,13 @@
  function defaultTemperature(){return {
   weights:{index:30,foreign:25,margin:25,volume:20},
   window:250,minWindow:60,
-  steps:[{max:20,equity:[90,100]},{max:40,equity:[80,90]},{max:60,equity:[70,80]},{max:80,equity:[60,70]},{max:100,equity:[50,60]}]
+  // Asymmetric by design (2026-12 backtest): cold readings sat near real lows, while hot
+  // readings mostly kept rising. Cold = add; hot = pause adding, never a deep cut.
+  steps:[{max:30,equity:[90,100],mode:'add'},{max:60,equity:[85,95],mode:'normal'},{max:80,equity:[80,95],mode:'normal'},{max:100,equity:[80,90],mode:'pause'}]
  };}
+ const STEP_MODES=['add','normal','pause'];
+ // The first P2 build saved this default into backups; treat it as "not customised".
+ const LEGACY_STEPS=JSON.stringify([{max:20,equity:[90,100]},{max:40,equity:[80,90]},{max:60,equity:[70,80]},{max:80,equity:[60,70]},{max:100,equity:[50,60]}]);
  const num=v=>typeof v==='number'&&Number.isFinite(v);
  function validate(value){
   if(value==null)return;
@@ -35,6 +41,7 @@
   if(l.valueMaxPosition<0||l.valueMaxPosition>100||l.heatMinPosition<0||l.heatMinPosition>100||l.heatMinVolRatio<=0)throw Error('標籤門檻超出範圍');
   const r=value.rebalance;
   if(!r||r.base!=='total'||!num(r.cashFloor)||r.cashFloor<0||!['TWD','USD'].includes(r.cashFloorCurrency))throw Error('再平衡設定不正確');
+  if(r.cashIds!==undefined&&r.cashIds!==null&&(!Array.isArray(r.cashIds)||r.cashIds.length>50||r.cashIds.some(id=>typeof id!=='string'||!id||id.length>80)))throw Error('再平衡現金帳戶設定不正確');
   // P1 backups have no temperature section; normalize() fills it in.
   if(value.temperature!==undefined)validateTemperature(value.temperature);
  }
@@ -48,6 +55,7 @@
   st.forEach((x,i)=>{
    if(!x||!num(x.max)||x.max<=0||x.max>100||(i&&x.max<=st[i-1].max))throw Error('溫度級距上限需遞增且介於 0–100');
    if(!Array.isArray(x.equity)||x.equity.length!==2||!x.equity.every(num)||x.equity[0]<0||x.equity[1]>100||x.equity[0]>x.equity[1])throw Error('建議持股區間需為 0–100，且下緣不大於上緣');
+   if(x.mode!==undefined&&!STEP_MODES.includes(x.mode))throw Error('溫度級距模式不正確');
   });
   if(st[st.length-1].max!==100)throw Error('最後一段溫度級距上限需為 100');
  }
@@ -56,8 +64,10 @@
   if(value==null)return defaults();
   const d=defaults(),v=JSON.parse(JSON.stringify(value));
   const t=v.temperature||{};
+  // Before the P2 screen existed nobody could set the floor, so a stored 0 is the old default.
+  if(v.rebalance&&!('cashIds' in v.rebalance)&&v.rebalance.cashFloor===0)v.rebalance.cashFloor=d.rebalance.cashFloor;
   const out={...d,...v,position:{...d.position,...(v.position||{})},labels:{...d.labels,...(v.labels||{})},rebalance:{...d.rebalance,...(v.rebalance||{})},
-   temperature:{...d.temperature,...t,weights:{...d.temperature.weights,...(t.weights||{})},steps:Array.isArray(t.steps)?t.steps:d.temperature.steps}};
+   temperature:{...d.temperature,...t,weights:{...d.temperature.weights,...(t.weights||{})},steps:Array.isArray(t.steps)&&JSON.stringify(t.steps)!==LEGACY_STEPS?t.steps:d.temperature.steps}};
   out.extraWatch=Array.isArray(out.extraWatch)?out.extraWatch:[];
   validate(out);return out;
  }
@@ -174,23 +184,46 @@
  function tempStep(value,steps){
   if(!num(value))return null;const st=steps||defaultTemperature().steps;
   const i=st.findIndex(x=>value<=x.max);const idx=i<0?st.length-1:i;
-  return {index:idx,max:st[idx].max,equity:[...st[idx].equity]};
+  return {index:idx,max:st[idx].max,equity:[...st[idx].equity],mode:st[idx].mode||'normal'};
  }
  // All money in the same currency (TWD). The base is total assets = stocks + cash.
  // cashFloor only caps how much may be added; trimming is never limited.
- function rebalance({stockValue,cash,equity,cashFloor=0}){
+ // mode 'pause' (hot step): adding is suggested as 0 and flagged as paused; trimming unchanged.
+ function rebalance({stockValue,cash,equity,cashFloor=0,mode='normal'}){
   if(![stockValue,cash].every(num)||stockValue<0||cash<0||!Array.isArray(equity))return null;
   const total=stockValue+cash;if(total<=0)return null;
   const [lo,hi]=equity,current=stockValue/total*100,targetLo=total*lo/100,targetHi=total*hi/100;
   const available=Math.max(0,cash-Math.max(0,cashFloor||0));
-  const out={total,current,equity:[lo,hi],targetLo,targetHi,toLow:targetLo-stockValue,toHigh:targetHi-stockValue,available,action:'hold',amount:0,limited:false,shortfall:0,floorHit:cash<=(cashFloor||0)};
-  if(stockValue<targetLo){
+  const out={total,current,equity:[lo,hi],mode,targetLo,targetHi,toLow:targetLo-stockValue,toHigh:targetHi-stockValue,available,action:'hold',amount:0,limited:false,shortfall:0,floorHit:cash<=(cashFloor||0),paused:false};
+  if(stockValue<targetLo&&mode==='pause'){out.action='pause';out.paused=true;}
+  else if(stockValue<targetLo){
    const need=targetLo-stockValue;out.action='add';out.amount=Math.min(need,available);
    out.limited=need>available;out.shortfall=out.limited?need-available:0;
   }else if(stockValue>targetHi){out.action='trim';out.amount=stockValue-targetHi;}
   return out;
  }
+ /* ---------- Portfolio split and page-level temperature ---------- */
+ const NON_STOCK=['現金','貸款'];
+ const rowValue=r=>Math.round((Number(r.shares)||0)*(Number(r.fx)||1)*(Number(r.price)||0));
+ // Stocks = every holding except cash and loans; cash = the selected cash rows (all when cashIds is null).
+ function portfolioSplit(rows,settings){
+  const ids=(settings||defaults()).rebalance.cashIds,out={stockValue:0,cash:0,cashRows:[]};
+  for(const r of rows||[]){
+   if(!r||r.cls==='貸款')continue;
+   if(r.cls==='現金'){const value=rowValue(r),included=ids==null||ids.includes(r._id);out.cashRows.push({id:r._id,code:r.code,name:r.name||'',value,included});if(included)out.cash+=value;continue;}
+   if(num(Number(r.shares))&&Number(r.shares)>0)out.stockValue+=rowValue(r);
+  }
+  return out;
+ }
+ // Everything the temperature card needs, from the cached market.json and settings.
+ function marketTemperature(cache,settings){
+  const s=settings||defaults(),m=cache&&cache.market||{},h=s.indexCode&&cache&&cache.history&&cache.history[s.indexCode];
+  const idx=h?metrics(h.rows,s):null,parts=subscores(m,idx&&idx.position,s),t=temperature(parts,s);
+  const dates=TEMP_KEYS.filter(k=>k!=='index').map(k=>{const c=cleanSeries(m[{foreign:'foreignNet',margin:'margin',volume:'volume'}[k]]);return c.length?c[c.length-1][0]:null;}).filter(Boolean).sort();
+  const short=Object.values(parts).some(p=>p&&p.detail&&Object.values(p.detail).some(d=>d&&d.short));
+  return {...t,parts,dataDate:dates.length?dates[dates.length-1]:null,days:cleanSeries(m.volume).length,short,pending:num(m.pending)?m.pending:0};
+ }
  root.MarketCore={defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
-  defaultTemperature,validateTemperature,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES};
+  defaultTemperature,validateTemperature,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
 })(globalThis);

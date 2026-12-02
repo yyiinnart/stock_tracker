@@ -68,6 +68,61 @@ function marketRowHtml({item,h,m,labels,error}){
   <div class="market-close">收盤 ${safeText(String(m.close))}<small>${marketDate(m.date)}${error?' · 本次更新失敗':''}</small></div>
  </div>`;
 }
+/* ---------- Risk temperature and rebalance (P2) ---------- */
+const MODE_TEXT={add:'偏冷・可加碼',normal:'正常',pause:'過熱・暫停加碼'};
+const ntd=n=>'NT$ '+Math.round(Math.abs(n)).toLocaleString('zh-TW');
+let marketHelpOpen=false;
+function toggleMarketHelp(){marketHelpOpen=!marketHelpOpen;renderMarketPage();}
+function tempScaleHtml(t,steps){
+ let from=0;const segs=steps.map(st=>{const w=st.max-from,html=`<span class="temp-seg is-${st.mode||'normal'}" style="width:${w}%" title="${from}–${st.max}：建議持股 ${st.equity[0]}–${st.equity[1]}%"></span>`;from=st.max;return html;}).join('');
+ const v=t.value==null?null:Math.max(0,Math.min(100,t.value));
+ return `<div class="temp-scale" role="img" aria-label="${v==null?'溫度無法計算':'溫度 '+v.toFixed(0)}">${segs}${v==null?'':`<i style="left:${v}%"></i>`}</div><div class="temp-ticks">${steps.map(st=>`<span style="left:${st.max}%">${st.max}</span>`).join('')}</div>`;
+}
+function rebalanceHtml(t){
+ const s=marketSettings,split=MarketCore.portfolioSplit(data,s);
+ if(!t.step)return '';
+ const r=MarketCore.rebalance({stockValue:split.stockValue,cash:split.cash,equity:t.step.equity,cashFloor:s.rebalance.cashFloor,mode:t.step.mode});
+ const cashList=split.cashRows.map(c=>`<label class="temp-cash"><input type="checkbox" ${c.included?'checked':''} onchange="toggleMarketCash('${safeText(c.id)}',this.checked)"><span>${safeText(c.name||c.code)}</span><b>${ntd(c.value)}</b></label>`).join('');
+ const picked=split.cashRows.filter(c=>c.included).length;
+ if(!r)return `<div class="temp-rebal"><p class="muted">沒有股票或計入的現金，無法試算。</p>${cashList?`<details class="temp-cash-list"><summary>計入的現金帳戶（${picked}／${split.cashRows.length}）</summary>${cashList}</details>`:''}</div>`;
+ const floor=s.rebalance.cashFloor;let action;
+ if(r.action==='add')action=`低於建議下緣，可加碼約 <b>${ntd(r.amount)}</b>`+(r.limited?`<span class="temp-note">受禁買令限制：保留 ${ntd(floor)} 現金，還差 ${ntd(r.shortfall)} 才到下緣</span>`:'');
+ else if(r.action==='pause')action=`過熱，暫停加碼<span class="temp-note">距建議下緣差 ${ntd(r.toLow)}，降溫後再考慮</span>`;
+ else if(r.action==='trim')action=`高於建議上緣約 <b>${ntd(r.amount)}</b>`;
+ else action='在建議區間內，維持即可';
+ if(r.action==='add'&&r.floorHit)action=`低於建議下緣，但現金已不高於禁買令 ${ntd(floor)}，暫不加碼`;
+ return `<div class="temp-rebal">
+  <div class="temp-ratio"><div><small>目前持股比例</small><b>${r.current.toFixed(1)}%</b></div><div><small>建議區間</small><b>${r.equity[0]}–${r.equity[1]}%</b></div><div><small>股票市值</small><b>${ntd(split.stockValue)}</b></div><div><small>計入現金</small><b>${ntd(split.cash)}</b></div></div>
+  <p class="temp-action is-${r.action}">${action}</p>
+  <details class="temp-cash-list"><summary>計入的現金帳戶（${picked}／${split.cashRows.length}）・禁買令 ${ntd(floor)}</summary>${cashList||'<p class="muted">持倉中沒有現金類別。</p>'}<p class="muted">只勾選願意拿來投資的帳戶。禁買令金額在設定頁修改。</p></details>
+ </div>`;
+}
+function temperatureCardHtml(){
+ const s=marketSettings,t=MarketCore.marketTemperature(marketCache,s),steps=s.temperature.steps;
+ const help=`<p class="muted temp-help" id="tempHelp" ${marketHelpOpen?'':'hidden'}>四項指標各自換算成「在自己近 ${s.temperature.window} 個交易日中的百分位」，再依權重加權平均：大盤位階、外資動向（現貨 20 日累計＋期貨未平倉）、融資 20 日變化、成交量比。缺資料的項目權重會分給其他項。回測顯示偏冷（低溫）多出現在回檔低點附近；過熱常持續很久，所以只建議暫停加碼、不建議大幅減碼。持股比例以「股票市值 ÷（股票＋計入現金）」計算，債券類持倉算在股票內，貸款不計。僅供參考，不會修改持倉。</p>`;
+ const head=`<div class="section-heading"><h2>風控溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${marketHelpOpen}" aria-controls="tempHelp" onclick="toggleMarketHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h2><span class="muted temp-date">${t.dataDate?'大盤資料 '+marketDate(t.dataDate):''}</span></div>`;
+ if(!marketCache?.market||t.value==null)return `<div class="card market-temp-card">${head}${help}<p class="muted">${marketCache?.market?'大盤資料不足，暫時無法計算溫度。':'尚未取得大盤資料。按「讀取最新資料」，或等服務排程更新。'}</p></div>`;
+ const notes=[];
+ if(t.missing.length)notes.push('缺 '+t.missing.map(k=>MarketCore.TEMP_NAMES[k]).join('、')+(t.missing.includes('index')&&!s.indexCode?'（設定頁填大盤代號）':''));
+ if(t.short)notes.push(`資料未滿 ${s.temperature.window} 日，以較短期間計算`);
+ if(t.pending>0)notes.push(`服務回補中，尚缺 ${t.pending} 天`);
+ const parts=MarketCore.TEMP_KEYS.map(k=>{const p=t.parts[k],u=t.used.find(x=>x.key===k);return `<div class="temp-part${p?'':' is-missing'}"><span>${MarketCore.TEMP_NAMES[k]}</span><div class="temp-part-bar"><i style="width:${p?Math.max(2,p.value):0}%"></i></div><b>${p?p.value.toFixed(0):'—'}</b><small>${u?'權重 '+u.weight.toFixed(0)+'%':'未計入'}${p?.partial?'・僅一項':''}</small></div>`;}).join('');
+ return `<div class="card market-temp-card">${head}${help}
+  <div class="temp-main"><div class="temp-value is-${t.step.mode}"><b>${t.value.toFixed(0)}</b><span>${MODE_TEXT[t.step.mode]}</span></div><div class="temp-gauge">${tempScaleHtml(t,steps)}</div></div>
+  ${notes.length?`<p class="temp-notes">${notes.map(safeText).join('・')}</p>`:''}
+  <details class="temp-parts"><summary>四項指標</summary>${parts}</details>
+  ${rebalanceHtml(t)}
+ </div>`;
+}
+function toggleMarketCash(id,on){
+ const next=JSON.parse(JSON.stringify(marketSettings)),all=data.filter(r=>r.cls==='現金').map(r=>r._id);
+ let ids=next.rebalance.cashIds==null?all.slice():next.rebalance.cashIds.filter(x=>all.includes(x));
+ ids=on?[...new Set([...ids,id])]:ids.filter(x=>x!==id);
+ next.rebalance.cashIds=ids;
+ try{MarketCore.validate(next);marketSettings=next;save();}catch(e){alert(e.message);}
+ renderMarketPage();
+ document.querySelector('.temp-cash-list')?.setAttribute('open','');
+}
 function renderMarketPage(){
  const el=document.getElementById('marketBody');if(!el)return;
  if(!marketConnection&&!marketCache){
@@ -75,7 +130,7 @@ function renderMarketPage(){
  }
  const rows=sortMarketRows(marketRows()),stale=MarketCore.isStale(marketCache?.updatedAt),failed=(marketCache?.errors||[]).length;
  const status=marketCache?.updatedAt?`服務更新：${new Date(marketCache.updatedAt).toLocaleString('zh-TW')}`:'尚未取得資料';
- el.innerHTML=`<div class="card market-status-card"><div class="section-heading"><h2>市場觀測</h2><div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button><button class="text-btn" onclick="loadMarket({refresh:true})" ${marketBusy?'disabled':''} title="請服務立即重新抓取全部標的，約需一分鐘">立即重新抓取</button></div></div>
+ el.innerHTML=temperatureCardHtml()+`<div class="card market-status-card"><div class="section-heading"><h2>市場觀測</h2><div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button><button class="text-btn" onclick="loadMarket({refresh:true})" ${marketBusy?'disabled':''} title="請服務立即重新抓取全部標的，約需一分鐘">立即重新抓取</button></div></div>
   <p class="market-status">${safeText(status)}${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}</p>
   ${marketMessage?`<p class="status-note" role="status">${safeText(marketMessage)}</p>`:''}</div>
  <div class="card"><div class="section-heading"><h2>位階與標籤<span class="tag">${rows.length} 檔</span></h2><label class="market-sort">排序 <select id="marketSort" onchange="marketSort=this.value;renderMarketPage()"><option value="position">位階低→高</option><option value="bias200">MA200 乖離低→高</option><option value="code">代號</option></select></label></div>
@@ -103,7 +158,35 @@ function renderMarketSettings(){
   <label>升溫區：位階高於<input id="ms_heat" type="number" step="any" value="${l.heatMinPosition}"></label>
   <label>升溫區：20 日漲幅高於（%）<input id="ms_ret" type="number" step="any" value="${l.heatMinReturn20}"></label>
   <label>升溫區：量比高於<input id="ms_vol" type="number" step="any" value="${l.heatMinVolRatio}"></label>
-  <div class="setup-actions"><button class="btn primary" type="submit">儲存門檻</button><button class="text-btn" type="button" onclick="resetMarketSettings()">恢復預設</button></div><p id="marketSettingsStatus" class="status-note" role="status"></p></form></details>`;
+  <div class="setup-actions"><button class="btn primary" type="submit">儲存門檻</button><button class="text-btn" type="button" onclick="resetMarketSettings()">恢復預設</button></div><p id="marketSettingsStatus" class="status-note" role="status"></p></form></details>
+ ${temperatureSettingsHtml()}`;
+}
+function temperatureSettingsHtml(){
+ const t=marketSettings.temperature,r=marketSettings.rebalance,w=t.weights;
+ const stepRows=t.steps.map((st,i)=>`<div class="temp-step-row"><label>溫度上限<input id="ts_max_${i}" type="number" min="1" max="100" step="1" value="${st.max}" ${i===t.steps.length-1?'readonly':''}></label><label>建議持股下緣 %<input id="ts_lo_${i}" type="number" min="0" max="100" step="1" value="${st.equity[0]}"></label><label>上緣 %<input id="ts_hi_${i}" type="number" min="0" max="100" step="1" value="${st.equity[1]}"></label><label>提示<select id="ts_mode_${i}">${MarketCore.STEP_MODES.map(m=>`<option value="${m}" ${(st.mode||'normal')===m?'selected':''}>${MODE_TEXT[m]}</option>`).join('')}</select></label></div>`).join('');
+ return `<details class="instructions"><summary>風控溫度與再平衡</summary><form class="temp-settings-form" onsubmit="event.preventDefault();saveTemperatureSettings()">
+  <label>禁買令金額（TWD，加碼後至少保留的現金）<input id="ts_floor" type="number" min="0" step="1000" value="${r.cashFloor}"></label>
+  <label>回看天數<input id="ts_window" type="number" min="60" max="500" step="1" value="${t.window}"></label>
+  <fieldset class="temp-weights"><legend>權重（會自動換算成比例）</legend>${MarketCore.TEMP_KEYS.map(k=>`<label>${MarketCore.TEMP_NAMES[k]}<input id="ts_w_${k}" type="number" min="0" max="100" step="1" value="${w[k]}"></label>`).join('')}</fieldset>
+  <fieldset class="temp-steps"><legend>級距（溫度由低到高，最後一段上限固定 100）</legend>${stepRows}</fieldset>
+  <div class="setup-actions"><button class="btn primary" type="submit">儲存溫度設定</button><button class="text-btn" type="button" onclick="resetTemperatureSettings()">恢復預設級距與權重</button></div><p id="temperatureSettingsStatus" class="status-note" role="status"></p></form></details>`;
+}
+function saveTemperatureSettings(){
+ const status=document.getElementById('temperatureSettingsStatus'),n=id=>Number(document.getElementById(id).value);
+ try{
+  const next=JSON.parse(JSON.stringify(marketSettings)),t=next.temperature;
+  next.rebalance.cashFloor=n('ts_floor');t.window=n('ts_window');t.minWindow=Math.min(t.minWindow,t.window);
+  MarketCore.TEMP_KEYS.forEach(k=>{t.weights[k]=n('ts_w_'+k);});
+  t.steps=t.steps.map((st,i)=>({max:n('ts_max_'+i),equity:[n('ts_lo_'+i),n('ts_hi_'+i)],mode:document.getElementById('ts_mode_'+i).value}));
+  if(!('cashIds' in next.rebalance))next.rebalance.cashIds=null;
+  MarketCore.validate(next);marketSettings=next;save();renderMarketSettings();renderMarketPage();
+  document.querySelector('.temp-settings-form')?.closest('details')?.setAttribute('open','');
+  document.getElementById('temperatureSettingsStatus').textContent='已儲存。';
+ }catch(e){status.textContent='✗ '+e.message;}
+}
+function resetTemperatureSettings(){
+ if(!confirm('恢復預設的溫度權重、級距與回看天數？禁買令金額與現金帳戶選擇不變。'))return;
+ marketSettings={...marketSettings,temperature:MarketCore.defaultTemperature()};save();renderMarketSettings();renderMarketPage();
 }
 async function connectMarketService(){
  const status=document.getElementById('marketConnectionStatus'),url=document.getElementById('marketServiceUrl').value.trim();

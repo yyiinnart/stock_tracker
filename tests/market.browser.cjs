@@ -15,7 +15,7 @@ await context.route(serviceUrl,async r=>{const body=JSON.parse(r.request().postD
  if(body.token!==token)return reply({ok:false,error:'市場服務驗證碼不正確或服務尚未設定'});
  if(body.method==='info')return reply({ok:true,service:'stock-tracker-market',api:1});
  if(body.method==='setWatchlist'){watch=body.items;return reply({ok:true,count:watch.length});}
- if(body.method==='refresh'){market={api:1,updatedAt:new Date().toISOString(),history:{AAA:{source:'yahoo',rows:rows(260,i=>i<259?100+i*0.2:110)},USX:{source:'yahoo',rows:rows(40,i=>20+i)}},errors:[{code:'USX',error:'Yahoo HTTP 429'}]};return reply({ok:true,updatedAt:market.updatedAt,errors:market.errors});}
+ if(body.method==='refresh'){market={api:1,updatedAt:new Date().toISOString(),history:{AAA:{source:'yahoo',rows:rows(260,i=>i<259?100+i*0.2:110)},USX:{source:'yahoo',rows:rows(40,i=>20+i)}},errors:[{code:'USX',error:'Yahoo HTTP 429'}],market:{volume:rows(300,i=>1e11+(i%7)*1e9).map(r=>r.slice(0,2)),foreignNet:rows(300,i=>(i%11)-5).map(r=>r.slice(0,2)),foreignFutOI:rows(300,i=>-i).map(r=>r.slice(0,2)),margin:rows(300,i=>1e6-i*100).map(r=>r.slice(0,2)),pending:0}};return reply({ok:true,updatedAt:market.updatedAt,errors:market.errors});}
  if(body.method==='getMarket')return reply({ok:true,service:'stock-tracker-market',api:1,market,watchlist:watch});
  return reply({ok:false,error:'不支援的操作'});});
 await context.addInitScript(seed=>{if(!localStorage.getItem('portfolioDemo_v3'))localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));},fixture);
@@ -33,6 +33,21 @@ await page.locator('[data-page=market]').click();await page.locator('.market-row
 assert.deepEqual(calls.slice(-3),['setWatchlist','refresh','getMarket']);assert.deepEqual(watch,[{code:'AAA',market:'TW'},{code:'USX',market:'US'}]);
 const aaa=await page.locator('.market-row[data-code=AAA]').innerText();assert.match(aaa,/測試股票/);assert.match(aaa,/價值區/);assert.match(aaa,/低檔/);assert.match(aaa,/MA100/);
 assert.match(await page.locator('.market-row[data-code=USX]').innerText(),/Yahoo HTTP 429/);assert.match(await page.locator('.market-status').innerText(),/1 檔更新失敗/);
+// Temperature card sits above the list; without an index code the index part is reported missing.
+assert.equal(await page.locator('#marketBody > .card').first().evaluate(e=>e.classList.contains('market-temp-card')),true);
+const temp=await page.locator('.market-temp-card').innerText();assert.match(temp,/風控溫度/);assert.match(temp,/缺 大盤位階（設定頁填大盤代號）/);assert.match(temp,/\d+\s*(偏冷・可加碼|正常|過熱・暫停加碼)/);
+// Rebalance uses stocks 118,200 and cash 100,000 → 54.2%; the 500k default floor blocks adding.
+assert.match(temp,/54\.2%/);assert.match(temp,/禁買令 NT\$ 500,000/);
+await page.locator('.temp-cash-list summary').first().click();await page.locator('.temp-cash input').uncheck();
+assert.match(await page.locator('.market-temp-card').innerText(),/100\.0%/);assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),[]);
+await page.locator('.temp-cash input').check();assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),['c']);assert.match(await page.locator('.market-temp-card').innerText(),/54\.2%/);
+await page.locator('.market-temp-card [aria-controls=tempHelp]').click();assert.equal(await page.locator('#tempHelp').isVisible(),true);
+// Temperature settings: invalid range refused, floor change saved and shown.
+await page.evaluate(()=>focusSetting('marketPanel'));await page.locator('.temp-settings-form').evaluate(f=>f.closest('details').open=true);
+await page.locator('#ts_lo_0').fill('99');await page.locator('#ts_hi_0').fill('10');await page.getByRole('button',{name:'儲存溫度設定'}).click();assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/✗/);
+await page.locator('#ts_lo_0').fill('90');await page.locator('#ts_hi_0').fill('100');await page.locator('#ts_floor').fill('20000');await page.getByRole('button',{name:'儲存溫度設定'}).click();
+assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/已儲存/);assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),20000);
+await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-temp-card').innerText(),/禁買令 NT\$ 20,000/);
 // Cached data shows after reload without another call within the hour.
 const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.locator('.market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
 // Unchanged watchlist does not resend; manual read only fetches.
