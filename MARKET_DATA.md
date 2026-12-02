@@ -62,3 +62,21 @@
 ## 驗證
 
 `tests/market.test.cjs`（含溫度、級距、再平衡）、`tests/market-server.test.cjs`（模擬 Yahoo／證交所／期交所／Drive，含大盤資料解析、限流、回補排程）、`tests/market.browser.cjs`（連線、清單、首次抓取、快取、門檻、備份匯入、1440／768／390 版面）。尚未對真實 Yahoo／證交所端點與使用者的 Google 部署做端到端驗證。
+
+## 觀察標的管理（2026-12）
+
+設定 `market` 新增（進備份與同步）：
+
+| 欄位 | 內容 |
+|---|---|
+| `watch` | 自選標的 `[{code,name,group,hidden,addedAt}]`，最多 40 檔，代號不可重複 |
+| `holdingView` | 持倉與大盤的顯示覆寫 `{代號:{group?,hidden?}}`，只存使用者改過的 |
+| `groups` | 使用者自訂分組的順序（最多 20 組，名稱 1–20 字） |
+| `extraWatch` | 由 `watch` 自動產生（＝自選代號），讓舊版頁面照常運作 |
+
+- **持倉**自動納入、不能移除；預設分組＝持倉類別（`cls`），手動移組後寫入 `holdingView`，之後換類別也不會被搬回；「恢復自動分組」會清掉覆寫。大盤預設分組「大盤」，自選預設「自選」。
+- **隱藏 ≠ 移除**：隱藏只是市場分頁不顯示、不計入檔數，服務照常抓資料；移除自選才會在下次「讀取最新資料」時從服務清單拿掉（服務 30 天後刪資料）。
+- 分組顯示順序：依持倉類別自動產生的分組 → 使用者分組（`groups` 順序）→ 其他使用中的分組（例如大盤、自選）。刪除分組時，自選回到「自選」、持倉回到自動分組。
+- 相容：舊資料只有 `extraWatch` 時轉成 `watch`（分組「自選」）；舊版頁面在 `extraWatch` 加的代號會併入 `watch`（舊頁面的移除不會反映）。
+- 介面：市場分頁「觀察標的」卡片——分組切換、＋ 新增標的、管理分組、每列 ⋯（分組、隱藏、改名稱、從自選移除）、顯示已隱藏。設定頁不再有「自選觀察代號」欄位。
+- 純函式：`MarketCore.addWatch`、`removeWatch`、`renameWatch`、`setItemGroup`、`setItemHidden`、`addGroup`、`renameGroup`、`deleteGroup`、`moveGroup`、`groupOf`、`isHidden`、`groupOrder`（都回傳新設定，不改原物件）。

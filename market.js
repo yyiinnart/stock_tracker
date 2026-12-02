@@ -4,7 +4,7 @@ const MARKET_CONN_KEY='portfolio_market_connection',MARKET_CACHE_KEY='portfolio_
 const MARKET_URL_RE=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 function readMarketConnection(){try{const o=JSON.parse(localStorage.getItem(MARKET_CONN_KEY)||'null');return o&&MARKET_URL_RE.test(o.url)&&/^[a-f0-9]{64}$/.test(o.token)?o:null;}catch{return null;}}
 function readMarketCache(){try{const o=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||'null');return o?MarketCore.validateCache(o):null;}catch{return null;}}
-let marketConnNote='',marketFormOpen=false,marketConnection=readMarketConnection(),marketCache=readMarketCache(),marketSort='position',marketBusy=false,marketMessage='';
+let marketGroup='all',marketShowHidden=false,marketAddOpen=false,marketGroupsOpen=false,marketWatchNote='',marketConnNote='',marketFormOpen=false,marketConnection=readMarketConnection(),marketCache=readMarketCache(),marketSort='position',marketBusy=false,marketMessage='';
 async function callMarketService(method,extra={},connection=marketConnection,timeout=30000){
  if(!connection)throw Error('尚未設定市場資料來源');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
@@ -44,28 +44,110 @@ function marketRows(){
  const errors=new Map((marketCache?.errors||[]).map(e=>[e.code,e.error]));
  return marketWatchlist().map(item=>{
   const h=marketCache?.history?.[item.code],m=h?MarketCore.metrics(h.rows,marketSettings):null;
-  return {item,h,m,labels:MarketCore.labels(m,marketSettings),error:errors.get(item.code)||h?.error||''};
+  return {item,h,m,labels:MarketCore.labels(m,marketSettings),error:errors.get(item.code)||h?.error||'',group:MarketCore.groupOf(item,marketSettings,data),hidden:MarketCore.isHidden(item,marketSettings)};
  });
+}
+/* ---------- Watchlist management (groups, hidden, extras) ---------- */
+const WATCH_LIMIT=40;
+function applyWatch(fn,note){
+ try{marketSettings=fn(marketSettings);save();marketWatchNote=note||'';}catch(e){marketWatchNote='✗ '+e.message;}
+ renderMarketPage();
+}
+const watchItem=code=>marketWatchlist().find(i=>i.code===code);
+function toggleWatchAdd(){marketAddOpen=!marketAddOpen;marketGroupsOpen=false;marketWatchNote='';renderMarketPage();if(marketAddOpen)document.getElementById('watchCode')?.focus();}
+function toggleWatchGroups(){marketGroupsOpen=!marketGroupsOpen;marketAddOpen=false;marketWatchNote='';renderMarketPage();}
+function submitWatchAdd(){
+ const v=id=>document.getElementById(id).value,code=v('watchCode').trim().toUpperCase();
+ if(marketWatchlist().some(i=>i.code===code)&&!marketSettings.watch.some(w=>w.code===code)){marketWatchNote='✗ '+code+' 已在觀察清單（持倉或大盤）';renderMarketPage();return;}
+ const before=marketSettings;
+ applyWatch(s=>MarketCore.addWatch(s,{code,name:v('watchName'),group:v('watchGroup')}),'');
+ if(marketSettings!==before){
+  marketAddOpen=false;const n=marketWatchlist().length;
+  marketWatchNote=`已加入 ${code}。按「讀取最新資料」讓服務開始抓取。`+(n>WATCH_LIMIT?`觀察清單已有 ${n} 檔，建議不超過 ${WATCH_LIMIT} 檔，避免服務更新太久。`:'');
+  renderMarketPage();
+ }
+}
+function watchSetGroup(code,value,sel){
+ const item=watchItem(code);if(!item)return;
+ let g=value;
+ if(value==='__new'){g=(prompt('新分組名稱（1–20 字）')||'').trim();if(!g){if(sel)sel.value=MarketCore.groupOf(item,marketSettings,data);return;}}
+ applyWatch(s=>MarketCore.setItemGroup(s,item,value==='__auto'?null:g),'');
+}
+function watchToggleHidden(code){const item=watchItem(code);if(!item)return;const hide=!MarketCore.isHidden(item,marketSettings);applyWatch(s=>MarketCore.setItemHidden(s,item,hide),hide?`已隱藏 ${code}，仍會繼續抓資料。`:'');}
+function watchRename(code){const w=marketSettings.watch.find(x=>x.code===code);if(!w)return;const n=prompt('名稱（最多 40 字，可留空）',w.name);if(n===null)return;applyWatch(s=>MarketCore.renameWatch(s,code,n),'');}
+function watchRemove(code){if(!confirm(`從自選移除 ${code}？服務會在 30 天後刪除它的歷史資料。`))return;applyWatch(s=>MarketCore.removeWatch(s,code),`已移除 ${code}。按「讀取最新資料」更新服務的觀察清單。`);}
+function groupAdd(){const el=document.getElementById('newGroupName'),g=el.value.trim();if(!g)return;applyWatch(s=>MarketCore.addGroup(s,g),'');}
+function groupRename(name){const n=prompt('新的分組名稱（1–20 字）',name);if(n===null||n.trim()===name)return;applyWatch(s=>MarketCore.renameGroup(s,name,n),'');}
+function groupDelete(name){if(!confirm(`刪除分組「${name}」？自選標的會回到「自選」，持倉回到依類別的自動分組。`))return;applyWatch(s=>MarketCore.deleteGroup(s,name),'');}
+function groupMove(name,dir){applyWatch(s=>MarketCore.moveGroup(s,name,dir),'');}
+function setMarketGroup(g){marketGroup=g;renderMarketPage();}
+function rowMenuHtml(r){
+ const it=r.item,s=marketSettings,auto=it.source!=='extra',override=auto&&!!s.holdingView[it.code]?.group;
+ const groups=MarketCore.groupOrder(marketWatchlist(),s,data);if(!groups.includes(r.group))groups.push(r.group);
+ const autoName=auto?MarketCore.groupOf(it,{...s,holdingView:{...s.holdingView,[it.code]:{}}},data):'';
+ const opts=(auto?`<option value="__auto" ${override?'':'selected'}>自動（${safeText(autoName)}）</option>`:'')+groups.filter(g=>!(auto&&!override&&g===autoName)).map(g=>`<option value="${safeText(g)}" ${(override||!auto)&&g===r.group?'selected':''}>${safeText(g)}</option>`).join('')+'<option value="__new">新分組…</option>';
+ const c=safeText(it.code);
+ return `<details class="market-more row-more"><summary class="icon-action" aria-label="${c} 的操作" title="操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu">
+  <label class="row-more-group">分組<select onchange="watchSetGroup('${c}',this.value,this)">${opts}</select></label>
+  <button class="text-btn" onclick="watchToggleHidden('${c}')">${r.hidden?'取消隱藏':'隱藏'}</button>
+  ${it.source==='extra'?`<button class="text-btn" onclick="watchRename('${c}')">改名稱</button><button class="text-btn danger-text" onclick="watchRemove('${c}')">從自選移除</button>`:''}
+ </div></details>`;
+}
+function watchAddHtml(groups){
+ return `<form class="watch-add" onsubmit="event.preventDefault();submitWatchAdd()">
+  <label>代號<input id="watchCode" required maxlength="20" autocomplete="off" placeholder="例如 0050、VOO、^TWII"></label>
+  <label>名稱（選填）<input id="watchName" maxlength="40" autocomplete="off"></label>
+  <label>分組<input id="watchGroup" list="watchGroupList" maxlength="20" value="${MarketCore.EXTRA_GROUP}"><datalist id="watchGroupList">${groups.map(g=>`<option value="${safeText(g)}">`).join('')}</datalist></label>
+  <div class="setup-actions"><button class="btn primary" type="submit">加入觀察</button><button class="text-btn" type="button" onclick="toggleWatchAdd()">取消</button></div>
+ </form>`;
+}
+function watchGroupsHtml(){
+ const g=marketSettings.groups;
+ return `<div class="watch-groups-panel"><h3>管理分組</h3><p class="muted">依持倉類別的分組（例如台股、美股）會自動產生，排在最前面；這裡管理你自己建立的分組。刪除分組時，自選標的回到「自選」，持倉回到自動分組。</p>
+  ${g.length?`<ul>${g.map((x,i)=>`<li><span>${safeText(x)}</span><button class="icon-action" aria-label="${safeText(x)} 上移" ${i?'':'disabled'} data-group="${safeText(x)}" onclick="groupMove(this.dataset.group,-1)">↑</button><button class="icon-action" aria-label="${safeText(x)} 下移" ${i<g.length-1?'':'disabled'} data-group="${safeText(x)}" onclick="groupMove(this.dataset.group,1)">↓</button><button class="text-btn" data-group="${safeText(x)}" onclick="groupRename(this.dataset.group)">改名</button><button class="text-btn danger-text" data-group="${safeText(x)}" onclick="groupDelete(this.dataset.group)">刪除</button></li>`).join('')}</ul>`:'<p class="muted">還沒有自訂分組。</p>'}
+  <form class="watch-group-add" onsubmit="event.preventDefault();groupAdd()"><input id="newGroupName" maxlength="20" placeholder="新分組名稱" aria-label="新分組名稱"><button class="btn" type="submit">新增分組</button><button class="text-btn" type="button" onclick="toggleWatchGroups()">完成</button></form>
+ </div>`;
+}
+function watchListHtml(){
+ const all=marketRows(),visible=all.filter(r=>!r.hidden),hiddenN=all.length-visible.length;
+ const order=MarketCore.groupOrder(all.map(r=>r.item),marketSettings,data);
+ if(marketGroup!=='all'&&!order.includes(marketGroup))marketGroup='all';
+ const count=g=>visible.filter(r=>r.group===g).length;
+ const chips=[['all','全部',visible.length],...order.map(g=>[g,g,count(g)])].filter(([k,,n])=>k==='all'||n||marketGroup===k);
+ const shown=sortMarketRows(all.filter(r=>(marketShowHidden||!r.hidden)&&(marketGroup==='all'||r.group===marketGroup)));
+ const rowsHtml=r=>marketRowHtml(r);
+ let list;
+ if(marketGroup==='all'&&order.length>1)list=order.map(g=>{const rs=shown.filter(r=>r.group===g);return rs.length?`<h3 class="watch-group-title">${safeText(g)}<span>${rs.filter(r=>!r.hidden).length}</span></h3>${rs.map(rowsHtml).join('')}`:'';}).join('');
+ else list=shown.map(rowsHtml).join('');
+ return `<div class="card market-list-card"><div class="section-heading"><h2>觀察標的<span class="tag">${visible.length} 檔</span></h2>
+  <div class="watch-actions"><button class="btn" onclick="toggleWatchAdd()" aria-expanded="${marketAddOpen}">＋ 新增標的</button><label class="market-sort">排序 <select id="marketSort" onchange="marketSort=this.value;renderMarketPage()"><option value="position">位階低→高</option><option value="bias200">MA200 乖離低→高</option><option value="code">代號</option></select></label><button class="btn" onclick="toggleWatchGroups()" aria-expanded="${marketGroupsOpen}">管理分組</button></div></div>
+  ${order.length>1?`<div class="seg watch-chips" role="tablist" aria-label="分組">${chips.map(([k,label,n])=>`<button role="tab" class="${marketGroup===k?'on':''}" aria-selected="${marketGroup===k}" data-group="${safeText(k)}" onclick="setMarketGroup(this.dataset.group)">${safeText(label)} <span>${n}</span></button>`).join('')}</div>`:''}
+  ${marketAddOpen?watchAddHtml(order):''}${marketGroupsOpen?watchGroupsHtml():''}
+  ${marketWatchNote?`<p class="status-note" role="status">${safeText(marketWatchNote)}</p>`:''}
+  <div class="market-list">${list||'<p class="muted">沒有可觀察的標的。現金與貸款不列入；按「＋ 新增標的」加入想觀察的代號。</p>'}</div>
+  ${hiddenN?`<button class="text-btn watch-hidden-toggle" onclick="marketShowHidden=!marketShowHidden;renderMarketPage()">${marketShowHidden?'收起已隱藏':'顯示已隱藏'}（${hiddenN}）</button>`:''}
+  <p class="muted market-legend">位階＝收盤價在近 ${marketSettings.position.lookback} 日高低區間的位置（0 最低、100 最高），使用收盤價與還原權值價，會和看盤軟體的盤中高低點不同。分級門檻 ${marketSettings.position.bands.join('／')}。隱藏的標的仍會抓資料，只是不顯示、不計入上方檔數。標籤僅供參考，不修改持倉或策略。</p></div>`;
 }
 function sortMarketRows(rows){
  const code=(a,b)=>a.item.code.localeCompare(b.item.code,'zh-TW',{numeric:true});
  const val=r=>marketSort==='bias200'?r.m?.bias200:marketSort==='code'?0:r.m?.position;
  return rows.sort((a,b)=>{const av=val(a),bv=val(b);if(av==null||bv==null)return av==null?(bv==null?code(a,b):1):-1;return marketSort==='code'?code(a,b):(av-bv)||code(a,b);});
 }
-function marketRowHtml({item,h,m,labels,error}){
+function marketRowHtml(r){
+ const {item,h,m,labels,error}=r,menu=rowMenuHtml(r),hid=r.hidden?' is-hidden':'';
  const sourceName={holding:'持倉',index:'大盤',extra:'自選'}[item.source];
- const name=`<div class="market-name"><b>${safeText(item.code)}</b><span>${safeText(item.name||'')}</span><small>${sourceName}${h?.source==='twse'?' · 證交所':''}</small></div>`;
+ const name=`<div class="market-name"><b>${safeText(item.code)}</b><span>${safeText(item.name||'')}</span><small>${sourceName}${r.hidden?' · 已隱藏':''}${h?.source==='twse'?' · 證交所':''}</small></div>`;
  if(!m||m.position==null){
   const why=!h?(error||'尚無資料'):(m?`資料不足（${m.days}／${MarketCore.MIN_HISTORY} 日）`:'尚無有效價格')+(error?`；本次更新失敗：${error}`:'');
-  return `<div class="market-row is-empty" data-code="${safeText(item.code)}">${name}<div class="market-missing">${safeText(why)}</div></div>`;
+  return `<div class="market-row is-empty${hid}" data-code="${safeText(item.code)}">${name}<div class="market-missing">${safeText(why)}</div>${menu}</div>`;
  }
  const pos=Math.max(0,Math.min(100,m.position));
  const tags=labels.map(l=>`<span class="market-label is-${l.key}">${l.name}</span>`).join('');
- return `<div class="market-row" data-code="${safeText(item.code)}">${name}
+ return `<div class="market-row${hid}" data-code="${safeText(item.code)}">${name}
   <div class="market-pos"><div class="pos-bar" role="img" aria-label="位階 ${pos.toFixed(0)}，${m.band.name}"><i style="left:${pos}%"></i></div><div class="pos-value"><b>${pos.toFixed(0)}</b><span class="band-${m.band.index}">${m.band.name}</span></div></div>
   <div class="market-bias"><span>MA100 <b>${signed(m.bias100)}</b></span><span>MA200 <b>${signed(m.bias200)}</b></span></div>
   <div class="market-tags">${tags||'<span class="market-label">—</span>'}</div>
-  <div class="market-close">收盤 ${safeText(String(m.close))}<small>${marketDate(m.date)}${error?' · 本次更新失敗':''}</small></div>
+  <div class="market-close">收盤 ${safeText(String(m.close))}<small>${marketDate(m.date)}${error?' · 本次更新失敗':''}</small></div>${menu}
  </div>`;
 }
 /* ---------- Risk temperature and rebalance (P2) ---------- */
@@ -137,15 +219,13 @@ function renderMarketPage(){
  if(!marketConnection&&!marketCache){
   el.innerHTML=`<div class="card market-empty"><h2>市場觀測</h2><p>依持倉自動建立觀察清單，顯示近 250 日位階、均線乖離與價值區／升溫區標籤。需要先部署你自己的市場資料服務。</p><button class="btn primary" onclick="focusSetting('marketPanel')">設定市場資料來源</button></div>`;return;
  }
- const rows=sortMarketRows(marketRows()),stale=MarketCore.isStale(marketCache?.updatedAt),failed=(marketCache?.errors||[]).length;
+ const stale=MarketCore.isStale(marketCache?.updatedAt),failed=(marketCache?.errors||[]).length;
  const status=marketCache?.updatedAt?`價格更新 ${new Date(marketCache.updatedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}`:'尚未取得資料';
  const mdate=MarketCore.marketTemperature(marketCache,marketSettings).dataDate;
  el.innerHTML=`<div class="market-toolbar"><p class="market-status">${safeText(status)}${mdate?`<span class="market-sep">・</span>大盤資料至 ${marketDate(mdate)}`:''}${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}</p>
   <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button><details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details></div>
   ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+`
- <div class="card"><div class="section-heading"><h2>位階與標籤<span class="tag">${rows.length} 檔</span></h2><label class="market-sort">排序 <select id="marketSort" onchange="marketSort=this.value;renderMarketPage()"><option value="position">位階低→高</option><option value="bias200">MA200 乖離低→高</option><option value="code">代號</option></select></label></div>
-  <div class="market-list">${rows.map(marketRowHtml).join('')||'<p class="muted">沒有可觀察的持倉。現金與貸款不列入。</p>'}</div>
-  <p class="muted market-legend">位階＝收盤價在近 ${marketSettings.position.lookback} 日高低區間的位置（0 最低、100 最高），使用還原權值價。分級門檻 ${marketSettings.position.bands.join('／')}。標籤僅供參考，不修改持倉或策略。</p></div>`;
+ `+watchListHtml();
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
 }
 /* ---------- Settings panel ---------- */
@@ -161,7 +241,7 @@ function renderMarketSettings(){
   <li><h3>部署</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。複製 /exec 網址填到上方。電腦與手機各填一次。</p></li></ol></details>`;
  const blocks=`<section class="setting-block" id="marketWatchBlock"><h3>觀察與標籤</h3><form class="market-settings-form" onsubmit="event.preventDefault();saveMarketSettings()">
   <label>大盤代號<input id="ms_index" value="${safeText(s.indexCode)}" placeholder="例：^TWII（留空則不顯示）"></label>
-  <label>自選觀察代號（逗號分隔）<input id="ms_extra" value="${safeText(s.extraWatch.join(', '))}" placeholder="未持有但想觀察的代號"></label>
+  <p class="watch-moved">自選觀察標的（${s.watch.length} 檔）改在「市場」分頁管理：新增、分組、隱藏。<button class="text-btn" type="button" onclick="setTab('market');toggleWatchAdd()">前往新增 →</button></p>
   <label>位階回看天數<input id="ms_lookback" type="number" min="120" max="500" step="1" value="${s.position.lookback}"></label>
   <label>位階分級門檻（4 個遞增數字）<input id="ms_bands" value="${s.position.bands.join(', ')}"></label>
   <label>價值區：位階低於<input id="ms_value" type="number" step="any" value="${l.valueMaxPosition}"></label>
@@ -225,7 +305,7 @@ function saveMarketSettings(){
  const status=document.getElementById('marketSettingsStatus'),v=id=>document.getElementById(id).value.trim(),n=id=>Number(v(id));
  try{
   const next=JSON.parse(JSON.stringify(marketSettings));
-  next.indexCode=v('ms_index');next.extraWatch=[...new Set(v('ms_extra').split(/[,，\s]+/).filter(Boolean))];
+  next.indexCode=v('ms_index');
   next.position.lookback=n('ms_lookback');next.position.bands=v('ms_bands').split(/[,，\s]+/).filter(Boolean).map(Number);
   Object.assign(next.labels,{valueMaxPosition:n('ms_value'),heatMinPosition:n('ms_heat'),heatMinReturn20:n('ms_ret'),heatMinVolRatio:n('ms_vol')});
   MarketCore.validate(next);marketSettings=next;save();renderMarketSettings();renderMarketPage();

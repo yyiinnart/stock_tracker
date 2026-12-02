@@ -566,3 +566,41 @@ body:has(#extraDialog[open] .audit-trade-form) #toast{visibility:hidden;transiti
   .temp-step-head span:last-child{display:none}
   .settings-links .settings-tab{flex:0 0 auto;font-size:13px;padding:8px 12px}
 }
+
+/* ===== 市場：觀察標的管理（分組、隱藏、自選） ===== */
+.market-row{grid-template-columns:minmax(120px,1.2fr) minmax(160px,1.6fr) minmax(130px,1fr) minmax(110px,1fr) minmax(90px,.8fr) 44px}
+.market-row.is-empty{grid-template-columns:minmax(120px,1.2fr) 4fr 44px}
+.market-row.is-hidden{opacity:.5}
+.row-more{justify-self:end}
+.row-more .market-more-menu{min-width:200px}
+.row-more-group{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2);padding:8px 0}
+.row-more-group select{min-height:40px}
+.danger-text{color:var(--gain)!important}
+.watch-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.watch-chips{overflow-x:auto;scrollbar-width:none;margin:12px 0 4px}
+.watch-chips::-webkit-scrollbar{display:none}
+.watch-chips button{flex:0 0 auto;white-space:nowrap;padding:8px 14px}
+.watch-chips button span{opacity:.6;margin-left:4px;font-variant-numeric:tabular-nums}
+.watch-group-title{display:flex;align-items:baseline;gap:8px;margin:18px 0 0;padding-bottom:6px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink2)}
+.watch-group-title span{font-weight:400;font-size:12px}
+.watch-add{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:5px}
+.watch-add label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
+.watch-add .setup-actions{grid-column:1/-1}
+.watch-groups-panel{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:5px}
+.watch-groups-panel h3{font-size:15px;margin:0 0 4px}
+.watch-groups-panel ul{list-style:none;margin:10px 0;padding:0}
+.watch-groups-panel li{display:flex;align-items:center;gap:6px;min-height:44px;border-bottom:1px solid var(--line)}
+.watch-groups-panel li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.watch-group-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.watch-group-add input{flex:1;min-width:140px}
+.watch-hidden-toggle{margin-top:10px;min-height:44px}
+.watch-moved{grid-column:1/-1;font-size:13px;color:var(--ink2);margin:0}
+@media(max-width:640px){
+  .market-row,.market-row.is-empty{grid-template-columns:1fr auto;position:relative}
+  .market-row .market-close{margin-right:40px}
+  .market-row.is-empty .market-missing{padding-right:40px}
+  .row-more{position:absolute;top:6px;right:-6px}
+  .watch-add{grid-template-columns:1fr}
+  .watch-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
+  .watch-actions .market-sort{grid-column:1/-1;order:3}
+}

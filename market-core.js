@@ -8,7 +8,10 @@
  function defaults(){return {
   version:1,
   indexCode:'',
-  extraWatch:[],
+  extraWatch:[],          // derived from watch; kept so older pages still see the extra codes
+  watch:[],               // [{code,name,group,hidden,addedAt}] codes the user follows without holding them
+  holdingView:{},         // {code:{group?,hidden?}} display overrides for holdings and the index
+  groups:[],              // user-defined group order
   position:{lookback:250,bands:[20,40,60,80]},
   labels:{valueMaxPosition:30,valueMaxPremium:0.3,heatMinPosition:70,heatMinReturn20:15,heatMinVolRatio:1.5,premiumWarn:1},
   // cashIds: null = every cash row counts; an array lists the cash rows (by _id) that may be invested.
@@ -33,6 +36,7 @@
   if(typeof value!=='object'||Array.isArray(value)||value.version!==1)throw Error('市場設定格式不正確');
   if(typeof value.indexCode!=='string'||(value.indexCode&&!CODE_RE.test(value.indexCode)))throw Error('大盤代號格式不正確');
   if(!Array.isArray(value.extraWatch)||value.extraWatch.length>40||value.extraWatch.some(c=>typeof c!=='string'||!CODE_RE.test(c)))throw Error('自選觀察代號格式不正確');
+  if(value.watch!==undefined||value.holdingView!==undefined||value.groups!==undefined)validateWatch(value);
   const p=value.position;
   if(!p||!Number.isInteger(p.lookback)||p.lookback<MIN_HISTORY||p.lookback>500)throw Error('位階回看天數需介於 120–500');
   if(!Array.isArray(p.bands)||p.bands.length!==4||!p.bands.every(num)||p.bands.some((b,i)=>b<=0||b>=100||(i&&b<=p.bands[i-1])))throw Error('位階分級需為 4 個遞增且介於 0–100 的數字');
@@ -59,6 +63,26 @@
   });
   if(st[st.length-1].max!==100)throw Error('最後一段溫度級距上限需為 100');
  }
+ const okGroup=g=>typeof g==='string'&&g.trim()===g&&g.length>=1&&g.length<=20;
+ function validateWatch(value){
+  const w=value.watch??[],hv=value.holdingView??{},g=value.groups??[];
+  if(!Array.isArray(w)||w.length>40)throw Error('自選標的最多 40 檔');
+  const seen=new Set();
+  for(const it of w){
+   if(!it||typeof it!=='object'||!CODE_RE.test(it.code||''))throw Error('自選標的代號格式不正確');
+   if(seen.has(it.code))throw Error('自選標的重複：'+it.code);seen.add(it.code);
+   if(typeof it.name!=='string'||it.name.length>40)throw Error('自選標的名稱最多 40 字');
+   if(!okGroup(it.group))throw Error('分組名稱需為 1–20 字');
+   if(typeof it.hidden!=='boolean')throw Error('自選標的格式不正確');
+  }
+  if(!hv||typeof hv!=='object'||Array.isArray(hv)||Object.keys(hv).length>100)throw Error('觀察顯示設定格式不正確');
+  for(const [code,v] of Object.entries(hv)){
+   if(!CODE_RE.test(code)||!v||typeof v!=='object')throw Error('觀察顯示設定格式不正確');
+   if(v.group!==undefined&&!okGroup(v.group))throw Error('分組名稱需為 1–20 字');
+   if(v.hidden!==undefined&&typeof v.hidden!=='boolean')throw Error('觀察顯示設定格式不正確');
+  }
+  if(!Array.isArray(g)||g.length>20||g.some(x=>!okGroup(x))||new Set(g).size!==g.length)throw Error('分組設定格式不正確（最多 20 組、名稱 1–20 字、不可重複）');
+ }
  // Missing sections from older versions fall back to defaults; existing values are kept.
  function normalize(value){
   if(value==null)return defaults();
@@ -69,6 +93,12 @@
   const out={...d,...v,position:{...d.position,...(v.position||{})},labels:{...d.labels,...(v.labels||{})},rebalance:{...d.rebalance,...(v.rebalance||{})},
    temperature:{...d.temperature,...t,weights:{...d.temperature.weights,...(t.weights||{})},steps:Array.isArray(t.steps)&&JSON.stringify(t.steps)!==LEGACY_STEPS?t.steps:d.temperature.steps}};
   out.extraWatch=Array.isArray(out.extraWatch)?out.extraWatch:[];
+  // watch is the source of truth; codes an older page added to extraWatch are merged in.
+  out.watch=Array.isArray(v.watch)?v.watch.map(w=>({code:w.code,name:w.name||'',group:w.group||EXTRA_GROUP,hidden:!!w.hidden,...(w.addedAt?{addedAt:w.addedAt}:{})})):[];
+  for(const code of out.extraWatch)if(!out.watch.some(w=>w.code===code))out.watch.push({code,name:'',group:EXTRA_GROUP,hidden:false});
+  out.extraWatch=out.watch.map(w=>w.code);
+  out.holdingView=v.holdingView&&typeof v.holdingView==='object'&&!Array.isArray(v.holdingView)?v.holdingView:{};
+  out.groups=Array.isArray(v.groups)?v.groups:[];
   validate(out);return out;
  }
  function marketOf(code,fx){if(/[\^=.]/.test(code))return 'RAW';if(fx!=null)return fx>1.5?'US':'TW';return /^\d/.test(code)?'TW':'US';}
@@ -82,8 +112,84 @@
    seen.set(code,{code,market:marketOf(code,r.fx),name:r.name||'',source:'holding'});
   }
   if(s.indexCode&&!seen.has(s.indexCode))seen.set(s.indexCode,{code:s.indexCode,market:marketOf(s.indexCode),name:'',source:'index'});
-  for(const code of s.extraWatch||[])if(!seen.has(code))seen.set(code,{code,market:marketOf(code),name:'',source:'extra'});
+  const extra=Array.isArray(s.watch)&&s.watch.length?s.watch:(s.extraWatch||[]).map(code=>({code,name:''}));
+  for(const w of extra)if(!seen.has(w.code))seen.set(w.code,{code:w.code,market:marketOf(w.code),name:w.name||'',source:'extra'});
   return [...seen.values()];
+ }
+ /* ---------- Watchlist display: groups, hidden, editing (all pure; return new settings) ---------- */
+ const EXTRA_GROUP='自選',INDEX_GROUP='大盤';
+ const clone=o=>JSON.parse(JSON.stringify(o));
+ function finishWatch(s){s.extraWatch=s.watch.map(w=>w.code);validate(s);return s;}
+ // item from watchlist(); live rows give each holding its class (cls).
+ function groupOf(item,settings,live){
+  const s=settings||defaults(),hv=(s.holdingView||{})[item.code];
+  if(item.source==='extra')return (s.watch||[]).find(w=>w.code===item.code)?.group||EXTRA_GROUP;
+  if(hv&&hv.group)return hv.group;
+  if(item.source==='index')return INDEX_GROUP;
+  const row=(live||[]).find(r=>r&&typeof r.code==='string'&&r.code.trim()===item.code&&!SKIP_CLASSES.includes(r.cls));
+  return row&&okGroup(String(row.cls||'').trim())?String(row.cls).trim():'持倉';
+ }
+ function isHidden(item,settings){
+  const s=settings||defaults();
+  if(item.source==='extra')return !!(s.watch||[]).find(w=>w.code===item.code)?.hidden;
+  return !!(s.holdingView||{})[item.code]?.hidden;
+ }
+ // Order: automatic class groups (first seen), user groups, then anything else in use.
+ function groupOrder(items,settings,live){
+  const s=settings||defaults(),out=[],add=g=>{if(g&&!out.includes(g))out.push(g);};
+  for(const it of items)if(it.source==='holding'&&!(s.holdingView||{})[it.code]?.group)add(groupOf(it,s,live));
+  (s.groups||[]).forEach(add);
+  for(const it of items)add(groupOf(it,s,live));
+  return out;
+ }
+ function addWatch(settings,{code,name='',group=EXTRA_GROUP}){
+  const s=clone(settings),c=String(code||'').trim().toUpperCase(),g=String(group||'').trim()||EXTRA_GROUP;
+  if(!CODE_RE.test(c))throw Error('代號格式不正確（英數字與 ^ = . _ -，最多 20 字）');
+  if(s.watch.some(w=>w.code===c))throw Error(c+' 已在自選清單');
+  if(s.indexCode===c)throw Error(c+' 是大盤代號，已在觀察清單');
+  s.watch.push({code:c,name:String(name||'').trim().slice(0,40),group:g,hidden:false,addedAt:new Date().toISOString().slice(0,10)});
+  if(g!==EXTRA_GROUP&&!s.groups.includes(g))s.groups.push(g);
+  return finishWatch(s);
+ }
+ function removeWatch(settings,code){const s=clone(settings);s.watch=s.watch.filter(w=>w.code!==code);return finishWatch(s);}
+ function renameWatch(settings,code,name){const s=clone(settings),w=s.watch.find(x=>x.code===code);if(w)w.name=String(name||'').trim().slice(0,40);return finishWatch(s);}
+ // group: a name, or null to go back to the automatic group (holdings / index only).
+ function setItemGroup(settings,item,group){
+  const s=clone(settings),g=group==null?null:String(group).trim();
+  if(g!=null&&!okGroup(g))throw Error('分組名稱需為 1–20 字');
+  if(item.source==='extra'){const w=s.watch.find(x=>x.code===item.code);if(w)w.group=g||EXTRA_GROUP;}
+  else{const v={...(s.holdingView[item.code]||{})};if(g)v.group=g;else delete v.group;if(Object.keys(v).length)s.holdingView[item.code]=v;else delete s.holdingView[item.code];}
+  if(g&&g!==EXTRA_GROUP&&!s.groups.includes(g))s.groups.push(g);
+  return finishWatch(s);
+ }
+ function setItemHidden(settings,item,hidden){
+  const s=clone(settings);
+  if(item.source==='extra'){const w=s.watch.find(x=>x.code===item.code);if(w)w.hidden=!!hidden;}
+  else{const v={...(s.holdingView[item.code]||{})};if(hidden)v.hidden=true;else delete v.hidden;if(Object.keys(v).length)s.holdingView[item.code]=v;else delete s.holdingView[item.code];}
+  return finishWatch(s);
+ }
+ function renameGroup(settings,from,to){
+  const s=clone(settings),t=String(to||'').trim();if(!okGroup(t))throw Error('分組名稱需為 1–20 字');
+  if(t===from)return s;
+  s.watch.forEach(w=>{if(w.group===from)w.group=t;});
+  Object.values(s.holdingView).forEach(v=>{if(v.group===from)v.group=t;});
+  const i=s.groups.indexOf(from);if(i>=0){if(s.groups.includes(t))s.groups.splice(i,1);else s.groups[i]=t;}else if(!s.groups.includes(t))s.groups.push(t);
+  return finishWatch(s);
+ }
+ // Deleting a group sends extras back to 自選 and holdings back to their automatic group.
+ function deleteGroup(settings,name){
+  const s=clone(settings);
+  s.watch.forEach(w=>{if(w.group===name)w.group=EXTRA_GROUP;});
+  for(const [code,v] of Object.entries(s.holdingView)){if(v.group===name){delete v.group;if(!Object.keys(v).length)delete s.holdingView[code];}}
+  s.groups=s.groups.filter(g=>g!==name);
+  return finishWatch(s);
+ }
+ function addGroup(settings,name){const s=clone(settings),g=String(name||'').trim();if(!okGroup(g))throw Error('分組名稱需為 1–20 字');if(!s.groups.includes(g))s.groups.push(g);return finishWatch(s);}
+ // Moves a group within the user order; automatic class groups are pinned in front by groupOrder.
+ function moveGroup(settings,name,dir){
+  const s=clone(settings),i=s.groups.indexOf(name),j=i+dir;
+  if(i<0||j<0||j>=s.groups.length)return s;
+  [s.groups[i],s.groups[j]]=[s.groups[j],s.groups[i]];return finishWatch(s);
  }
  function signature(list){return JSON.stringify(list.map(i=>[i.code,i.market]).sort((a,b)=>a[0].localeCompare(b[0])));}
  function cleanRows(rows){
@@ -224,6 +330,7 @@
   return {...t,parts,dataDate:dates.length?dates[dates.length-1]:null,days:cleanSeries(m.volume).length,short,pending:num(m.pending)?m.pending:0};
  }
  root.MarketCore={defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
-  defaultTemperature,validateTemperature,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature};
+  defaultTemperature,validateTemperature,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
+  EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
 })(globalThis);

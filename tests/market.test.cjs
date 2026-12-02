@@ -169,3 +169,45 @@ test('marketTemperature combines the index history with market series',()=>{
  const shortCache={history:{},market:{volume:mk(()=>100).slice(-100),foreignNet:[],margin:[],foreignFutOI:[]}};
  const sh=M.marketTemperature(shortCache,M.defaults());assert.equal(sh.short,true);assert.deepEqual(sh.missing,['index','foreign','margin']);
 });
+
+/* ---------- Watchlist management: watch / holdingView / groups ---------- */
+const live=[{code:'AAA',name:'甲',cls:'台股',shares:10},{code:'USX',name:'乙',cls:'美股',shares:1,fx:32},{code:'BND',name:'丙',cls:'債券',shares:5},{code:'CASH',cls:'現金',shares:1}];
+test('old extraWatch becomes watch in 自選 and stays derived on every change',()=>{
+ const s=M.normalize({...M.defaults(),indexCode:'IDX',extraWatch:['ABC','XYZ']});
+ assert.deepEqual(s.watch.map(w=>[w.code,w.group,w.hidden]),[['ABC','自選',false],['XYZ','自選',false]]);assert.deepEqual(s.extraWatch,['ABC','XYZ']);
+ const back=M.normalize(JSON.parse(JSON.stringify(s)));assert.deepEqual(back.watch,s.watch,'round trip');
+ const older={...s,extraWatch:['ABC','XYZ','NEW']};assert.deepEqual(M.normalize(older).watch.map(w=>w.code),['ABC','XYZ','NEW'],'codes an older page added are merged');
+ const p1={...M.defaults()};delete p1.watch;delete p1.holdingView;delete p1.groups;assert.doesNotThrow(()=>M.validate(p1),'P1 settings still validate');
+ const a=M.addWatch(s,{code:' def ',name:'丁',group:'觀察'});assert.deepEqual(a.extraWatch,['ABC','XYZ','DEF']);assert.deepEqual(a.groups,['觀察']);
+ assert.deepEqual(M.removeWatch(a,'ABC').extraWatch,['XYZ','DEF']);
+ assert.throws(()=>M.addWatch(a,{code:'DEF'}),/已在自選/);assert.throws(()=>M.addWatch(a,{code:'bad code'}),/格式/);assert.throws(()=>M.addWatch(a,{code:'IDX'}),/大盤/);
+ assert.throws(()=>M.validate({...a,watch:[...a.watch,a.watch[0]]}),/重複/);
+ assert.throws(()=>M.validate({...a,groups:['x','x']}));assert.throws(()=>M.validate({...a,holdingView:{AAA:{group:''}}}));
+ assert.equal(s.watch.length,2,'helpers never mutate their input');
+});
+test('hidden items stay in the service watchlist; removed ones leave it',()=>{
+ let s=M.addWatch(M.defaults(),{code:'ABC'});
+ const extra=M.watchlist(live,s).find(i=>i.code==='ABC'),hold=M.watchlist(live,s).find(i=>i.code==='AAA');
+ s=M.setItemHidden(s,extra,true);s=M.setItemHidden(s,hold,true);
+ assert.ok(M.watchlist(live,s).some(i=>i.code==='ABC')&&M.watchlist(live,s).some(i=>i.code==='AAA'));
+ assert.equal(M.isHidden(extra,s),true);assert.equal(M.isHidden(hold,s),true);
+ s=M.setItemHidden(s,hold,false);assert.deepEqual(s.holdingView,{},'unhiding an untouched holding leaves no override');
+ assert.equal(M.watchlist(live,M.removeWatch(s,'ABC')).some(i=>i.code==='ABC'),false);
+ assert.equal(M.watchlist(live,M.removeWatch(s,'AAA')).some(i=>i.code==='AAA'),true,'holdings cannot be removed');
+});
+test('holdings group by class until moved; moved holdings ignore later class changes',()=>{
+ let s=M.normalize({...M.defaults(),indexCode:'IDX'});const items=M.watchlist(live,s),it=c=>items.find(i=>i.code===c);
+ assert.deepEqual(items.map(i=>M.groupOf(i,s,live)),['台股','美股','債券','大盤']);
+ s=M.setItemGroup(s,it('AAA'),'核心');assert.equal(M.groupOf(it('AAA'),s,live),'核心');assert.deepEqual(s.groups,['核心']);
+ const moved=live.map(r=>r.code==='AAA'?{...r,cls:'美股'}:r);assert.equal(M.groupOf(it('AAA'),s,moved),'核心');
+ s=M.setItemGroup(s,it('AAA'),null);assert.equal(M.groupOf(it('AAA'),s,moved),'美股','back to automatic');
+ assert.deepEqual(M.groupOrder(items,M.addGroup(s,'觀察'),live),['台股','美股','債券','核心','觀察','大盤']);
+});
+test('groups: rename, delete puts items back, move reorders',()=>{
+ let s=M.addWatch(M.defaults(),{code:'ABC',group:'主題'});const items=M.watchlist(live,s),aaa=items.find(i=>i.code==='AAA');
+ s=M.setItemGroup(s,aaa,'主題');s=M.addGroup(s,'其他');
+ s=M.renameGroup(s,'主題','科技');assert.equal(s.watch[0].group,'科技');assert.equal(s.holdingView.AAA.group,'科技');assert.deepEqual(s.groups,['科技','其他']);
+ assert.deepEqual(M.moveGroup(s,'其他',-1).groups,['其他','科技']);assert.deepEqual(M.moveGroup(s,'其他',1).groups,['科技','其他'],'out of range is a no-op');
+ s=M.deleteGroup(s,'科技');assert.equal(s.watch[0].group,'自選');assert.deepEqual(s.holdingView,{});assert.deepEqual(s.groups,['其他']);
+ assert.throws(()=>M.renameGroup(s,'其他',''),/1–20/);
+});

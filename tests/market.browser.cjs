@@ -33,10 +33,25 @@ await page.locator('[data-page=market]').click();await page.locator('.market-row
 assert.deepEqual(calls.slice(-3),['setWatchlist','refresh','getMarket']);assert.deepEqual(watch,[{code:'AAA',market:'TW'},{code:'USX',market:'US'}]);
 const aaa=await page.locator('.market-row[data-code=AAA]').innerText();assert.match(aaa,/測試股票/);assert.match(aaa,/價值區/);assert.match(aaa,/低檔/);assert.match(aaa,/MA100/);
 assert.match(await page.locator('.market-row[data-code=USX]').innerText(),/Yahoo HTTP 429/);assert.match(await page.locator('.market-status').innerText(),/1 檔更新失敗/);
+// Watchlist groups: holdings group by class, chips filter, hidden items leave the count but stay in the service list.
+const card=page.locator('.market-list-card');assert.match(await card.locator('h2').innerText(),/觀察標的\s*2 檔/);
+assert.deepEqual(await card.locator('.watch-group-title').evaluateAll(e=>e.map(x=>x.firstChild.textContent)),['台股','美股']);
+await card.locator('.watch-chips button[data-group=美股]').click();assert.deepEqual(await card.locator('.market-row').evaluateAll(e=>e.map(x=>x.dataset.code)),['USX']);await card.locator('.watch-chips button[data-group=all]').click();
+await card.locator('.market-row[data-code=USX] .row-more > summary').click();await card.locator('.market-row[data-code=USX] .row-more').getByRole('button',{name:'隱藏'}).click();
+assert.match(await card.locator('h2').innerText(),/1 檔/);assert.equal(await card.locator('.market-row[data-code=USX]').count(),0);
+await card.getByRole('button',{name:/顯示已隱藏（1）/}).click();assert.equal(await card.locator('.market-row.is-hidden[data-code=USX]').count(),1);
+assert.ok(await page.evaluate(()=>marketWatchlist().some(i=>i.code==='USX')),'hidden stays in the service list');
+await card.locator('.market-row[data-code=USX] .row-more > summary').click();await card.locator('.market-row[data-code=USX] .row-more').getByRole('button',{name:'取消隱藏'}).click();
+assert.deepEqual(await page.evaluate(()=>marketSettings.holdingView),{});
+await card.getByRole('button',{name:'管理分組'}).click();await page.locator('#newGroupName').fill('核心');await page.getByRole('button',{name:'新增分組'}).click();assert.deepEqual(await page.evaluate(()=>marketSettings.groups),['核心']);
+await card.locator('.market-row[data-code=AAA] .row-more > summary').click();await card.locator('.market-row[data-code=AAA] .row-more select').selectOption('核心');
+assert.equal(await page.evaluate(()=>marketSettings.holdingView.AAA.group),'核心');assert.deepEqual(await card.locator('.watch-group-title').evaluateAll(e=>e.map(x=>x.firstChild.textContent)),['美股','核心']);
+await card.locator('.market-row[data-code=AAA] .row-more > summary').click();await card.locator('.market-row[data-code=AAA] .row-more select').selectOption('__auto');assert.deepEqual(await page.evaluate(()=>marketSettings.holdingView),{});
+assert.equal(await card.locator('.watch-groups-panel').isVisible(),true,'panel stays open while editing');await card.locator('.watch-groups-panel').getByRole('button',{name:'刪除'}).click();assert.deepEqual(await page.evaluate(()=>marketSettings.groups),[]);
 // Page order: toolbar (status + actions), temperature card, list. No separate status card.
-assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.slice(0,3).map(e=>e.className)),['market-toolbar','card market-temp-card','card']);
+assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.slice(0,3).map(e=>e.className)),['market-toolbar','card market-temp-card','card market-list-card']);
 assert.equal(await page.locator('.market-status-card').count(),0);assert.match(await page.locator('.market-toolbar').innerText(),/大盤資料至/);
-await page.locator('.market-more > summary').click();assert.equal(await page.getByRole('button',{name:/請服務重新抓取/}).isVisible(),true);await page.locator('.market-more > summary').click();
+await page.locator('.market-toolbar .market-more > summary').click();assert.equal(await page.getByRole('button',{name:/請服務重新抓取/}).isVisible(),true);await page.locator('.market-toolbar .market-more > summary').click();
 // Temperature card sits above the list; without an index code the index part is reported missing.
 assert.equal(await page.locator('#marketBody > .card').first().evaluate(e=>e.classList.contains('market-temp-card')),true);
 const temp=await page.locator('.market-temp-card').innerText();assert.match(temp,/風控溫度/);assert.match(temp,/缺 大盤位階（設定頁填大盤代號）/);assert.match(temp,/\d+\s*(偏冷・可加碼|正常|過熱・暫停加碼)/);
@@ -66,15 +81,22 @@ await page.getByRole('button',{name:'讀取最新資料'}).click();await page.wa
 // Threshold editing: invalid input is refused, valid input persists, syncs into backups.
 await page.evaluate(()=>focusSetting('marketPanel'));
 await page.locator('#ms_bands').fill('40, 20, 60, 80');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/✗ 位階分級/);
-await page.locator('#ms_bands').fill('10, 30, 70, 90');await page.locator('#ms_extra').fill('1234, ABC');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/已儲存/);
-await page.evaluate(()=>persistNow());await page.reload();assert.deepEqual(await page.evaluate(()=>marketSettings.position.bands),[10,30,70,90]);assert.deepEqual(await page.evaluate(()=>marketWatchlist().map(i=>i.code)),['AAA','USX','1234','ABC']);
+await page.locator('#ms_bands').fill('10, 30, 70, 90');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/已儲存/);
+assert.equal(await page.locator('#ms_extra').count(),0);assert.match(await page.locator('.watch-moved').innerText(),/改在「市場」分頁管理/);
+// Extras are added from the market tab; the watchlist is only resent when the user reads data.
+await page.locator('.watch-moved button').click();assert.equal(await page.locator('#watchCode').isVisible(),true);
+await page.locator('#watchCode').fill('1234');await page.getByRole('button',{name:'加入觀察'}).click();assert.match(await page.locator('.market-list-card').innerText(),/已加入 1234/);
+await page.getByRole('button',{name:'＋ 新增標的'}).click();await page.locator('#watchCode').fill(' abc ');await page.locator('#watchName').fill('自選測試');await page.getByRole('button',{name:'加入觀察'}).click();
+await page.getByRole('button',{name:'＋ 新增標的'}).click();await page.locator('#watchCode').fill('AAA');await page.getByRole('button',{name:'加入觀察'}).click();assert.match(await page.locator('.market-list-card').innerText(),/✗ AAA 已在觀察清單/);
+await page.getByRole('button',{name:'＋ 新增標的'}).click();
+await page.evaluate(()=>persistNow());await page.reload();assert.deepEqual(await page.evaluate(()=>marketSettings.position.bands),[10,30,70,90]);assert.deepEqual(await page.evaluate(()=>marketWatchlist().map(i=>i.code)),['AAA','USX','1234','ABC']);assert.deepEqual(await page.evaluate(()=>marketSettings.watch.map(w=>[w.code,w.name,w.group])),[['1234','','自選'],['ABC','自選測試','自選']]);
 const exp=page.waitForEvent('download');await page.evaluate(()=>exportJSON());const backup=JSON.parse(fs.readFileSync(await (await exp).path(),'utf8'));assert.deepEqual(backup.market.extraWatch,['1234','ABC']);assert.equal(JSON.stringify(backup).includes(token),false);assert.equal(JSON.stringify(backup).includes('history'),false);
 await page.evaluate(()=>{const o=JSON.parse(JSON.stringify({live:data,archives,dca,audit,recurring,notes,yield:YIELD}));pendingImport=o;applyImport();});assert.deepEqual(await page.evaluate(()=>marketSettings),await page.evaluate(()=>MarketCore.defaults()));
 await page.evaluate(o=>{pendingImport=o;applyImport();},backup);assert.deepEqual(await page.evaluate(()=>marketSettings.extraWatch),['1234','ABC']);
 await page.evaluate(o=>{pendingImport={...o,market:{version:1,indexCode:'bad code!'}};try{applyImport();}catch(e){}},backup);assert.deepEqual(await page.evaluate(()=>marketSettings.extraWatch),['1234','ABC']);
 // Corrupt stored settings fall back to defaults instead of breaking the page.
 await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('portfolioDemo_v3'));s.market={version:9};localStorage.setItem('portfolioDemo_v3',JSON.stringify(s));});await page.reload();assert.equal(await page.evaluate(()=>marketSettings.version),1);
-await page.evaluate(()=>{marketSettings.extraWatch=['1234','ABC'];save();persistNow();});
+await page.evaluate(()=>{marketSettings=MarketCore.normalize({...marketSettings,extraWatch:['1234','ABC']});save();persistNow();});
 // Changed watchlist is resent and new codes trigger a refresh.
 await page.locator('[data-page=market]').click();await page.getByRole('button',{name:'讀取最新資料'}).click();await page.waitForFunction(()=>!document.querySelector('.market-actions button[disabled]'));
 assert.deepEqual(watch.map(i=>i.code),['AAA','USX','1234','ABC']);assert.ok(calls.slice(-3).includes('refresh'));
