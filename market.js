@@ -158,7 +158,7 @@ function openMarketSettings(blockId){
  const b=blockId&&document.getElementById(blockId);if(b){b.scrollIntoView({block:'start',behavior:'instant'});}
 }
 const MODE_TEXT={add:'偏冷・可加碼',normal:'正常',pause:'過熱・暫停加碼'};
-const ntd=n=>'NT$ '+Math.round(Math.abs(n)).toLocaleString('zh-TW');
+const ntd=n=>'NT$ '+(typeof privacyMask!=='undefined'&&privacyMask?MASK:Math.round(Math.abs(n)).toLocaleString('zh-TW'));
 let marketHelpOpen=false;
 function toggleMarketHelp(){marketHelpOpen=!marketHelpOpen;renderMarketPage();}
 function tempScaleHtml(t,steps){

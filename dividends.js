@@ -12,7 +12,7 @@ function incomeFrequency(y){return Number(y.frequency)>0?Number(y.frequency):inc
 function incomeAmount(y){const f=incomeFrequency(y);return y.d==null||y.d===''||!Number.isFinite(Number(y.d))||!f?null:Number(y.d)*incomeShares(y)/f;}
 function incomeTracked(code){return YIELD.some(y=>incomeKey(y.c)===incomeKey(code));}
 const INCOME_SYMBOL={TWD:'NT$',USD:'US$'};
-function incomeNum(currency,value){return Number(value).toLocaleString('zh-TW',currency==='TWD'?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});}
+function incomeNum(currency,value){if(typeof privacyMask!=='undefined'&&privacyMask)return MASK;return Number(value).toLocaleString('zh-TW',currency==='TWD'?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});}
 function incomeMoney(currency,value){return safeText(currency)+' '+incomeNum(currency,value);}
 function incomeShort(currency,value){return (INCOME_SYMBOL[currency]||safeText(currency)+' ')+incomeNum(currency,value);}
 function incomeTotals(map){const e=Object.entries(map).sort(([a],[b])=>(a==='TWD'?-1:b==='TWD'?1:a.localeCompare(b)));return e.map(([c,v])=>incomeMoney(c,v)).join(' / ');}
@@ -63,7 +63,7 @@ renderCal=function(){
   Object.entries(m.est).forEach(([c,v])=>{yearEst[c]=(yearEst[c]||0)+v;});Object.entries(m.act).forEach(([c,v])=>{yearAct[c]=(yearAct[c]||0)+v;});
   const entries=m.rows.map(r=>{
    const value=r.act!==null?`<i class="income-badge" title="已記錄實際入帳">實</i>${incomeShort(r.cur,r.act)}`:r.shares<=0?'<span class="income-status" title="目前無庫存，未計入預估">無庫存</span>':r.est===null?'<span class="income-status" title="請設定全年配息與發放次數">未設定</span>':incomeShort(r.cur,r.est);
-   const tip=`${r.y.n||''} · 庫存 ${numberText(r.shares)} 股`+(r.est===null?'':` · 預估 ${incomeShort(r.cur,r.est)}（年配息 ${numberText(r.y.d)} ÷ ${incomeFrequency(r.y)} 次）`);
+   const tip=`${r.y.n||''} · 庫存 ${numberText(r.shares)} 股`+(r.est===null?'':` · 預估 ${incomeShort(r.cur,r.est)}（年配息 ${priceText(r.y.d)} ÷ ${incomeFrequency(r.y)} 次）`);
    return `<li class="income-entry${r.act!==null?' is-actual':''}" title="${safeText(tip)}"><span class="income-code">${safeText(r.y.c)}</span><span class="income-name">${safeText(r.y.n)}</span><span class="income-value">${value}</span></li>`;}).join('');
   return `<section class="cal-m ${month===now?'now':''}"><div class="income-month-head"><div class="mo">${month}月${month===now?'<span class="n">本月</span>':''}</div>${actionMenu(month+'月配息操作',`<button onclick="manageIncomeMonth(${month})">管理本月配息</button>`)}</div><div class="income-total">${Object.entries(m.est).map(([cur,value])=>`<div><small>預估 ${safeText(cur)}</small> <strong>${incomeNum(cur,value)}</strong></div>`).join('')||'<small>預估</small> —'}</div>${m.received?`<div class="income-actual">實際 ${incomeTotals(m.act)}（${m.received}/${m.rows.length} 檔）</div>`:''}${m.unknown?`<small class="income-warning" title="未設定年配息的標的不計入預估總額">${m.unknown} 檔待設定</small>`:''}${entries?`<ul class="income-list">${entries}</ul>`:'<div class="income-empty" title="尚未安排本月發放標的">—</div>'}</section>`;
  }).join('');
@@ -83,7 +83,7 @@ function incomePreview(){
  const text=document.getElementById('y_d').value.trim(),d=Number(text),count=document.querySelectorAll('.income-months input:checked').length;
  const ft=document.getElementById('incomeFrequency').value.trim(),f=Number(ft)>0?Number(ft):count,cur=document.getElementById('incomeCurrency').value;
  const code=incomeKey(document.getElementById('y_code').value),shares=data.filter(r=>incomeKey(r.code)===code&&!['現金','貸款'].includes(r.cls)).reduce((s,r)=>s+(Number(r.shares)||0),0);
- el.textContent=!text||!Number.isFinite(d)||!f?'填入全年每股配息與發放月份後，這裡會顯示單次估算，可確認欄位是全年而非單次。':`單次每股約 ${numberText(d/f)}（${numberText(d)} ÷ ${f} 次）；目前庫存 ${numberText(shares)} 股，單次約 ${incomeMoney(cur,d/f*shares)}、全年約 ${incomeMoney(cur,d*shares)}。`;
+ el.textContent=!text||!Number.isFinite(d)||!f?'填入全年每股配息與發放月份後，這裡會顯示單次估算，可確認欄位是全年而非單次。':`單次每股約 ${priceText(d/f)}（${priceText(d)} ÷ ${f} 次）；目前庫存 ${numberText(shares)} 股，單次約 ${incomeMoney(cur,d/f*shares)}、全年約 ${incomeMoney(cur,d*shares)}。`;
 }
 const incomeOriginalOpen=openYieldEdit;
 openYieldEdit=function(i){

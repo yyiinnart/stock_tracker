@@ -13,7 +13,7 @@ function verdict(y){const g=strategyGroup(y?.g),v=yldOf(y);if(!g||v==null)return
 function ruleThreshold(r){return r.op==='between'?`${r.value}% ～ ${r.upper}%（含端點）`:`${{lt:'<',lte:'≤',gt:'>',gte:'≥'}[r.op]} ${r.value}%`;}
 const RULE_TYPES={yield:'殖利率',price:'價格分批',recurring:'定期定額',limit:'操作限制'};
 const RULE_OPS={lt:'<',lte:'≤',gt:'>',gte:'≥',between:'區間'};
-function ruleNumber(n){return Number.isFinite(n)?n.toLocaleString('zh-TW',{maximumFractionDigits:6}):'—';}
+function ruleNumber(n){if(typeof privacyMask!=='undefined'&&privacyMask)return Number.isFinite(n)?MASK:'—';return Number.isFinite(n)?n.toLocaleString('zh-TW',{maximumFractionDigits:6}):'—';}
 function ruleConditionText(c){if(c.kind==='manual')return c.text;const label={cash:'可用現金',months:'持續',cooldown:'間隔'}[c.kind];const unit=c.kind==='cash'?(c.currency||'TWD'):c.kind==='months'?'個月':'完整交易日';return `${label} ${c.kind==='cash'?(RULE_OPS[c.op]||'≥'):'≥'} ${ruleNumber(c.value)} ${unit}${c.text?' · '+c.text:''}`;}
 function ruleSummary(r){
  const kind=r.kind||'yield',comparison=r.op==='between'?`${ruleNumber(r.value)}～${ruleNumber(r.upper)}`:`${RULE_OPS[r.op]||'≥'} ${ruleNumber(r.value)}`;
