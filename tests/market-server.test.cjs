@@ -2,14 +2,14 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const token='b'.repeat(64);
 function yahoo(days,start=100,step=1){const base=Date.UTC(2026,0,5)/1000;return JSON.stringify({chart:{result:[{meta:{gmtoffset:28800},timestamp:Array.from({length:days},(_,i)=>base+i*86400-28800+3600),indicators:{quote:[{close:Array.from({length:days},(_,i)=>start+i*step),volume:Array.from({length:days},()=>1000)}],adjclose:[{adjclose:Array.from({length:days},(_,i)=>i===1?null:start+i*step)}]}}]}});}
 function service({routes={},watch=[]}={}){
- const props={MARKET_TOKEN:token,MARKET_WATCHLIST:JSON.stringify(watch)};let content='',trashed=false,locks=0;const calls=[],triggers=[];
+ const props={MARKET_TOKEN:token,MARKET_WATCHLIST:JSON.stringify(watch)};let content='',trashed=false,locks=0;const calls=[],triggers=[],installed=[];
  const file={getId:()=>'file',isTrashed:()=>trashed,getBlob:()=>({getDataAsString:()=>content}),setContent:s=>{content=s;}};
  const folder={getId:()=>'folder',isTrashed:()=>false,getFilesByName:()=>({hasNext:()=>!!content,next:()=>file}),createFile:(n,s)=>{content=s;return file;}};
- const respond=url=>{calls.push(url);const key=Object.keys(routes).find(k=>url.includes(k));const r=key?routes[key]:{code:404,body:''};return {getResponseCode:()=>r.code??200,getContentText:()=>r.body};};
- const builder={timeBased:()=>builder,everyDays:()=>builder,atHour:h=>{triggers.push(h);return builder;},create:()=>({})};
- const c={PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{props[k]=v;}})},DriveApp:{getFileById:()=>file,getFolderById:()=>folder,createFolder:()=>folder},MimeType:{PLAIN_TEXT:'text/plain'},ContentService:{MimeType:{JSON:'json'},createTextOutput:s=>({setMimeType:()=>s})},LockService:{getScriptLock:()=>({waitLock(){locks++;},releaseLock(){locks--;}})},UrlFetchApp:{fetchAll:reqs=>reqs.map(r=>respond(r.url)),fetch:url=>respond(url)},Utilities:{sleep(){}},ScriptApp:{getProjectTriggers:()=>[],deleteTrigger(){},newTrigger:()=>builder}};
+ const respond=(url,opt)=>{calls.push(url);const key=Object.keys(routes).find(k=>url.includes(k));let r=key?routes[key]:{code:404,body:''};if(typeof r==='function')r=r(url,opt);return {getResponseCode:()=>r.code??200,getContentText:()=>r.body};};
+ const newTrigger=name=>{const t={name,spec:{}};const b={timeBased:()=>b,everyDays:d=>{t.spec.days=d;return b;},everyMinutes:m=>{t.spec.minutes=m;return b;},atHour:h=>{triggers.push(h);t.spec.hour=h;return b;},nearMinute:m=>{t.spec.minute=m;return b;},create:()=>{const o={getHandlerFunction:()=>name,spec:t.spec};installed.push(o);return o;}};return b;};
+ const c={PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{props[k]=v;}})},DriveApp:{getFileById:()=>file,getFolderById:()=>folder,createFolder:()=>folder},MimeType:{PLAIN_TEXT:'text/plain'},ContentService:{MimeType:{JSON:'json'},createTextOutput:s=>({setMimeType:()=>s})},LockService:{getScriptLock:()=>({waitLock(){locks++;},releaseLock(){locks--;}})},UrlFetchApp:{fetchAll:reqs=>reqs.map(r=>respond(r.url)),fetch:(url,opt)=>respond(url,opt)},Utilities:{sleep(){}},ScriptApp:{getProjectTriggers:()=>installed.slice(),deleteTrigger(t){const i=installed.indexOf(t);if(i>=0)installed.splice(i,1);},newTrigger}};
  vm.createContext(c);vm.runInContext(fs.readFileSync('market-service/Code.gs','utf8'),c);
- return {c,props,calls,triggers,call:r=>JSON.parse(c.doPost({postData:{contents:JSON.stringify({token,...r})}})),raw:r=>JSON.parse(c.doPost({postData:{contents:JSON.stringify(r)}})),get content(){return content?JSON.parse(content):null;},setContent:v=>{content=JSON.stringify(v);},trash:()=>{trashed=true;},locks:()=>locks};
+ return {c,props,calls,triggers,installed,call:r=>JSON.parse(c.doPost({postData:{contents:JSON.stringify({token,...r})}})),raw:r=>JSON.parse(c.doPost({postData:{contents:JSON.stringify(r)}})),get content(){return content?JSON.parse(content):null;},setContent:v=>{content=JSON.stringify(v);},trash:()=>{trashed=true;},locks:()=>locks};
 }
 test('rejects wrong token and identifies itself',()=>{const s=service();assert.equal(s.raw({method:'getMarket',token:'x'}).ok,false);assert.equal(JSON.parse(s.c.doGet()).service,'stock-tracker-market');assert.equal(s.call({method:'info'}).api,1);delete s.props.MARKET_TOKEN;assert.equal(s.call({method:'info'}).ok,false);});
 test('setWatchlist validates and de-duplicates',()=>{
@@ -41,4 +41,68 @@ test('failures keep old history, record errors, and removed codes expire after 3
  const h=s.content.history;assert.deepEqual(h.KEEP.rows,[['2026-01-01',5,null]]);assert.ok(h.KEEP.error);assert.equal(h.GONE,undefined);assert.ok(h.RECENT);
 });
 test('merge replaces same-date rows and caps history length',()=>{const s=service();const rows=s.c.mergeRows_(Array.from({length:400},(_,i)=>['d'+String(i).padStart(3,'0'),1,null]),[['d399',9,null]]);assert.equal(rows.length,320);assert.deepEqual(rows.at(-1),['d399',9,null]);});
-test('installTriggers schedules two daily runs and trashed file is reported',()=>{const s=service();s.c.installTriggers();assert.deepEqual(s.triggers,[7,15]);s.trash();assert.match(s.call({method:'getMarket'}).error,/垃圾桶/);});
+test('installTriggers schedules 07:00 and 21:30 and trashed file is reported',()=>{
+ const s=service();s.c.installTriggers();s.c.installTriggers();
+ const daily=s.installed.filter(t=>t.getHandlerFunction()==='updateMarket').map(t=>[t.spec.hour,t.spec.minute??null]);
+ assert.deepEqual(daily,[[7,null],[21,30]],'reinstalling replaces, never duplicates');
+ s.trash();assert.match(s.call({method:'getMarket'}).error,/垃圾桶/);
+});
+
+/* ---------- P2 market-wide data ---------- */
+const tpe=n=>new Date(Date.now()+8*3600e3-n*864e5).toISOString().slice(0,10);
+const roc=d=>`${+d.slice(0,4)-1911}/${d.slice(5,7)}/${d.slice(8,10)}`;
+const D1=tpe(12),D2=tpe(11);
+const fmtqik=JSON.stringify({stat:'OK',data:[[roc(D1),'1','400,000,000,000','1','20,000.5','1'],[roc(D2),'1','500,000,000,000','1','20,100','1']]});
+const bfi=JSON.stringify({stat:'OK',data:[['自營商(自行買賣)','1','1','-5'],['投信','1','1','7'],['外資及陸資(不含外資自營商)','1','1','1,000'],['外資自營商','1','1','-200'],['合計','1','1','802']]});
+const margn=JSON.stringify({stat:'OK',tables:[{title:'信用交易統計',data:[['融資(交易單位)','1','1','1','1','8,000'],['融券(交易單位)','1','1','1','1','9'],['融資金額(仟元)','1','1','1','1','430,000,000']]},{title:'融資融券彙總',data:[]}]});
+const csv=['日期,商品名稱,身份別,a,b,c,d,e,f,g,h,i,j,多空未平倉口數淨額,k',`${D1.replace(/-/g,'/')},臺股期貨,外資及陸資,1,1,1,1,1,1,1,1,1,1,-90000,1`,`${D1.replace(/-/g,'/')},臺股期貨,投信,1,1,1,1,1,1,1,1,1,1,5,1`,`${D2.replace(/-/g,'/')},臺股期貨,外資及陸資,1,1,1,1,1,1,1,1,1,1,-80000,1`].join('\r\n');
+const marketRoutes=extra=>({FMTQIK:{body:fmtqik},BFI82U:{body:bfi},MI_MARGN:{body:margn},futContractsDateDown:{body:csv},...extra});
+test('market data: turnover, foreign net, margin and futures OI are parsed into date series',()=>{
+ const s=service({routes:marketRoutes()});const r=s.call({method:'refresh'});
+ assert.equal(r.ok,true);assert.deepEqual(r.marketErrors,[]);assert.equal(r.marketPending,0);
+ const m=s.content.market;
+ assert.deepEqual(m.volume,[[D1,400e9],[D2,500e9]]);
+ assert.deepEqual(m.foreignNet,[[D1,800],[D2,800]],'only rows starting with 外資 are summed');
+ assert.deepEqual(m.margin,[[D1,430e6],[D2,430e6]]);
+ assert.deepEqual(m.foreignFutOI,[[D1,-90000],[D2,-80000]]);
+ assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,0);
+ const calls=s.calls.length;s.call({method:'refresh'});
+ const again=s.calls.slice(calls);
+ assert.equal(again.filter(u=>u.includes('BFI82U')||u.includes('MI_MARGN')).length,0,'known days are not refetched');
+ assert.ok(again.filter(u=>u.includes('FMTQIK')).length<=2,'only the last two months are refreshed');
+ assert.equal(s.content.history&&typeof s.content.history,'object','price history kept alongside');
+});
+test('market data: blocked TWSE stops the run, keeps going later via a single backfill trigger',()=>{
+ let blocked=true;
+ const s=service({routes:marketRoutes({BFI82U:()=>blocked?{code:200,body:'<html>please wait</html>'}:{body:bfi}})});
+ const r=s.call({method:'refresh'});
+ assert.match(r.marketErrors[0].error,/證交所/);assert.ok(r.marketPending>0);
+ assert.equal(s.calls.filter(u=>u.includes('MI_MARGN')).length,0,'no further TWSE calls after a block');
+ s.call({method:'refresh'});
+ assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,1);
+ assert.equal(s.installed.find(t=>t.getHandlerFunction()==='backfillMarket').spec.minutes,10);
+ blocked=false;const b=s.c.backfillMarket();
+ assert.equal(b.pending,0);assert.equal(s.installed.filter(t=>t.getHandlerFunction()==='backfillMarket').length,0,'backfill removes itself when done');
+ assert.equal(s.content.market.foreignNet.length,2);
+});
+test('market data: old days with no data are remembered and not refetched',()=>{
+ const s=service({routes:marketRoutes({BFI82U:{body:JSON.stringify({stat:'很抱歉，沒有符合條件的資料!'})}})});
+ s.call({method:'refresh'});
+ assert.deepEqual(s.content.market.checkedEmpty.foreignNet,[D1,D2]);assert.deepEqual(s.content.market.foreignNet,[]);
+ const n=s.calls.length;s.call({method:'refresh'});
+ assert.equal(s.calls.slice(n).filter(u=>u.includes('BFI82U')).length,0);
+});
+test('market data: a run already in progress is skipped and prices still update',()=>{
+ const s=service({watch:[{code:'USX',market:'US'}],routes:marketRoutes({'/USX?':{body:yahoo(2,10)}})});
+ s.props.MARKET_FETCHING=String(Date.now());
+ const r=s.call({method:'refresh'});assert.equal(r.ok,true);assert.ok(s.content.history.USX);
+ assert.equal(s.calls.filter(u=>u.includes('FMTQIK')).length,0);
+ s.props.MARKET_FETCHING=String(Date.now()-7*60e3);s.call({method:'refresh'});
+ assert.ok(s.calls.some(u=>u.includes('FMTQIK')),'a stale guard older than 6 minutes is ignored');
+ assert.equal(s.props.MARKET_FETCHING,'0');
+});
+test('market data: futures failure is reported without losing TWSE series',()=>{
+ const s=service({routes:marketRoutes({futContractsDateDown:{code:500,body:''}})});
+ const r=s.call({method:'refresh'});assert.match(r.marketErrors[0].error,/期交所/);
+ assert.equal(s.content.market.volume.length,2);assert.deepEqual(s.content.market.foreignFutOI,[]);
+});

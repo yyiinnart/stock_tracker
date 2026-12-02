@@ -92,7 +92,7 @@ function renderMarketSettings(){
  <details class="instructions" ${connected?'':'open'}><summary>第一次設定市場資料服務</summary><ol class="setup-steps">
   <li><h3>建立專用 Google 專案</h3><p>另開一個新的 Apps Script 專案，不要覆蓋報價服務或同步服務。只需要 Code.gs。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copyMarketCode()">複製服務程式</button><button class="text-btn" onclick="downloadMarketCode()">下載 Code.gs</button></div><p id="marketCopyStatus" class="status-note" role="status"></p></li>
   <li><h3>設定驗證碼</h3><button class="btn" onclick="generateMarketToken()">產生新驗證碼</button><input id="generatedMarketToken" readonly aria-label="新產生的市場服務驗證碼" onclick="this.select()"><p>到「專案設定 → 指令碼屬性」新增 MARKET_TOKEN，值貼上驗證碼。不要貼進程式碼。</p></li>
-  <li><h3>授權並排程</h3><p>在編輯器上方選擇函式 installTriggers 並按「執行」，完成授權。它會建立每天 7 點與 15 點的自動更新（依專案時區），並立即抓第一次資料。</p></li>
+  <li><h3>授權並排程</h3><p>在編輯器上方選擇函式 installTriggers 並按「執行」，完成授權。它會建立每天 7 點與 21:30 的自動更新（依專案時區），並立即抓第一次資料。第一次會在背景分批補一年多的大盤資料，約 1–2 小時完成。</p></li>
   <li><h3>部署</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。複製 /exec 網址填到上方。電腦與手機各填一次。</p></li></ol></details>
  <details class="instructions"><summary>觀察與標籤門檻</summary><form class="market-settings-form" onsubmit="event.preventDefault();saveMarketSettings()">
   <label>大盤代號<input id="ms_index" value="${safeText(s.indexCode)}" placeholder="例：^TWII（留空則不顯示）"></label>

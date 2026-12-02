@@ -1,4 +1,4 @@
-# 市場觀測（P1）資料與行為
+# 市場觀測（P1＋P2）資料與行為
 
 - `market-core.js`：預設門檻、設定驗證、觀察清單推導、位階／乖離／標籤計算。node 與瀏覽器共用。
 - `market.js`：「市場」分頁、設定頁「市場資料」面板、服務連線與本機快取。
@@ -37,8 +37,28 @@
 - 方法：`info`、`setWatchlist`、`getMarket`、`refresh`。
 - 來源：Yahoo Finance chart API（非官方，2 年日線，優先使用還原權值價）。台股先試 `.TW` 再試 `.TWO`；都失敗時，上市標的改用證交所個股日成交資料（每次最多 3 檔，首次約 13 個月）。
 - 每檔保留最多 320 個交易日；不在清單內的代號保留 30 天後刪除。
-- `installTriggers()` 建立每天 7 點、15 點兩次排程（依 Apps Script 專案時區），並立即更新一次。
+- `installTriggers()` 建立每天 07:00 與 21:30 兩次排程（依 Apps Script 專案時區；07:00 補美股收盤，21:30 在證交所公布融資後），並立即更新一次。重新執行只會取代舊排程，不會重複。
+- 更新後版本：`refresh` 回應另有 `marketErrors`、`marketPending`。
+
+## 大盤資料（P2 風控溫度）
+
+`market.json` 新增 `market`（全市場公開資料，不含個人資訊）：
+
+| 欄位 | 內容 | 來源 | 單位 |
+|---|---|---|---|
+| `volume` | 集中市場成交金額 | 證交所 FMTQIK（每月一次請求） | 元 |
+| `foreignNet` | 外資現貨買賣超（「外資」開頭各列加總） | 證交所 BFI82U（每日一次請求） | 元 |
+| `margin` | 融資餘額（融資金額今日餘額，只有上市） | 證交所 MI_MARGN（每日一次請求） | 千元 |
+| `foreignFutOI` | 外資台指期多空未平倉口數淨額 | 期交所 futContractsDateDown（區間一次 CSV，Big5） | 口 |
+
+- 每個序列為 `[[YYYY-MM-DD, 數值], ...]`，保留最近 320 個交易日；回補範圍為今天往前 430 天。
+- 另有 `pending`（尚未補齊的過去交易日數）、`errors`、`checkedEmpty`（已確認沒有資料的日期，不再重抓）、`updatedAt`。
+- 證交所請求間隔 2 秒；遇到非 JSON 或非 200（被限流）就停止本次證交所請求，下次再試。
+- 網路請求在鎖外進行，只有合併寫檔時上鎖，抓資料期間 `getMarket` 不會被卡住。指令碼屬性 `MARKET_FETCHING` 防止兩個抓取同時進行（超過 6 分鐘視為過期）。
+- 首次回補：還有過去交易日沒補齊時，自動建立每 10 分鐘一次的 `backfillMarket` 排程，每次最多約 4.5 分鐘；補齊後自動刪除該排程。指令碼屬性 `MARKET_VOL_MONTHS` 記錄已抓過的月份。
+- 網頁按「立即重新抓取」時，大盤資料最多只抓 20 秒，其餘交給排程。
+- 當天的外資與融資資料在傍晚到晚上才公布，不計入 `pending`，由當天 21:30 或隔天 07:00 的排程補上。
 
 ## 驗證
 
-`tests/market.test.cjs`、`tests/market-server.test.cjs`（模擬 Yahoo／證交所／Drive）、`tests/market.browser.cjs`（連線、清單、首次抓取、快取、門檻、備份匯入、1440／768／390 版面）。尚未對真實 Yahoo／證交所端點與使用者的 Google 部署做端到端驗證。
+`tests/market.test.cjs`（含溫度、級距、再平衡）、`tests/market-server.test.cjs`（模擬 Yahoo／證交所／期交所／Drive，含大盤資料解析、限流、回補排程）、`tests/market.browser.cjs`（連線、清單、首次抓取、快取、門檻、備份匯入、1440／768／390 版面）。尚未對真實 Yahoo／證交所端點與使用者的 Google 部署做端到端驗證。
