@@ -519,3 +519,50 @@ body:has(#extraDialog[open] .audit-trade-form) #toast{visibility:hidden;transiti
   .temp-settings-form{grid-template-columns:1fr}
   .temp-weights,.temp-step-row{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* ===== 市場分頁工具列與設定頁分類（2026-12 UX 重整） ===== */
+.market-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;margin:0 0 16px}
+.market-toolbar .market-status{margin:0;align-items:center}
+.market-sep{color:var(--ink2);margin:0 2px}
+.market-toolbar .market-message{flex-basis:100%;margin:0}
+.market-more{position:relative}
+.market-more>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.market-more>summary::-webkit-details-marker{display:none}
+.market-more-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:flex;flex-direction:column;align-items:stretch;min-width:220px;padding:6px 14px;background:var(--panel);border:1px solid var(--line);border-radius:5px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.market-more-menu .text-btn{text-align:left;text-decoration:none;white-space:nowrap;min-height:44px}
+.market-more-menu .text-btn:disabled{opacity:.45;cursor:default}
+.temp-parts>summary,.temp-cash-list>summary{list-style:none;gap:8px;min-height:44px}
+.temp-parts>summary::-webkit-details-marker,.temp-cash-list>summary::-webkit-details-marker{display:none}
+.temp-parts>summary::before,.temp-cash-list>summary::before{content:'';flex:none;width:0;height:0;border-left:6px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent;transition:transform .15s}
+.temp-parts[open]>summary::before,.temp-cash-list[open]>summary::before{transform:rotate(90deg)}
+.temp-rebal h3{font-size:15px;margin:0 0 4px}
+.temp-rebal .temp-action{margin:4px 0 0;font-size:15px}
+.ratio-bar{position:relative;height:10px;border-radius:5px;background:var(--line);margin:14px 0 4px}
+.ratio-range{position:absolute;top:0;bottom:0;border-radius:5px;background:color-mix(in srgb,var(--loss) 40%,transparent);outline:1px solid color-mix(in srgb,var(--loss) 70%,transparent)}
+.ratio-bar i{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--bg);transform:translate(-50%,-50%)}
+.ratio-ticks{position:relative;height:16px;margin-bottom:12px;font-size:11px;color:var(--ink2)}
+.ratio-ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ratio-ticks span{max-width:100%}
+.temp-ticks span:first-child{transform:none}
+.settings-tabs{gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.settings-tabs::-webkit-scrollbar{display:none}
+.settings-links .settings-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;font-size:14px;border:1px solid var(--line);border-radius:5px;background:none;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.settings-links .settings-tab.on{color:var(--ink);background:var(--panel2);border-color:var(--ink2)}
+.settings-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#page-settings>.setting-row.is-off{display:none!important}
+.setting-block{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.setting-block>h3{font-size:15px;margin:0}
+.setting-block .market-settings-form,.setting-block .temp-settings-form{margin-top:10px}
+.setup-guide{margin-top:18px}
+.setting-block .status-note:empty,.setting-row .status-note:empty{display:none}
+.temp-step-row{align-items:center}
+.temp-step-head span{font-size:12px;color:var(--ink2)}
+.temp-steps .temp-step-row input,.temp-steps .temp-step-row select{width:100%;min-width:0}
+@media(max-width:640px){
+  .market-toolbar .market-actions{width:100%;flex-wrap:nowrap}
+  .market-toolbar .market-actions>.btn{flex:1}
+  .temp-steps .temp-step-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .temp-steps .temp-step-row select{grid-column:1/-1}
+  .temp-step-head span:last-child{display:none}
+  .settings-links .settings-tab{flex:0 0 auto;font-size:13px;padding:8px 12px}
+}

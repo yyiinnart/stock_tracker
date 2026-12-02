@@ -74,7 +74,7 @@ await page.evaluate(()=>{switchView('261101');setTab('plans');});assert.equal(aw
 const hosted=await context.newPage();hosted.on('pageerror',e=>errors.push(e.message));await hosted.goto(url+'/apps-script/Index.html');await hosted.locator('.position-name').first().waitFor();await hosted.close();
 assert.deepEqual(errors,[]);console.log('PASS: comparison, mobile layout, add preview, audit, quote-safe undo, backup/import/reload');
 // A stale page sees a fresh manifest; reload preserves data and changes the document URL.
-await page.evaluate(()=>setTab('settings'));
+await page.evaluate(()=>{setTab('settings');showSettingsPanel('updatePanel');});
 await page.evaluate(()=>checkAppUpdate(true));assert.match(await page.locator('#appUpdateStatus').innerText(),/最新版本/);assert.equal(await page.locator('#reloadUpdateBtn').isVisible(),false);
 await page.route('**/version.json?*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({version:'0123456789abcdef'})}));
 await page.evaluate(()=>checkAppUpdate(true));assert.equal(await page.locator('#reloadUpdateBtn').isVisible(),true);assert.equal(await page.locator('#appUpdateBanner').count(),1);

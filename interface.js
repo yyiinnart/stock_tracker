@@ -22,7 +22,18 @@ function showAnalysis(name){
   if(name==='compare')refreshComparison();
   if(name==='charts'){refreshAiPreview();if(typeof Chart!=='undefined')requestAnimationFrame(()=>renderCharts());}
 }
-function focusSetting(id){setTab('settings');const el=document.getElementById(id);el.scrollIntoView({block:'start',behavior:'instant'});el.focus({preventScroll:true});}
+function focusSetting(id){setTab('settings');showSettingsPanel(id);const el=document.getElementById(id);el.scrollIntoView({block:'start',behavior:'instant'});el.focus({preventScroll:true});}
+// Settings show one category at a time; the last one viewed is remembered for this browser session.
+const SETTINGS_PANEL_KEY='portfolio_settings_panel';
+function settingsPanels(){return [...document.querySelectorAll('#page-settings > .setting-row[id]')];}
+function showSettingsPanel(id){
+ const panels=settingsPanels();if(!panels.some(p=>p.id===id))id=panels[0]?.id;if(!id)return;
+ panels.forEach(p=>p.classList.toggle('is-off',p.id!==id));
+ document.querySelectorAll('.settings-tab').forEach(t=>{const on=t.dataset.panel===id;t.classList.toggle('on',on);t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});
+ try{sessionStorage.setItem(SETTINGS_PANEL_KEY,id);}catch{}
+}
+function restoreSettingsPanel(){let id='';try{id=sessionStorage.getItem(SETTINGS_PANEL_KEY)||'';}catch{}showSettingsPanel(id||'cloudPanel');}
+document.querySelector('.settings-tabs')?.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;const tabs=[...document.querySelectorAll('.settings-tab')],i=tabs.indexOf(document.activeElement);if(i<0)return;const n=tabs[(i+(e.key==='ArrowRight'?1:tabs.length-1))%tabs.length];showSettingsPanel(n.dataset.panel);n.focus();e.preventDefault();});
 openCloud=function(){focusSetting('cloudPanel');};
 openCompare=function(){analysisSection='compare';setTab('analy');};
 function refreshComparison(){
@@ -348,15 +359,17 @@ function purgeAllAudit(){
 }
 function purgeAuditRecords(ids){try{const plan=PortfolioCore.purge(data,audit,ids);if(!confirm(`永久刪除 ${plan.roots} 筆已撤銷紀錄及相關歷程，共 ${plan.removed} 筆？\n持倉數字不變，其餘交易仍可修改或撤銷。這項刪除無法復原。`))return;audit=plan.audit;save();persistNow();renderAuditPage();showToast(`已永久刪除 ${plan.removed} 筆紀錄`,null);}catch(e){alert(e.message);}}
 
-function renderSettings(){document.getElementById('quoteConnectionState').textContent=sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
+function renderSettings(){if(!document.querySelector('#page-settings > .setting-row.is-off'))restoreSettingsPanel();document.getElementById('quoteConnectionState').textContent=sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
 function chooseSetup(value){setupChoice=value;renderCloudSetup();}
 function savedPrivateUrl(){try{return localStorage.getItem('portfolio_private_url')||'';}catch{return '';}}
+let cloudFormOpen=false;
+function cloudNote(t){const el=document.getElementById('syncConnectionStatus')||document.getElementById('settingsCloudStatus');if(el)el.textContent=t;}
 function renderCloudSetup(){
  const connected=!!syncConnection,legacy=legacyCloudAvailable()&&!connected;
- document.getElementById('cloudSetupBody').innerHTML=`<div class="setup-status"><strong>${connected?'已連接 Google Drive 同步':legacy?'目前使用舊版 Google 私人頁面':'在原本網址啟用跨裝置同步'}</strong><p id="settingsCloudStatus">${safeText(document.getElementById('cloudState').textContent)}</p><p>電腦與手機都開啟相同的 GitHub 網址，填入同一組服務網址與驗證碼。持倉、快照及紀錄保存在你的 Google Drive。</p>${connected?`<p>最後同步：<span id="lastCloudTime">${safeText(cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未完成')}</span></p>`:''}</div>
+ document.getElementById('cloudSetupBody').innerHTML=`<div class="setup-status"><strong>${connected?'已連接 Google Drive 同步':legacy?'目前使用舊版 Google 私人頁面':'在原本網址啟用跨裝置同步'}</strong><p id="settingsCloudStatus">${safeText(document.getElementById('cloudState').textContent)}</p><p>電腦與手機都開啟相同的 GitHub 網址，填入同一組服務網址與驗證碼。持倉、快照及紀錄保存在你的 Google Drive。</p>${connected?`<p>最後同步：<span id="lastCloudTime">${safeText(cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未完成')}</span></p><div class="setup-actions"><button class="btn primary" type="button" onclick="syncCloud(true)">立即同步</button><button class="btn" type="button" onclick="cloudFormOpen=!cloudFormOpen;renderCloudSetup()">${cloudFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectDriveSync()">中斷連線</button></div>`:''}</div>
  ${legacy?'<p class="muted">如果要改用 GitHub 網址，先在此下載備份，再到 GitHub 網頁匯入並連接新服務。舊試算表不會自動搬移。</p>':''}
- <form class="private-link-form" onsubmit="event.preventDefault();connectDriveSync()"><label for="syncServiceUrl">同步服務網址</label><input id="syncServiceUrl" type="url" value="${safeText(syncConnection?.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" required><label for="syncServiceToken">同步驗證碼</label><input id="syncServiceToken" type="password" autocomplete="off" spellcheck="false" placeholder="${connected?'未變更網址時，可留空沿用已保存驗證碼':'貼上相同的 64 字元驗證碼'}"><p class="muted">驗證碼可讀寫你的同步資料，請自行保存並只交給自己的裝置。它不會包含在持倉備份內。</p><div class="setup-actions"><button id="connectDriveBtn" class="btn primary" type="submit">測試並儲存連線</button>${connected?'<button class="btn" type="button" onclick="syncCloud(true)">立即同步</button><button class="btn" type="button" onclick="disconnectDriveSync()">中斷連線</button>':''}</div><p id="syncConnectionStatus" class="status-note" role="status"></p></form>
- <details class="instructions" ${connected?'':'open'}><summary>第一次設定 Google 同步服務</summary><ol class="setup-steps">
+ ${connected&&!cloudFormOpen?'':`<form class="private-link-form" onsubmit="event.preventDefault();connectDriveSync()"><label for="syncServiceUrl">同步服務網址</label><input id="syncServiceUrl" type="url" value="${safeText(syncConnection?.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" required><label for="syncServiceToken">同步驗證碼</label><input id="syncServiceToken" type="password" autocomplete="off" spellcheck="false" placeholder="${connected?'未變更網址時，可留空沿用已保存驗證碼':'貼上相同的 64 字元驗證碼'}"><p class="muted">驗證碼可讀寫你的同步資料，請自行保存並只交給自己的裝置。它不會包含在持倉備份內。</p><div class="setup-actions"><button id="connectDriveBtn" class="btn primary" type="submit">測試並儲存連線</button>${connected?'<button class="btn" type="button" onclick="cloudFormOpen=false;renderCloudSetup()">取消</button>':''}</div><p id="syncConnectionStatus" class="status-note" role="status"></p></form>`}
+ <details class="instructions setup-guide" ${connected?'':'open'}><summary>${connected?'設定教學':'第一次設定 Google 同步服務'}</summary><ol class="setup-steps">
  <li><h3>備份目前資料</h3><button class="btn" onclick="exportJSON()">下載目前資料備份</button></li>
  <li><h3>建立專用 Google 專案</h3><p>不要覆蓋接案追蹤器或報價服務。只需要 Code.gs，不需要新增 Index.html。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copySetupFile('server')">複製服務程式</button><button class="text-btn" onclick="downloadSetupFile('server')">下載 Code.gs</button></div><p id="setupCopyStatus" class="status-note" role="status"></p><details class="instructions"><summary>無法複製時，展開程式內容</summary><select id="setupCodeType" onchange="showSetupCode()" aria-label="部署檔案"><option value="server">Code.gs</option></select><textarea id="setupCodePreview" readonly aria-label="部署程式內容" onclick="this.select()"></textarea></details></li>
  <li><h3>設定同步驗證碼</h3><button class="btn" onclick="generateSyncToken()">產生新驗證碼</button><input id="generatedSyncToken" readonly aria-label="新產生的同步驗證碼" onclick="this.select()"><p>複製並自行保存。到 Google 專案「專案設定 → 指令碼屬性」新增 SYNC_TOKEN，值貼上驗證碼並儲存。不要把驗證碼貼進程式碼。</p></li>
@@ -374,15 +387,15 @@ async function connectDriveSync(){
  const connection={url,token};await callDriveService(connection,'info');
  const changed=JSON.stringify(connection)!==JSON.stringify(syncConnection);
  if(changed){cloudMeta={revision:null,ack:null,syncedAt:null};saveDirty=true;persistNow();if(saveDirty)throw Error('本機無法保存設定，請先備份');}
- localStorage.setItem(SYNC_CONFIG_KEY,JSON.stringify(connection));syncConnection=connection;cloudConflict=null;cloudPaused=false;cloudStatus('連線成功 · 準備檢查雲端版本');renderCloudSetup();
+ localStorage.setItem(SYNC_CONFIG_KEY,JSON.stringify(connection));syncConnection=connection;cloudConflict=null;cloudPaused=false;cloudStatus('連線成功 · 準備檢查雲端版本');cloudFormOpen=false;renderCloudSetup();
  }catch(e){const el=document.getElementById('syncConnectionStatus');if(el)el.textContent='連線未儲存：'+e.message;return;}
  finally{cloudBusy=false;const button=document.getElementById('connectDriveBtn');if(button)button.disabled=false;}
  await syncCloud(true);
 }
 function disconnectDriveSync(){
- if(cloudBusy){document.getElementById('syncConnectionStatus').textContent='請等待同步完成後再中斷。';return;}
+ if(cloudBusy){cloudNote('請等待同步完成後再中斷。');return;}
  if(!confirm('中斷這台裝置的自動同步？本機及 Google Drive 資料都會保留。'))return;
- try{localStorage.removeItem(SYNC_CONFIG_KEY);}catch{document.getElementById('syncConnectionStatus').textContent='瀏覽器無法移除設定，請稍後再試。';return;}
+ try{localStorage.removeItem(SYNC_CONFIG_KEY);}catch{cloudNote('瀏覽器無法移除設定，請稍後再試。');return;}
  syncConnection=null;cloudConflict=null;clearTimeout(cloudTimer);cloudMeta={revision:null,ack:null,syncedAt:null};persistCloudMeta();cloudStatus(legacyCloudAvailable()?'已回到舊版 Google 同步':'僅此裝置 · 已中斷連線');renderCloudSetup();
 }
 

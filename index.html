@@ -399,7 +399,7 @@
     <div class="card" id="planCard"><div class="section-heading"><h2>排程</h2><div class="plan-tools"><div class="seg plan-kind" id="planKind" role="group" aria-label="排程類型"></div><button type="button" class="mini-btn" onclick="openPlanAdd()">＋ 新增</button></div></div><div id="planList"></div></div>
 </section>
   <section class="page" id="page-settings">
-    <nav class="settings-links" aria-label="設定分類"><button class="btn" onclick="focusSetting('cloudPanel')">跨裝置同步</button><button class="btn" onclick="focusSetting('quotePanel')">報價來源</button><button class="btn" onclick="focusSetting('marketPanel')">市場資料</button><button class="btn" onclick="focusSetting('backupPanel')">備份與還原</button></nav>
+    <nav class="settings-links settings-tabs" role="tablist" aria-label="設定分類"><button class="settings-tab" role="tab" data-panel="cloudPanel" onclick="showSettingsPanel('cloudPanel')">同步</button><button class="settings-tab" role="tab" data-panel="quotePanel" onclick="showSettingsPanel('quotePanel')">報價</button><button class="settings-tab" role="tab" data-panel="marketPanel" onclick="showSettingsPanel('marketPanel')">市場資料</button><button class="settings-tab" role="tab" data-panel="backupPanel" onclick="showSettingsPanel('backupPanel')">備份</button><button class="settings-tab" role="tab" data-panel="updatePanel" onclick="showSettingsPanel('updatePanel')">程式更新</button></nav>
     <section class="card setting-row" id="cloudPanel" tabindex="-1"><div><h2>跨裝置同步</h2><p class="muted">電腦與手機共用持倉、快照、筆記和操作紀錄。</p></div><div id="cloudSetupBody"></div></section>
     <section class="card setting-row" id="quotePanel" tabindex="-1"><div><h2>報價來源</h2><p class="muted">從 Google Sheet 讀取股價與匯率。這項連線不會同步你的持倉。</p></div><div><p id="quoteConnectionState"></p><button class="btn" onclick="openSync()" id="syncCfgBtn">設定報價連線</button><p class="muted">設定後回到持倉頁，按「更新報價」。資料仍以來源提供的報價時間為準。</p></div></section>
     <section class="card setting-row" id="marketPanel" tabindex="-1"><div><h2>市場資料</h2><p class="muted">位階與標籤使用的歷史價格。另一個獨立的 Google 服務，不讀取持倉金額。</p></div><div id="marketSetupBody"></div></section>
@@ -417,7 +417,7 @@
           <button class="mini-btn" onclick="exportXLSX()" title="匯出 Excel">匯出 Excel</button>
           <input type="file" id="importFile" accept="application/json,.json" style="display:none" onchange="importJSON(this)">
         </div><p class="muted">備份提醒天數只作用於此裝置。匯入會取代此裝置資料，請先保存備份。</p></div></section>
-    <section class="card setting-row" id="updatePanel"><div><h2>程式更新</h2><p class="muted">檢查網頁新版本，保留這台裝置的持倉、快照及操作紀錄。</p></div><div><p id="appVersionLabel" class="muted"></p><div class="setup-actions"><button class="btn" id="checkUpdateBtn" onclick="checkAppUpdate(true)">檢查更新</button><button class="btn primary" id="reloadUpdateBtn" onclick="reloadAppUpdate()" hidden>保存並重新載入新版</button></div><p id="appUpdateStatus" role="status" class="status-note"></p></div></section>
+    <section class="card setting-row" id="updatePanel" tabindex="-1"><div><h2>程式更新</h2><p class="muted">檢查網頁新版本，保留這台裝置的持倉、快照及操作紀錄。</p></div><div><p id="appVersionLabel" class="muted"></p><div class="setup-actions"><button class="btn" id="checkUpdateBtn" onclick="checkAppUpdate(true)">檢查更新</button><button class="btn primary" id="reloadUpdateBtn" onclick="reloadAppUpdate()" hidden>保存並重新載入新版</button></div><p id="appUpdateStatus" role="status" class="status-note"></p></div></section>
   </section>
 </div>
 

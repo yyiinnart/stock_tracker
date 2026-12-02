@@ -33,6 +33,10 @@ await page.locator('[data-page=market]').click();await page.locator('.market-row
 assert.deepEqual(calls.slice(-3),['setWatchlist','refresh','getMarket']);assert.deepEqual(watch,[{code:'AAA',market:'TW'},{code:'USX',market:'US'}]);
 const aaa=await page.locator('.market-row[data-code=AAA]').innerText();assert.match(aaa,/測試股票/);assert.match(aaa,/價值區/);assert.match(aaa,/低檔/);assert.match(aaa,/MA100/);
 assert.match(await page.locator('.market-row[data-code=USX]').innerText(),/Yahoo HTTP 429/);assert.match(await page.locator('.market-status').innerText(),/1 檔更新失敗/);
+// Page order: toolbar (status + actions), temperature card, list. No separate status card.
+assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.slice(0,3).map(e=>e.className)),['market-toolbar','card market-temp-card','card']);
+assert.equal(await page.locator('.market-status-card').count(),0);assert.match(await page.locator('.market-toolbar').innerText(),/大盤資料至/);
+await page.locator('.market-more > summary').click();assert.equal(await page.getByRole('button',{name:/請服務重新抓取/}).isVisible(),true);await page.locator('.market-more > summary').click();
 // Temperature card sits above the list; without an index code the index part is reported missing.
 assert.equal(await page.locator('#marketBody > .card').first().evaluate(e=>e.classList.contains('market-temp-card')),true);
 const temp=await page.locator('.market-temp-card').innerText();assert.match(temp,/風控溫度/);assert.match(temp,/缺 大盤位階（設定頁填大盤代號）/);assert.match(temp,/\d+\s*(偏冷・可加碼|正常|過熱・暫停加碼)/);
@@ -42,8 +46,15 @@ await page.locator('.temp-cash-list summary').first().click();await page.locator
 assert.match(await page.locator('.market-temp-card').innerText(),/100\.0%/);assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),[]);
 await page.locator('.temp-cash input').check();assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),['c']);assert.match(await page.locator('.market-temp-card').innerText(),/54\.2%/);
 await page.locator('.market-temp-card [aria-controls=tempHelp]').click();assert.equal(await page.locator('#tempHelp').isVisible(),true);
+// Settings show one category at a time; the gear on the card opens the market panel.
+await page.locator('.market-temp-card [aria-label=溫度與再平衡設定]').click();
+assert.equal(await page.locator('#marketPanel').isVisible(),true);assert.equal(await page.locator('#cloudPanel').isVisible(),false);assert.equal(await page.locator('.settings-tab.on').innerText(),'市場資料');
+assert.equal(await page.locator('#marketSetupBody details').count(),1,'only the tutorial is collapsible');assert.equal(await page.locator('#marketServiceUrl').count(),0,'connected: form hidden');
+await page.locator('#marketSetupBody').getByRole('button',{name:'修改連線'}).click();assert.equal(await page.locator('#marketServiceUrl').inputValue(),serviceUrl);await page.locator('#marketSetupBody').getByRole('button',{name:'取消'}).click();
+await page.locator('.settings-tab[data-panel=backupPanel]').click();assert.equal(await page.locator('#backupPanel').isVisible(),true);assert.equal(await page.locator('#marketPanel').isVisible(),false);
+await page.reload();await page.evaluate(()=>setTab('settings'));assert.equal(await page.locator('.settings-tab.on').innerText(),'備份','last category is remembered');
 // Temperature settings: invalid range refused, floor change saved and shown.
-await page.evaluate(()=>focusSetting('marketPanel'));await page.locator('.temp-settings-form').evaluate(f=>f.closest('details').open=true);
+await page.evaluate(()=>focusSetting('marketPanel'));
 await page.locator('#ts_lo_0').fill('99');await page.locator('#ts_hi_0').fill('10');await page.getByRole('button',{name:'儲存溫度設定'}).click();assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/✗/);
 await page.locator('#ts_lo_0').fill('90');await page.locator('#ts_hi_0').fill('100');await page.locator('#ts_floor').fill('20000');await page.getByRole('button',{name:'儲存溫度設定'}).click();
 assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/已儲存/);assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),20000);
@@ -53,7 +64,7 @@ const before=calls.length;await page.reload();await page.locator('[data-page=mar
 // Unchanged watchlist does not resend; manual read only fetches.
 await page.getByRole('button',{name:'讀取最新資料'}).click();await page.waitForFunction(n=>window.__n===undefined&&document.querySelector('.market-status'),null);await page.waitForTimeout(200);assert.deepEqual(calls.slice(before),['getMarket']);
 // Threshold editing: invalid input is refused, valid input persists, syncs into backups.
-await page.evaluate(()=>focusSetting('marketPanel'));await page.locator('.market-settings-form').evaluate(f=>f.closest('details').open=true);
+await page.evaluate(()=>focusSetting('marketPanel'));
 await page.locator('#ms_bands').fill('40, 20, 60, 80');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/✗ 位階分級/);
 await page.locator('#ms_bands').fill('10, 30, 70, 90');await page.locator('#ms_extra').fill('1234, ABC');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/已儲存/);
 await page.evaluate(()=>persistNow());await page.reload();assert.deepEqual(await page.evaluate(()=>marketSettings.position.bands),[10,30,70,90]);assert.deepEqual(await page.evaluate(()=>marketWatchlist().map(i=>i.code)),['AAA','USX','1234','ABC']);
