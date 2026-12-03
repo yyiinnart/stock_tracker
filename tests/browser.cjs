@@ -64,6 +64,7 @@ await page.locator('#hbody .position-actions [aria-label=減碼]').first().click
 const firstHolding=await page.locator('#hbody tr').first().boundingBox();assert.ok(firstHolding.y+firstHolding.height<=await page.evaluate(()=>innerHeight-60));
 assert.notEqual(await page.locator('#hbody tr').first().locator('td').nth(3).evaluate(el=>getComputedStyle(el).display),'none');
 await page.locator('.sync-entry').click();await page.getByText('第一次設定 Google 同步服務',{exact:true}).waitFor();
+await page.waitForFunction(()=>globalThis.CLOUD_INSTALL_FILES);   // setup-assets.js loads when the settings panel opens (2026-12-03)
 assert.equal(await page.evaluate(()=>setupFile('server').includes('function doGet')),true);
 assert.equal(await page.evaluate(()=>setupFile('page').includes('src="interface.js"')),false);
 const codeDownload=page.waitForEvent('download');await page.evaluate(()=>downloadSetupFile('page'));assert.ok(fs.readFileSync(await (await codeDownload).path(),'utf8').includes('function renderCloudSetup'));

@@ -12,11 +12,11 @@
 - `version: 1`、`indexCode`、`extraWatch`
 - `position`：`lookback`（120–500）、`bands`（4 個遞增門檻）
 - `labels`：`valueMaxPosition`、`heatMinPosition`、`heatMinReturn20`、`heatMinVolRatio`、`valueMaxPremium`、`premiumWarn`
-- `rebalance`：`base: 'total'`、`cashFloor`（禁買令金額，預設 500,000）、`cashFloorCurrency`、`cashIds`（計入再平衡的現金部位 `_id`；`null`＝全部）
+- `rebalance`：`base: 'total'`、`cashFloor`（禁買令金額；新資料預設 0，2026-12-03 前存的設定沿用 500,000）、`cashFloorCurrency`、`cashIds`（計入再平衡的現金部位 `_id`；`null`＝全部）
 - `temperature`：`weights`（index／foreign／margin／volume）、`window`、`minWindow`、`steps`（溫度級距，見下方「介面」）
 - `us`：`indexCode`、`vixCode`（P3 美股溫度，空字串＝不顯示）
 
-舊備份沒有 `market` 時使用預設值；本機存的設定無效時改用預設值，頁面不中斷。匯入無效設定會被拒絕。
+沒有 `market` 的資料（新使用者、市場模組之前的備份）使用中性預設；已有 `market` 的資料，缺的欄位用當時的預設（500,000、不對稱級距）補，存過的值不變。本機存的設定無效時改用預設值，頁面不中斷。匯入無效設定會被拒絕。
 
 只存在此瀏覽器的 localStorage：
 
@@ -91,11 +91,13 @@
 
 **風控溫度卡**
 - 溫度 0–100、級距與模式（偏冷・可加碼／正常／過熱・暫停加碼）、刻度條；「四項指標」展開看各子分數與實際權重。缺項時權重分給其他項並標示。
-- 預設級距不對稱（使用者長期投入、很少出場）：≤30 → 90–100%（加碼）；30–60 → 85–95%；60–80 → 80–95%；>80 → 80–90%（暫停加碼）。
+- 新資料的預設級距（2026-12-03 起，中性）：≤20 → 90–100%（加碼）；20–40 → 80–90%；40–60 → 70–80%；60–80 → 60–70%；>80 → 50–60%（暫停加碼）。
+- 2026-12-03 前存的設定沿用不對稱級距（長期投入、很少出場）：≤30 → 90–100%（加碼）；30–60 → 85–95%；60–80 → 80–95%；>80 → 80–90%（暫停加碼）。「恢復預設」會改成新的中性預設。
+- 用語：區間與門檻都是「依設定」，介面不寫「建議持股」；計算說明註明不是投資建議。
 - 再平衡試算：持股比例＝股票市值 ÷（股票市值＋計入的現金）。債券類持倉算在股票市值內（使用者 12/03 確認不分開），貸款不計。
 - `cashIds` 由卡片底部「計入的現金帳戶」勾選；新增現金帳戶在 `cashIds` 為陣列時預設不計入。
 - 禁買令 `cashFloor` 只限制可動用加碼金額，不影響比例；建議減碼不受限制。
-- 遷移：P2 第一版存進備份的舊級距（20/40/60/80/100 對稱）視為未自訂，改用新預設；`rebalance` 沒有 `cashIds` 且 `cashFloor` 為 0 時視為舊預設，改成 500,000。
+- 遷移：P2 第一版存進備份的舊級距（20/40/60/80/100 對稱）視為未自訂，改用不對稱級距；`rebalance` 沒有 `cashIds` 且 `cashFloor` 為 0 時視為舊預設，改成 500,000。這兩段只作用在已有 `market` 的資料；新資料存檔後一定帶 `cashIds`，不會被遷移。
 
 **分組熱力圖（P3）**
 - 每組一區，組別順序＝觀察標的的分組順序（`MarketCore.groupOrder`），隱藏的標的不列入。
@@ -115,3 +117,18 @@
 **展示模式**：溫度卡、再平衡、熱力圖中的金額一律遮蓋；百分比、位階、溫度、收盤價照常顯示。
 
 驗證：`tests/market.test.cjs`（含 P3 熱力圖與美股溫度）、`tests/heatmap.browser.cjs`（熱力圖分組、顏色、權重、切換、跳轉；美股溫度設定（不重複列標的）；390 版面）。
+
+## 持倉頁位階小點（2026-12-03）
+
+- 持倉表代碼旁的小圓點，顏色同熱力圖（位階分級）；滑過顯示「位階 n・分級」。點一下切到市場分頁並標示該列，不會打開持倉詳情。
+- 沒有市場快取、歷史不滿 120 日、現金與貸款不顯示；讀取最新資料後自動更新。展示模式不影響（位階不是金額）。
+- 程式：`market.js` 的 `marketDotHtml`、`openMarketRow`、`refreshHoldingDots`；`interface.js` 持倉列呼叫。測試：`tests/family.browser.cjs`。
+
+## 報價（getQuotes，2026-12-03）
+
+- 方法：`{token, method:'getQuotes'}`，回傳格式與舊報價服務相同：`{ok, prices:{code:{price,fx}}, fxUSD, updated}`，另加 `source:'googlefinance'`、`fallback`（改用收盤價的代號）、`missing`（抓不到的代號）。
+- 來源：服務在 `StockTracker Market` 資料夾建一張 Google 試算表「StockTracker Market Quotes」（ID 存在 Script Property `MARKET_QUOTE_SHEET_ID`），每個觀察代號一列 `GOOGLEFINANCE("TPE:代號","price")` 或 `GOOGLEFINANCE("代號","price")`，第一列是 `CURRENCY:USDTWD`。指數（`RAW`）不報價。
+- 只在觀察清單變動時重寫試算表（`MARKET_QUOTE_SIG`）；剛重寫時公式還在算，等 4 秒再讀一次。
+- 公式抓不到的代號：先用 Yahoo `meta.regularMarketPrice`（未還原的最新價，`.TW` 再 `.TWO`），再用證交所當月日成交最後一筆收盤（每次最多 3 檔）；這些價格帶 `close:true`、`date`、`source`。**不會**拿歷史資料裡的還原權值價當現價。
+- 前端：`設定 → 報價 → 設定報價連線` 勾選「使用市場資料服務的報價」，選擇存在這台裝置（`portfolio_quote_source`）。要求報價前先送觀察清單（`syncMarketWatchlist`，沒變就不送）。更新後若有收盤價或抓不到的代號，以提示列出；抓不到的保留舊價。
+- 權限：服務多用到 Google 試算表；更新 Code.gs 後要在編輯器執行一次 `installTriggers` 完成授權，再「管理部署 → 新版本」。

@@ -15,7 +15,7 @@
   position:{lookback:250,bands:[20,40,60,80]},
   labels:{valueMaxPosition:30,valueMaxPremium:0.3,heatMinPosition:70,heatMinReturn20:15,heatMinVolRatio:1.5,premiumWarn:1},
   // cashIds: null = every cash row counts; an array lists the cash rows (by _id) that may be invested.
-  rebalance:{base:'total',cashFloor:500000,cashFloorCurrency:'TWD',cashIds:null},
+  rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null},
   temperature:defaultTemperature(),
   // US zone: an index-like code (e.g. a broad ETF) and a volatility index; both user-set, empty = off.
   us:{indexCode:'',vixCode:''}
@@ -25,10 +25,14 @@
  function defaultTemperature(){return {
   weights:{index:30,foreign:25,margin:25,volume:20},
   window:250,minWindow:60,
-  // Asymmetric by design (2026-12 backtest): cold readings sat near real lows, while hot
-  // readings mostly kept rising. Cold = add; hot = pause adding, never a deep cut.
-  steps:[{max:30,equity:[90,100],mode:'add'},{max:60,equity:[85,95],mode:'normal'},{max:80,equity:[80,95],mode:'normal'},{max:100,equity:[80,90],mode:'pause'}]
+  // New data gets a plain symmetric ladder; every user tunes it in settings.
+  steps:[{max:20,equity:[90,100],mode:'add'},{max:40,equity:[80,90],mode:'normal'},{max:60,equity:[70,80],mode:'normal'},{max:80,equity:[60,70],mode:'normal'},{max:100,equity:[50,60],mode:'pause'}]
  };}
+ // Settings saved before 2026-12-03 filled missing values from these; existing data keeps them.
+ // Asymmetric by design (2026-12 backtest): cold readings sat near real lows, while hot
+ // readings mostly kept rising. Cold = add; hot = pause adding, never a deep cut.
+ const SAVED_STEPS=[{max:30,equity:[90,100],mode:'add'},{max:60,equity:[85,95],mode:'normal'},{max:80,equity:[80,95],mode:'normal'},{max:100,equity:[80,90],mode:'pause'}];
+ const SAVED_CASH_FLOOR=500000;
  const STEP_MODES=['add','normal','pause'];
  // The first P2 build saved this default into backups; treat it as "not customised".
  const LEGACY_STEPS=JSON.stringify([{max:20,equity:[90,100]},{max:40,equity:[80,90]},{max:60,equity:[70,80]},{max:80,equity:[60,70]},{max:100,equity:[50,60]}]);
@@ -88,11 +92,14 @@
  }
  // Missing sections from older versions fall back to defaults; existing values are kept.
  function normalize(value){
+  // No market section yet (new user, or a backup from before the module): neutral defaults.
   if(value==null)return defaults();
+  // Existing settings fill gaps from the values that applied when they were saved.
   const d=defaults(),v=JSON.parse(JSON.stringify(value));
+  d.rebalance.cashFloor=SAVED_CASH_FLOOR;d.temperature.steps=JSON.parse(JSON.stringify(SAVED_STEPS));
   const t=v.temperature||{};
   // Before the P2 screen existed nobody could set the floor, so a stored 0 is the old default.
-  if(v.rebalance&&!('cashIds' in v.rebalance)&&v.rebalance.cashFloor===0)v.rebalance.cashFloor=d.rebalance.cashFloor;
+  if(v.rebalance&&!('cashIds' in v.rebalance)&&v.rebalance.cashFloor===0)v.rebalance.cashFloor=SAVED_CASH_FLOOR;
   const out={...d,...v,position:{...d.position,...(v.position||{})},labels:{...d.labels,...(v.labels||{})},rebalance:{...d.rebalance,...(v.rebalance||{})},us:{...d.us,...(v.us||{})},
    temperature:{...d.temperature,...t,weights:{...d.temperature.weights,...(t.weights||{})},steps:Array.isArray(t.steps)&&JSON.stringify(t.steps)!==LEGACY_STEPS?t.steps:d.temperature.steps}};
   out.extraWatch=Array.isArray(out.extraWatch)?out.extraWatch:[];

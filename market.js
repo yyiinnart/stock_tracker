@@ -18,25 +18,37 @@ async function callMarketService(method,extra={},connection=marketConnection,tim
  }catch(e){if(e.name==='AbortError')throw Error('市場服務連線逾時，請稍後再試');throw e;}finally{clearTimeout(timer);}
 }
 function marketWatchlist(){return MarketCore.watchlist(data,marketSettings);}
+// Sends the watchlist only when it changed since the last send; returns true when it did.
+async function syncMarketWatchlist(list=marketWatchlist()){
+ const sig=MarketCore.signature(list);
+ let stored='';try{stored=localStorage.getItem(MARKET_SIG_KEY)||'';}catch{}
+ if(sig===stored)return false;
+ await callMarketService('setWatchlist',{items:list.map(({code,market})=>({code,market}))});
+ try{localStorage.setItem(MARKET_SIG_KEY,sig);}catch{}
+ return true;
+}
+/* Quotes from the market service's GOOGLEFINANCE sheet (2026-12-03): same shape as the old quote
+   service, so syncPrices() treats both alike. Codes the sheet cannot price come back marked close:true. */
+async function fetchMarketQuotes(){
+ await syncMarketWatchlist();
+ const r=await callMarketService('getQuotes',{},marketConnection,90000);
+ if(!r.prices||typeof r.prices!=='object')throw Error('市場服務沒有回傳報價');
+ return r;
+}
 async function loadMarket({refresh=false}={}){
  if(marketBusy)return;
  if(!marketConnection){marketMessage='尚未設定市場資料來源。';renderMarketPage();return;}
  marketBusy=true;marketMessage=refresh?'正在請服務重新抓取資料，可能需要一分鐘…':'讀取中…';renderMarketPage();
  try{
-  const list=marketWatchlist(),sig=MarketCore.signature(list);
-  let stored='';try{stored=localStorage.getItem(MARKET_SIG_KEY)||'';}catch{}
-  if(sig!==stored){
-   await callMarketService('setWatchlist',{items:list.map(({code,market})=>({code,market}))});
-   try{localStorage.setItem(MARKET_SIG_KEY,sig);}catch{}
-   if(list.some(i=>!marketCache?.history?.[i.code]))refresh=true;
-  }
+  const list=marketWatchlist();
+  if(await syncMarketWatchlist(list)&&list.some(i=>!marketCache?.history?.[i.code]))refresh=true;
   if(refresh)await callMarketService('refresh',{},marketConnection,150000);
   const r=await callMarketService('getMarket');
   marketCache={...MarketCore.validateCache(r.market),fetchedAt:new Date().toISOString()};
   try{localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(marketCache));}catch{marketMessage='資料已讀取，但此瀏覽器無法快取。';}
   marketMessage=marketMessage.startsWith('資料已讀取')?marketMessage:'';
  }catch(e){marketMessage='讀取失敗：'+e.message+'。目前顯示上次快取的資料。';}
- finally{marketBusy=false;renderMarketPage();}
+ finally{marketBusy=false;renderMarketPage();refreshHoldingDots();}
 }
 const signed=(n,d=1)=>n==null||!Number.isFinite(n)?'—':(n>0?'+':'')+n.toFixed(d)+'%';
 const marketDate=s=>s?s.slice(5).replace('-','/'):'—';
@@ -195,7 +207,7 @@ const ntd=n=>'NT$ '+(typeof privacyMask!=='undefined'&&privacyMask?MASK:Math.rou
 let marketHelpOpen=false;
 function toggleMarketHelp(){marketHelpOpen=!marketHelpOpen;renderMarketPage();}
 function tempScaleHtml(t,steps){
- let from=0;const segs=steps.map(st=>{const w=st.max-from,html=`<span class="temp-seg is-${st.mode||'normal'}" style="width:${w}%" title="${from}–${st.max}：建議持股 ${st.equity[0]}–${st.equity[1]}%"></span>`;from=st.max;return html;}).join('');
+ let from=0;const segs=steps.map(st=>{const w=st.max-from,html=`<span class="temp-seg is-${st.mode||'normal'}" style="width:${w}%" title="${from}–${st.max}：設定持股 ${st.equity[0]}–${st.equity[1]}%"></span>`;from=st.max;return html;}).join('');
  const v=t.value==null?null:Math.max(0,Math.min(100,t.value));
  return `<div class="temp-scale" role="img" aria-label="${v==null?'溫度無法計算':'溫度 '+v.toFixed(0)}">${segs}${v==null?'':`<i style="left:${v}%"></i>`}</div><div class="temp-ticks"><span style="left:0">0</span>${steps.map(st=>`<span style="left:${st.max}%">${st.max}</span>`).join('')}</div>`;
 }
@@ -207,23 +219,23 @@ function rebalanceHtml(t){
  const picked=split.cashRows.filter(c=>c.included).length;
  if(!r)return `<div class="temp-rebal"><h3>再平衡試算</h3><p class="muted">沒有股票或計入的現金，無法試算。</p>${cashList?`<details class="temp-cash-list"><summary>計入的現金帳戶（${picked}／${split.cashRows.length}）</summary>${cashList}</details>`:''}</div>`;
  const floor=s.rebalance.cashFloor;let action;
- if(r.action==='add')action=`低於建議下緣，可加碼約 <b>${ntd(r.amount)}</b>`+(r.limited?`<span class="temp-note">受禁買令限制：保留 ${ntd(floor)} 現金，還差 ${ntd(r.shortfall)} 才到下緣</span>`:'');
- else if(r.action==='pause')action=`過熱，暫停加碼<span class="temp-note">距建議下緣差 ${ntd(r.toLow)}，降溫後再考慮</span>`;
- else if(r.action==='trim')action=`高於建議上緣約 <b>${ntd(r.amount)}</b>`;
- else action='在建議區間內，維持即可';
- if(r.action==='add'&&r.floorHit)action=`低於建議下緣，但現金已不高於禁買令 ${ntd(floor)}，暫不加碼`;
+ if(r.action==='add')action=`低於設定下緣，可加碼約 <b>${ntd(r.amount)}</b>`+(r.limited?`<span class="temp-note">受禁買令限制：保留 ${ntd(floor)} 現金，還差 ${ntd(r.shortfall)} 才到下緣</span>`:'');
+ else if(r.action==='pause')action=`過熱，依設定暫停加碼<span class="temp-note">距設定下緣差 ${ntd(r.toLow)}，降溫後再考慮</span>`;
+ else if(r.action==='trim')action=`高於設定上緣約 <b>${ntd(r.amount)}</b>`;
+ else action='在設定區間內，維持即可';
+ if(r.action==='add'&&r.floorHit)action=`低於設定下緣，但現金已不高於禁買令 ${ntd(floor)}，暫不加碼`;
  const cur=Math.max(0,Math.min(100,r.current));
  return `<div class="temp-rebal"><h3>再平衡試算</h3>
   <p class="temp-action is-${r.action}">${action}</p>
-  <div class="ratio-bar" role="img" aria-label="目前持股 ${r.current.toFixed(1)}%，建議 ${r.equity[0]} 到 ${r.equity[1]}%"><span class="ratio-range" style="left:${r.equity[0]}%;width:${r.equity[1]-r.equity[0]}%"></span><i style="left:${cur}%"></i></div>
-  <div class="ratio-ticks"><span style="left:${Math.min(85,Math.max(15,(r.equity[0]+r.equity[1])/2))}%">建議 ${r.equity[0]}–${r.equity[1]}%</span></div>
-  <div class="temp-ratio"><div><small>目前持股比例</small><b>${r.current.toFixed(1)}%</b></div><div><small>建議區間</small><b>${r.equity[0]}–${r.equity[1]}%</b></div><div><small>股票市值</small><b>${ntd(split.stockValue)}</b></div><div><small>計入現金</small><b>${ntd(split.cash)}</b></div></div>
+  <div class="ratio-bar" role="img" aria-label="目前持股 ${r.current.toFixed(1)}%，設定區間 ${r.equity[0]} 到 ${r.equity[1]}%"><span class="ratio-range" style="left:${r.equity[0]}%;width:${r.equity[1]-r.equity[0]}%"></span><i style="left:${cur}%"></i></div>
+  <div class="ratio-ticks"><span style="left:${Math.min(85,Math.max(15,(r.equity[0]+r.equity[1])/2))}%">設定 ${r.equity[0]}–${r.equity[1]}%</span></div>
+  <div class="temp-ratio"><div><small>目前持股比例</small><b>${r.current.toFixed(1)}%</b></div><div><small>設定區間</small><b>${r.equity[0]}–${r.equity[1]}%</b></div><div><small>股票市值</small><b>${ntd(split.stockValue)}</b></div><div><small>計入現金</small><b>${ntd(split.cash)}</b></div></div>
   <details class="temp-cash-list"><summary>計入的現金帳戶（${picked}／${split.cashRows.length}）・禁買令 ${ntd(floor)}</summary>${cashList||'<p class="muted">持倉中沒有現金類別。</p>'}<p class="muted">只勾選願意拿來投資的帳戶。禁買令金額在設定頁修改。</p></details>
  </div>`;
 }
 function temperatureCardHtml(){
  const s=marketSettings,t=MarketCore.marketTemperature(marketCache,s),steps=s.temperature.steps;
- const help=`<p class="muted temp-help" id="tempHelp" ${marketHelpOpen?'':'hidden'}>四項指標各自換算成「在自己近 ${s.temperature.window} 個交易日中的百分位」，再依權重加權平均：大盤位階、外資動向（現貨 20 日累計＋期貨未平倉）、融資 20 日變化、成交量比。缺資料的項目權重會分給其他項。回測顯示偏冷（低溫）多出現在回檔低點附近；過熱常持續很久，所以只建議暫停加碼、不建議大幅減碼。持股比例以「股票市值 ÷（股票＋計入現金）」計算，債券類持倉算在股票內，貸款不計。僅供參考，不會修改持倉。</p>`;
+ const help=`<p class="muted temp-help" id="tempHelp" ${marketHelpOpen?'':'hidden'}>四項指標各自換算成「在自己近 ${s.temperature.window} 個交易日中的百分位」，再依權重加權平均：大盤位階、外資動向（現貨 20 日累計＋期貨未平倉）、融資 20 日變化、成交量比。缺資料的項目權重會分給其他項。回測顯示偏冷（低溫）多出現在回檔低點附近；過熱常持續很久，所以預設只暫停加碼、不大幅減碼。持股比例以「股票市值 ÷（股票＋計入現金）」計算，債券類持倉算在股票內，貸款不計。區間與門檻都依你的設定計算，僅供參考，不是投資建議，也不會修改持倉。</p>`;
  const head=`<div class="section-heading"><h2>風控溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${marketHelpOpen}" aria-controls="tempHelp" onclick="toggleMarketHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h2><button class="icon-action" title="溫度與再平衡設定" aria-label="溫度與再平衡設定" onclick="openMarketSettings('marketTempBlock')">${SLIDERS_ICON}</button></div>`;
  if(!marketCache?.market||t.value==null)return `<div class="card market-temp-card">${head}${help}<p class="muted">${marketCache?.market?'大盤資料不足，暫時無法計算溫度。':'尚未取得大盤資料。按「讀取最新資料」，或等服務排程更新。'}</p></div>`;
  const notes=[];
@@ -270,8 +282,10 @@ function renderMarketSettings(){
  const tutorial=`<details class="instructions setup-guide" ${connected?'':'open'}><summary>${connected?'設定教學':'第一次設定市場資料服務'}</summary><ol class="setup-steps">
   <li><h3>建立專用 Google 專案</h3><p>另開一個新的 Apps Script 專案，不要覆蓋報價服務或同步服務。只需要 Code.gs。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copyMarketCode()">複製服務程式</button><button class="text-btn" onclick="downloadMarketCode()">下載 Code.gs</button></div><p id="marketCopyStatus" class="status-note" role="status"></p></li>
   <li><h3>設定驗證碼</h3><button class="btn" onclick="generateMarketToken()">產生新驗證碼</button><input id="generatedMarketToken" readonly aria-label="新產生的市場服務驗證碼" onclick="this.select()"><p>到「專案設定 → 指令碼屬性」新增 MARKET_TOKEN，值貼上驗證碼。不要貼進程式碼。</p></li>
-  <li><h3>授權並排程</h3><p>在編輯器上方選擇函式 installTriggers 並按「執行」，完成授權。它會建立每天 7 點與 21:30 的自動更新（依專案時區），並立即抓第一次資料。第一次會在背景分批補一年多的大盤資料，約 1–2 小時完成。</p></li>
-  <li><h3>部署</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。複製 /exec 網址填到上方。電腦與手機各填一次。</p></li></ol></details>`;
+  <li><h3>授權並排程</h3><p>在編輯器上方選擇函式 installTriggers 並按「執行」，完成授權（會要求 Drive、外部連線與 Google 試算表權限；試算表用來抓報價）。它會建立每天 7 點與 21:30 的自動更新（依專案時區），並立即抓第一次資料。第一次會在背景分批補一年多的大盤資料，約 1–2 小時完成。</p></li>
+  <li><h3>部署</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。複製 /exec 網址填到上方。電腦與手機各填一次。</p></li>
+  <li><h3>（選用）用這個服務抓報價</h3><p>到「設定 → 報價 → 設定報價連線」勾選「使用市場資料服務的報價」，就不用另外部署報價服務。價格來自 Google 試算表的 GOOGLEFINANCE（約延遲 20 分鐘）；抓不到的會改用最近收盤價並提示。</p></li>
+  <li><h3>（選用）一次補齊大盤歷史</h3><p>不做也能用：服務會自己在背景慢慢補，補齊前溫度會顯示資料不足。想一次補齊，可以在自己的電腦裝 Node.js 後，在專案資料夾執行 <code>tools/seed-market.cjs</code>（步驟寫在檔案開頭），約 20–30 分鐘。</p></li></ol></details>`;
  const blocks=`<section class="setting-block" id="marketWatchBlock"><h3>觀察與標籤</h3><form class="market-settings-form" onsubmit="event.preventDefault();saveMarketSettings()">
   <label>大盤代號<input id="ms_index" value="${safeText(s.indexCode)}" placeholder="例：^TWII（留空則不顯示）"></label>
   <label>美股指數代號<input id="ms_us_index" value="${safeText(s.us.indexCode)}" placeholder="例：VOO 或 QQQ（留空則不算美股溫度）"></label>
@@ -289,7 +303,7 @@ function renderMarketSettings(){
 }
 function temperatureSettingsForm(){
  const t=marketSettings.temperature,r=marketSettings.rebalance,w=t.weights;
- const stepRows=t.steps.map((st,i)=>`<div class="temp-step-row"><input id="ts_max_${i}" type="number" min="1" max="100" step="1" value="${st.max}" aria-label="第 ${i+1} 段溫度上限" ${i===t.steps.length-1?'readonly':''}><input id="ts_lo_${i}" type="number" min="0" max="100" step="1" value="${st.equity[0]}" aria-label="第 ${i+1} 段建議持股下緣"><input id="ts_hi_${i}" type="number" min="0" max="100" step="1" value="${st.equity[1]}" aria-label="第 ${i+1} 段建議持股上緣"><select id="ts_mode_${i}" aria-label="第 ${i+1} 段提示">${MarketCore.STEP_MODES.map(m=>`<option value="${m}" ${(st.mode||'normal')===m?'selected':''}>${MODE_TEXT[m]}</option>`).join('')}</select></div>`).join('');
+ const stepRows=t.steps.map((st,i)=>`<div class="temp-step-row"><input id="ts_max_${i}" type="number" min="1" max="100" step="1" value="${st.max}" aria-label="第 ${i+1} 段溫度上限" ${i===t.steps.length-1?'readonly':''}><input id="ts_lo_${i}" type="number" min="0" max="100" step="1" value="${st.equity[0]}" aria-label="第 ${i+1} 段持股下緣"><input id="ts_hi_${i}" type="number" min="0" max="100" step="1" value="${st.equity[1]}" aria-label="第 ${i+1} 段持股上緣"><select id="ts_mode_${i}" aria-label="第 ${i+1} 段提示">${MarketCore.STEP_MODES.map(m=>`<option value="${m}" ${(st.mode||'normal')===m?'selected':''}>${MODE_TEXT[m]}</option>`).join('')}</select></div>`).join('');
  return `<form class="temp-settings-form" onsubmit="event.preventDefault();saveTemperatureSettings()">
   <label>禁買令金額（TWD，加碼後至少保留的現金）<input id="ts_floor" type="number" min="0" step="1000" value="${r.cashFloor}"></label>
   <label>回看天數<input id="ts_window" type="number" min="60" max="500" step="1" value="${t.window}"></label>
@@ -333,7 +347,7 @@ function disconnectMarketService(){
  renderMarketSettings();renderMarketPage();
 }
 function generateMarketToken(){const token=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');document.getElementById('generatedMarketToken').value=token;document.getElementById('marketServiceToken').value=token;}
-function marketCode(){const code=globalThis.CLOUD_INSTALL_FILES?.market;if(!code)throw Error('此版本沒有附市場服務程式，請從專案 market-service/Code.gs 取得。');return code;}
+function marketCode(){if(!globalThis.CLOUD_INSTALL_FILES){if(typeof ensureSetupAssets==='function')ensureSetupAssets().catch(()=>{});throw Error('市場服務程式載入中，請稍候再按一次。');}const code=globalThis.CLOUD_INSTALL_FILES.market;if(!code)throw Error('此版本沒有附市場服務程式，請從專案 market-service/Code.gs 取得。');return code;}
 async function copyMarketCode(){const status=document.getElementById('marketCopyStatus');try{await navigator.clipboard.writeText(marketCode());status.textContent='已複製 Code.gs，請到 Google 專案貼上。';}catch(e){status.textContent=e.message.includes('市場服務')?e.message:'無法自動複製，請改用下載。';}}
 function downloadMarketCode(){try{download(new Blob([marketCode()],{type:'text/plain;charset=utf-8'}),'Code.gs');}catch(e){alert(e.message);}}
 function saveMarketSettings(){
@@ -355,4 +369,14 @@ function showMarketPage(){
  if(marketConnection&&(!Number.isFinite(age)||Date.now()-age>36e5))loadMarket();
 }
 window.addEventListener('portfoliochange',()=>{if(typeof tab!=='undefined'&&tab==='market')renderMarketPage();});
-renderMarketSettings();renderMarketPage();
+/* Holdings table: a small position dot beside each code (2026-12-03). Colour matches the heatmap;
+   clicking it opens the market tab at that row. No market data or too little history = no dot. */
+function marketDotHtml(code){
+ const h=marketCache?.history?.[code],m=h?MarketCore.metrics(h.rows,marketSettings):null;
+ if(!m||m.position==null)return '';
+ const b=MarketCore.band(m.position,marketSettings.position.bands),p=Math.round(m.position),c=safeText(code);
+ return `<span class="pos-dot heat-${b.index}" title="位階 ${p}・${b.name}（點一下看市場）" aria-label="位階 ${p}，${b.name}" data-code="${c}" onclick="event.stopPropagation();openMarketRow(this.dataset.code)"></span>`;
+}
+function openMarketRow(code){setTab('market');focusMarketRow(code);}
+function refreshHoldingDots(){if(typeof renderTable==='function'&&typeof isLive==='function'&&isLive())renderTable();}
+renderMarketSettings();renderMarketPage();refreshHoldingDots();

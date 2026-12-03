@@ -84,7 +84,7 @@ renderTable=function(){
   document.querySelectorAll('#hbody tr[data-idx]').forEach(tr=>{
     const i=Number(tr.dataset.idx),r=arr[i],simple=['現金','貸款'].includes(r.cls),c=isLive()&&!simple?priceChange(r,key):null;
     tr.style.setProperty('--category',CLR[r.cls]||'#c9ced8');tr.removeAttribute('onclick');tr.classList.remove('clickable');
-    tr.cells[0].innerHTML=`<button class="position-name" onclick="showPosition(${i})" aria-label="${safeText(r.code)} 詳情"><span class="code">${safeText(r.name||r.code)}</span><small><span class="position-code">${safeText(r.code)}</span><span class="category-label">${safeText(r.cls)}</span>${isLive()&&upThisMonth(r)?'<span class="month-modified-mark" title="本月已修改" aria-label="本月已修改">✓</span>':''}</small></button>${isLive()?`<div class="position-actions">${simple?iconAction('edit','更新餘額',`openEdit(${i})`):iconAction('plus','加碼',`openTrade(${i},'buy')`)+iconAction('minus','減碼',`openTrade(${i},'sell')`)}${iconAction('more','更多操作',`positionMore(${i})`)}</div>`:''}`;
+    tr.cells[0].innerHTML=`<button class="position-name" onclick="showPosition(${i})" aria-label="${safeText(r.code)} 詳情"><span class="code">${safeText(r.name||r.code)}</span><small><span class="position-code">${safeText(r.code)}</span><span class="category-label">${safeText(r.cls)}</span>${isLive()&&!simple&&typeof marketDotHtml==='function'?marketDotHtml(r.code):''}${isLive()&&upThisMonth(r)?'<span class="month-modified-mark" title="本月已修改" aria-label="本月已修改">✓</span>':''}</small></button>${isLive()?`<div class="position-actions">${simple?iconAction('edit','更新餘額',`openEdit(${i})`):iconAction('plus','加碼',`openTrade(${i},'buy')`)+iconAction('minus','減碼',`openTrade(${i},'sell')`)}${iconAction('more','更多操作',`positionMore(${i})`)}</div>`:''}`;
 
     tr.cells[3].innerHTML=simple?'<span class="price-unit">'+safeText(r.cls)+'</span>':`<span class="cell-label">${isLive()?'現價':'快照價'} · ${r.fx>1.5?'USD':'TWD'}</span><span class="price-main">${priceText(r.price)}</span>${isLive()?`<span class="price-change ${c?.delta>0?'pos':c?.delta<0?'neg':''}">${changeLabel(c)}</span>`:''}`;
     tr.cells[4].insertAdjacentHTML('afterbegin',`<span class="cell-label">${r.cls==='貸款'?'剩餘欠款':'市值'} · TWD</span>`);
@@ -362,7 +362,7 @@ function purgeAllAudit(){
 }
 function purgeAuditRecords(ids){try{const plan=PortfolioCore.purge(data,audit,ids);if(!confirm(`永久刪除 ${plan.roots} 筆已撤銷紀錄及相關歷程，共 ${plan.removed} 筆？\n持倉數字不變，其餘交易仍可修改或撤銷。這項刪除無法復原。`))return;audit=plan.audit;save();persistNow();renderAuditPage();showToast(`已永久刪除 ${plan.removed} 筆紀錄`,null);}catch(e){alert(e.message);}}
 
-function renderSettings(){if(!document.querySelector('#page-settings > .setting-row.is-off'))restoreSettingsPanel();document.getElementById('quoteConnectionState').textContent=sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
+function renderSettings(){if(!document.querySelector('#page-settings > .setting-row.is-off'))restoreSettingsPanel();document.getElementById('quoteConnectionState').textContent=quoteFromMarket()?'使用市場服務的報價':sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
 function chooseSetup(value){setupChoice=value;renderCloudSetup();}
 function savedPrivateUrl(){try{return localStorage.getItem('portfolio_private_url')||'';}catch{return '';}}
 let cloudFormOpen=false;
@@ -374,7 +374,7 @@ function renderCloudSetup(){
  ${connected&&!cloudFormOpen?'':`<form class="private-link-form" onsubmit="event.preventDefault();connectDriveSync()"><label for="syncServiceUrl">同步服務網址</label><input id="syncServiceUrl" type="url" value="${safeText(syncConnection?.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" required><label for="syncServiceToken">同步驗證碼</label><input id="syncServiceToken" type="password" autocomplete="off" spellcheck="false" placeholder="${connected?'未變更網址時，可留空沿用已保存驗證碼':'貼上相同的 64 字元驗證碼'}"><p class="muted">驗證碼可讀寫你的同步資料，請自行保存並只交給自己的裝置。它不會包含在持倉備份內。</p><div class="setup-actions"><button id="connectDriveBtn" class="btn primary" type="submit">測試並儲存連線</button>${connected?'<button class="btn" type="button" onclick="cloudFormOpen=false;renderCloudSetup()">取消</button>':''}</div><p id="syncConnectionStatus" class="status-note" role="status"></p></form>`}
  <details class="instructions setup-guide" ${connected?'':'open'}><summary>${connected?'設定教學':'第一次設定 Google 同步服務'}</summary><ol class="setup-steps">
  <li><h3>備份目前資料</h3><button class="btn" onclick="exportJSON()">下載目前資料備份</button></li>
- <li><h3>建立專用 Google 專案</h3><p>不要覆蓋接案追蹤器或報價服務。只需要 Code.gs，不需要新增 Index.html。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copySetupFile('server')">複製服務程式</button><button class="text-btn" onclick="downloadSetupFile('server')">下載 Code.gs</button></div><p id="setupCopyStatus" class="status-note" role="status"></p><details class="instructions"><summary>無法複製時，展開程式內容</summary><select id="setupCodeType" onchange="showSetupCode()" aria-label="部署檔案"><option value="server">Code.gs</option></select><textarea id="setupCodePreview" readonly aria-label="部署程式內容" onclick="this.select()"></textarea></details></li>
+ <li><h3>建立專用 Google 專案</h3><p>另開一個新專案，不要覆蓋其他 Apps Script 專案（例如報價或市場服務）。只需要 Code.gs，不需要新增 Index.html。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copySetupFile('server')">複製服務程式</button><button class="text-btn" onclick="downloadSetupFile('server')">下載 Code.gs</button></div><p id="setupCopyStatus" class="status-note" role="status"></p><details class="instructions"><summary>無法複製時，展開程式內容</summary><select id="setupCodeType" onchange="showSetupCode()" aria-label="部署檔案"><option value="server">Code.gs</option></select><textarea id="setupCodePreview" readonly aria-label="部署程式內容" onclick="this.select()"></textarea></details></li>
  <li><h3>設定同步驗證碼</h3><button class="btn" onclick="generateSyncToken()">產生新驗證碼</button><input id="generatedSyncToken" readonly aria-label="新產生的同步驗證碼" onclick="this.select()"><p>複製並自行保存。到 Google 專案「專案設定 → 指令碼屬性」新增 SYNC_TOKEN，值貼上驗證碼並儲存。不要把驗證碼貼進程式碼。</p></li>
  <li><h3>部署同步服務</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。完成 Google 授權，再複製 /exec 網址填到上方。資料夾不需公開分享；服務會驗證每次請求的驗證碼。</p></li>
  <li><h3>連接電腦與手機</h3><p>電腦在上方測試連線後，選「建立我的雲端資料」。手機開啟同一個 GitHub 網址，填入相同服務網址與驗證碼，再選「載入我的雲端資料」。之後只在實際編修或更新報價後同步。切換分頁不會同步；要載入另一裝置的最新資料，可按「立即同步」。</p></li></ol></details>`;
@@ -402,7 +402,21 @@ function disconnectDriveSync(){
  syncConnection=null;cloudConflict=null;clearTimeout(cloudTimer);cloudMeta={revision:null,ack:null,syncedAt:null};persistCloudMeta();cloudStatus(legacyCloudAvailable()?'已回到舊版 Google 同步':'僅此裝置 · 已中斷連線');renderCloudSetup();
 }
 
-function setupFile(kind){const files=globalThis.CLOUD_INSTALL_FILES;if(!files?.[kind])throw Error('此版本沒有附部署檔案。請從專案的 apps-script 資料夾取得 Code.gs 與 Index.html。');return files[kind];}
+function setupFile(kind){const files=globalThis.CLOUD_INSTALL_FILES;if(!files)throw Error('部署檔案載入中，請稍候再按一次。');if(!files[kind])throw Error('此版本沒有附部署檔案。請從專案的 apps-script 資料夾取得 Code.gs 與 Index.html。');return files[kind];}
+/* The service source code (setup-assets.js, ~1 MB) is only needed for the setup steps, so it loads
+   when the settings tab shows the sync or market panel instead of on every page view (2026-12-03). */
+let setupAssetsPromise=null;
+function ensureSetupAssets(){
+ if(globalThis.CLOUD_INSTALL_FILES)return Promise.resolve();
+ if(!setupAssetsPromise)setupAssetsPromise=new Promise((ok,fail)=>{
+  const s=document.createElement('script'),v=document.querySelector('meta[name=app-version]')?.content;
+  s.src='setup-assets.js'+(v?'?v='+encodeURIComponent(v):'');
+  s.onload=()=>{ok();try{showSetupCode();}catch{}};
+  s.onerror=()=>{setupAssetsPromise=null;s.remove();fail(Error('部署檔案載入失敗，請檢查網路後再試。'));};
+  document.head.appendChild(s);
+ });
+ return setupAssetsPromise;
+}
 function showSetupCode(){const el=document.getElementById('setupCodePreview');if(el){try{el.value=setupFile(document.getElementById('setupCodeType').value);}catch(e){el.value=e.message;}}}
 async function copySetupFile(kind){const status=document.getElementById('setupCopyStatus');try{await navigator.clipboard.writeText(setupFile(kind));status.textContent='已複製 '+(kind==='server'?'Code.gs':'Index.html')+'，請到 Google 專案貼上。';}catch(e){status.textContent='無法自動複製，請下載檔案，或展開下方內容後全選複製。';document.getElementById('setupCodePreview').closest('details').open=true;document.getElementById('setupCodeType').value=kind;showSetupCode();}}
 function downloadSetupFile(kind){try{download(new Blob([setupFile(kind)],{type:'text/plain;charset=utf-8'}),kind==='server'?'Code.gs':'Index.html');document.getElementById('setupCopyStatus').textContent='已開始下載，請開啟檔案並貼入 Google 專案。';}catch(e){alert(e.message);}}
@@ -459,6 +473,7 @@ async function checkAppUpdate(manual=false){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{const url=new URL('version.json',location.href);url.searchParams.set('_check',Date.now());const response=await fetch(url,{cache:'no-store',signal:controller.signal});if(!response.ok)throw Error('版本資訊尚未發布');const manifest=await response.json();if(!/^[a-f0-9]{16}$/.test(manifest.version))throw Error('版本資訊格式錯誤');
  availableAppVersion=manifest.version;const changed=availableAppVersion!==runningAppVersion;document.getElementById('reloadUpdateBtn').hidden=!changed;updateAppMessage(changed?'發現新版。完成目前編輯後，可保存資料並重新載入。':'目前已是最新版本。');
+ renderUpdateNotes(manifest,changed);
  let banner=document.getElementById('appUpdateBanner');if(changed&&!banner){banner=document.createElement('div');banner.id='appUpdateBanner';banner.className='histbanner show';banner.setAttribute('role','status');banner.innerHTML='<span>程式有新版可用；資料會保留。</span><button class="btn" onclick="focusSetting(\'updatePanel\')">查看更新</button>';document.querySelector('.app-nav').after(banner);}else if(!changed)banner?.remove();
  if(changed&&!manual&&canAutoUpdate())reloadAppUpdate(true);
  }catch(e){if(manual)updateAppMessage('無法檢查更新，請確認網路與網站部署後重試。現有資料不受影響。');}
@@ -540,8 +555,6 @@ function renderPrivacyUi(){
  document.body.classList.toggle('privacy',privacyMask);
  const b=document.getElementById('privacyBtn');
  if(b){b.setAttribute('aria-pressed',String(privacyMask));b.title=privacyMask?'關閉展示模式，顯示實際數字':'展示模式：遮蓋金額與股數';const l=b.querySelector('.privacy-label');if(l)l.textContent=privacyMask?'展示中':'展示模式';}
- const s=document.getElementById('privacySettingBtn');if(s)s.textContent=privacyMask?'關閉展示模式':'開啟展示模式';
- const st=document.getElementById('privacySettingState');if(st)st.textContent=privacyMask?'目前：展示中（數字已遮蓋）':'目前：關閉';
 }
 function togglePrivacy(on){
  privacyMask=on==null?!privacyMask:!!on;
@@ -559,3 +572,62 @@ window.addEventListener('DOMContentLoaded',()=>{
  if(typeof preview==='function')window.refreshAiPreview=function(){if(privacyMask){const el=document.getElementById('aiOutput');if(el)el.value='展示模式中不產生 AI 報告。';return;}return preview.apply(this,arguments);};
  renderPrivacyUi();
 });
+
+/* ---------- 開始使用卡與示範資料（2026-12-03，給家人使用第 1 批） ----------
+   Shown on the holdings page while there is no data. Demo rows live in memory only:
+   persistNow() and syncCloud() skip while demoMode is on, and clearing reloads the page. */
+globalThis.demoMode=false;
+const DEMO_ROWS=[
+ {code:'AAA',name:'示範股票',cls:'台股',shares:2000,price:128.5,fx:1,avg:96.2,prin:192400,note:''},
+ {code:'BBB',name:'示範 ETF',cls:'台股',shares:5000,price:34.8,fx:1,avg:31.5,prin:157500,note:''},
+ {code:'USX',name:'示範美股',cls:'美股',shares:40,price:212.3,fx:32,avg:175,prin:224000,note:''},
+ {code:'BDX',name:'示範債券 ETF',cls:'債券',shares:3000,price:33.1,fx:1,avg:35.6,prin:106800,note:''},
+ {code:'CASH',name:'示範活存',cls:'現金',shares:1,price:380000,fx:1,note:''},
+ {code:'LOANX',name:'示範貸款',cls:'貸款',shares:-150000,price:1,fx:1,note:''}];
+// The existing empty state (新增第一筆／還原備份) gains the demo button and one line about the optional services.
+function renderStartCard(){
+ if(!isLive()||globalThis.demoMode||data.length)return;
+ const note=document.querySelector('#hbody .empty-note');if(!note||note.querySelector('.start-hint'))return;
+ const linked=(typeof syncConnection!=='undefined'&&syncConnection)||(typeof marketConnection!=='undefined'&&marketConnection);
+ if(!linked)note.querySelector('.empty-actions')?.insertAdjacentHTML('beforeend','<button class="btn" type="button" onclick="startDemo()">先看示範資料</button>');
+ note.insertAdjacentHTML('beforeend','<span class="start-hint">資料只存在這個瀏覽器。跨裝置同步、自動更新報價、市場資料都是選用，之後可以到「設定」連接自己的 Google 服務。</span>');
+}
+function renderDemoUi(){const b=document.getElementById('demoBanner');if(b)b.hidden=!globalThis.demoMode;document.body.classList.toggle('demo',globalThis.demoMode);}
+function startDemo(){
+ if(data.length||!isLive())return;
+ globalThis.demoMode=true;data=JSON.parse(JSON.stringify(DEMO_ROWS));ensureRowIds();
+ renderDemoUi();render();
+}
+// Nothing from the demo was stored, so reloading returns to the empty page.
+function clearDemo(){if(!globalThis.demoMode)return;location.reload();}
+const renderTableBeforeStart=renderTable;
+renderTable=function(){renderTableBeforeStart();renderStartCard();};
+// Importing a backup replaces the demo with real data, which must then be saved.
+const applyImportBeforeDemo=applyImport;
+applyImport=function(){if(globalThis.demoMode&&pendingImport){globalThis.demoMode=false;renderDemoUi();}return applyImportBeforeDemo.apply(this,arguments);};
+const connectDriveSyncBeforeDemo=connectDriveSync;
+connectDriveSync=function(){if(globalThis.demoMode){const st=document.getElementById('syncConnectionStatus');if(st)st.textContent='示範資料中不能連線同步：請先按上方的「清除示範資料」。';return;}return connectDriveSyncBeforeDemo.apply(this,arguments);};
+renderStartCard();
+
+
+/* Release notes from version.json (built from CHANGELOG.md, 2026-12-03). The settings panel lists them;
+   after an update a one-time toast says what changed. The first visit on a device only records the version. */
+const SEEN_VERSION_KEY='portfolio_seen_version';
+function releaseNotes(manifest){return Array.isArray(manifest?.notes)?manifest.notes.filter(n=>typeof n==='string'&&n.trim()).slice(0,5).map(n=>n.slice(0,120)):[];}
+function renderUpdateNotes(manifest,changed){
+ const notes=releaseNotes(manifest),panel=document.getElementById('updatePanel');
+ let box=document.getElementById('appUpdateNotes');
+ if(!notes.length){box?.remove();}
+ else if(panel){
+  if(!box){box=document.createElement('div');box.id='appUpdateNotes';box.className='update-notes';document.getElementById('appUpdateStatus')?.after(box);}
+  box.innerHTML=`<p class="muted">${changed?'新版內容':'這一版的內容'}</p><ul>${notes.map(n=>`<li>${safeText(n)}</li>`).join('')}</ul>`;
+ }
+ if(changed)return;
+ let seen='';try{seen=localStorage.getItem(SEEN_VERSION_KEY)||'';}catch{}
+ if(seen!==manifest.version){
+  try{localStorage.setItem(SEEN_VERSION_KEY,manifest.version);}catch{}
+  if(seen&&notes.length&&typeof showToast==='function')showToast('已更新到新版：'+notes[0]+(notes.length>1?'（其他內容見 設定 → 程式更新）':''),null);
+ }
+}
+const showSettingsPanelBeforeAssets=showSettingsPanel;
+showSettingsPanel=function(id){const r=showSettingsPanelBeforeAssets.apply(this,arguments);if((id==='cloudPanel'||id==='marketPanel')&&typeof tab!=='undefined'&&tab==='settings')ensureSetupAssets().catch(()=>{});return r;};

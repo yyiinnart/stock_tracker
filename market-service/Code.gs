@@ -4,7 +4,9 @@
    Run installTriggers() once from the editor to authorize and schedule daily updates.
    Ticker lists arrive from the app and live in Script Properties, never in this file.
    Market-wide data (turnover, foreign flows, margin, futures OI) is public and contains
-   nothing personal; first-time history is filled in batches by a temporary trigger. */
+   nothing personal; first-time history is filled in batches by a temporary trigger.
+   Quotes (getQuotes): a spreadsheet beside market.json holds one GOOGLEFINANCE formula per
+   watched code plus USD/TWD; codes it cannot price fall back to Yahoo's last raw price, then TWSE. */
 var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3;
 function reply_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
 function doGet(){return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API});}
@@ -16,6 +18,7 @@ function doPost(e){
   if(request.method==='info')return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API});
   if(request.method==='setWatchlist'){var items=validItems_(request.items);withLock_(function(){PropertiesService.getScriptProperties().setProperty('MARKET_WATCHLIST',JSON.stringify(items));});return reply_({ok:true,count:items.length});}
   if(request.method==='getMarket'){var file=dataFile_(),text=file.getBlob().getDataAsString('UTF-8');return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,market:text?JSON.parse(text):emptyMarket_(),watchlist:readWatchlist_()});}
+  if(request.method==='getQuotes')return reply_(getQuotes_());
   if(request.method==='importMarket'){var n=importMarket_(request.series);return reply_({ok:true,imported:n});}
   if(request.method==='refresh'){var result=updateMarket(WEB_MARKET_BUDGET_MS);return reply_({ok:true,updatedAt:result.updatedAt,errors:result.errors,marketErrors:result.marketErrors||[],marketPending:result.marketPending||0});}
   throw Error('不支援的操作');
@@ -257,4 +260,74 @@ function importMarket_(series){
   m.importedAt=new Date().toISOString();now.market=m;file.setContent(JSON.stringify(now));
  });
  return total;
+}
+/* ---------- Quotes (2026-12-03) ----------
+   The sheet is rewritten only when the watchlist changes, so its formulas have usually finished
+   calculating (Google Sheets refreshes them about every 20 minutes) before the app asks.
+   Prices are raw last prices, never the adjusted closes kept in history. */
+var QUOTE_SHEET_NAME='StockTracker Market Quotes',QUOTE_WAIT_MS=4000;
+function quoteSheet_(){
+ var props=PropertiesService.getScriptProperties(),id=props.getProperty('MARKET_QUOTE_SHEET_ID');
+ if(id){try{if(!DriveApp.getFileById(id).isTrashed())return SpreadsheetApp.openById(id).getSheets()[0];}catch(e){}}
+ dataFile_();   // makes sure the StockTracker Market folder exists
+ var ss=SpreadsheetApp.create(QUOTE_SHEET_NAME),folderId=props.getProperty('MARKET_FOLDER_ID');
+ if(folderId)DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(folderId));
+ props.setProperty('MARKET_QUOTE_SHEET_ID',ss.getId());props.deleteProperty('MARKET_QUOTE_SIG');
+ return ss.getSheets()[0];
+}
+function quoteFormula_(it){return '=IFERROR(GOOGLEFINANCE("'+(it.market==='TW'?'TPE:':'')+it.code+'","price"),"")';}
+function syncQuoteSheet_(items){
+ var props=PropertiesService.getScriptProperties(),sheet=quoteSheet_();
+ var rows=[['USDTWD','=IFERROR(GOOGLEFINANCE("CURRENCY:USDTWD"),"")','FX']].concat(items.map(function(it){return [it.code,quoteFormula_(it),it.market];}));
+ var sig=JSON.stringify(rows);
+ if(props.getProperty('MARKET_QUOTE_SIG')===sig&&sheet.getLastRow()===rows.length)return {sheet:sheet,fresh:false};
+ sheet.clear();
+ var range=sheet.getRange(1,1,rows.length,3);
+ sheet.getRange(1,1,rows.length,1).setNumberFormat('@');   // keep codes such as 0050 as text
+ range.setValues(rows.map(function(r){return [r[0],'',r[2]];}));
+ sheet.getRange(1,2,rows.length,1).setFormulas(rows.map(function(r){return [r[1]];}));
+ SpreadsheetApp.flush();props.setProperty('MARKET_QUOTE_SIG',sig);
+ return {sheet:sheet,fresh:true};
+}
+function quoteNumber_(v){return typeof v==='number'&&isFinite(v)&&v>0?round_(v):null;}
+function getQuotes_(){
+ var items=readWatchlist_().filter(function(it){return it.market==='TW'||it.market==='US';});
+ var q=withLock_(function(){return syncQuoteSheet_(items);});
+ var read=function(){return q.sheet.getRange(1,1,items.length+1,2).getValues();};
+ var values=read();
+ var blank=function(vals){return vals.some(function(r){return quoteNumber_(r[1])===null;});};
+ if(q.fresh&&blank(values)){Utilities.sleep(QUOTE_WAIT_MS);SpreadsheetApp.flush();values=read();}
+ var fx=quoteNumber_(values[0][1]),prices={},fallback=[],missing=[],need=[];
+ items.forEach(function(it,i){
+  var p=quoteNumber_(values[i+1]&&values[i+1][1]);
+  if(p!==null)prices[it.code]={price:p,fx:it.market==='US'?fx:1};else need.push(it);
+ });
+ if(need.length){
+  var y=fetchYahooQuotes_(need),twse=0;
+  need.forEach(function(it){
+   var r=y[it.code];
+   if(!r&&it.market==='TW'&&twse<FALLBACK_PER_RUN){twse++;var t=fetchTwse_(it.code,true);var last=t.rows.length?t.rows[t.rows.length-1]:null;if(last)r={price:last[1],date:last[0],source:'twse'};}
+   if(r){prices[it.code]={price:round_(r.price),fx:it.market==='US'?fx:1,close:true,date:r.date||null,source:r.source};fallback.push(it.code);}
+   else missing.push(it.code);
+  });
+ }
+ return {ok:true,service:'stock-tracker-market',api:MARKET_API,prices:prices,fxUSD:fx,updated:new Date().toISOString(),source:'googlefinance',fallback:fallback,missing:missing};
+}
+// Yahoo's meta.regularMarketPrice is the unadjusted last price (unofficial API; fallback only).
+function fetchYahooQuotes_(items){
+ var out={},pending=items.map(function(it){return {it:it,symbols:yahooSymbols_(it)};});
+ while(pending.length){
+  var batch=pending.slice(0,10),rest=pending.slice(10);
+  var responses=UrlFetchApp.fetchAll(batch.map(function(p){return {url:'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(p.symbols[0])+'?range=5d&interval=1d',muteHttpExceptions:true,headers:{'User-Agent':'Mozilla/5.0'}};}));
+  batch.forEach(function(p,i){
+   p.symbols.shift();
+   try{
+    if(responses[i].getResponseCode()!==200)return;
+    var meta=JSON.parse(responses[i].getContentText()).chart.result[0].meta||{},price=quoteNumber_(meta.regularMarketPrice);
+    if(price!==null){out[p.it.code]={price:price,date:meta.regularMarketTime?new Date((meta.regularMarketTime+(meta.gmtoffset||0))*1000).toISOString().slice(0,10):null,source:'yahoo'};p.symbols=[];}
+   }catch(e){}
+  });
+  pending=batch.filter(function(p){return p.symbols.length;}).concat(rest);
+ }
+ return out;
 }

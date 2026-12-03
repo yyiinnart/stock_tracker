@@ -40,8 +40,9 @@ assert.match(await page.locator('body').innerText(),/展示模式中無法編輯
 // Survives reload (local setting), then turning it off restores numbers; it is not part of synced data or backups.
 await page.reload();await page.evaluate(()=>setTab('hold'));assert.equal(await page.locator('#privacyBtn').getAttribute('aria-pressed'),'true');assert.equal((await visible()).includes('1,400'),false);
 assert.equal(await page.evaluate(()=>JSON.stringify(JSON.parse(localStorage.getItem('portfolioDemo_v3'))).includes('privacy')),false);
-await page.evaluate(()=>{setTab('settings');showSettingsPanel('backupPanel');});assert.match(await page.locator('#privacySettingState').innerText(),/展示中/);
-await page.locator('#privacySettingBtn').click();await page.evaluate(()=>setTab('hold'));assert.match(await visible(),/1,400/);assert.equal(await page.locator('#privacyBtn').getAttribute('aria-pressed'),'false');
+// The header button is the only switch; the backup panel no longer repeats it (2026-12-03).
+await page.evaluate(()=>{setTab('settings');showSettingsPanel('backupPanel');});assert.equal(await page.locator('#backupPanel').getByText('展示模式').count(),0);assert.equal(await page.locator('#backupPanel button[onclick*="togglePrivacy"]').count(),0);
+await page.locator('#privacyBtn').click();await page.evaluate(()=>setTab('hold'));assert.match(await visible(),/1,400/);assert.equal(await page.locator('#privacyBtn').getAttribute('aria-pressed'),'false');
 await page.evaluate(()=>openEdit(0));assert.equal(await page.locator('.ov.show').count(),1);
 // Mobile header: no horizontal overflow with the extra button.
 await page.evaluate(()=>document.querySelectorAll('.ov.show').forEach(o=>o.classList.remove('show')));await page.setViewportSize({width:390,height:844});await page.locator('#privacyBtn').click();

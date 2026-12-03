@@ -1,7 +1,10 @@
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('../work/browser/node_modules/playwright');
 const root=path.resolve(__dirname,'..');
-const fixture={live:[{_id:'a',code:'AAA',name:'測試股票',cls:'台股',shares:1000,price:115,fx:1,avg:50,prin:50000,note:''},{_id:'u',code:'USX',name:'美元測試',cls:'美股',shares:5,price:20,fx:32,avg:20,prin:3200},{_id:'c',code:'CASH',name:'現金',cls:'現金',shares:1,price:100000,fx:1}],archives:{},dca:[],cal:[],yield:[],recurring:[],notes:'',audit:[]};
+// Existing user: market settings saved with the values that were the defaults before 2026-12-03
+// (500k floor, asymmetric steps). New data now starts neutral; that case is in family.browser.cjs.
+const savedMarket=(()=>{const M=require('../market-core.js');return M.normalize({version:1,indexCode:'',extraWatch:[],position:{lookback:250,bands:[20,40,60,80]},labels:M.defaults().labels,rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD'}});})();
+const fixture={market:savedMarket,live:[{_id:'a',code:'AAA',name:'測試股票',cls:'台股',shares:1000,price:115,fx:1,avg:50,prin:50000,note:''},{_id:'u',code:'USX',name:'美元測試',cls:'美股',shares:5,price:20,fx:32,avg:20,prin:3200},{_id:'c',code:'CASH',name:'現金',cls:'現金',shares:1,price:100000,fx:1}],archives:{},dca:[],cal:[],yield:[],recurring:[],notes:'',audit:[]};
 const day=i=>new Date(Date.UTC(2026,0,1)+i*864e5).toISOString().slice(0,10);
 const rows=(n,f)=>Array.from({length:n},(_,i)=>[day(i),f(i),1000]);
 const serviceUrl='https://script.google.com/macros/s/TESTMARKET/exec',token='c'.repeat(64);

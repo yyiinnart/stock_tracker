@@ -56,11 +56,12 @@ const mseries=vals=>vals.map((v,i)=>[day(i),v]);
 test('temperature defaults validate; P1 settings without temperature still load',()=>{
  const p1={...M.defaults()};delete p1.temperature;
  assert.doesNotThrow(()=>M.validate(p1));
- const n=M.normalize(p1);assert.deepEqual(n.temperature,M.defaultTemperature());
+ const saved=[{max:30,equity:[90,100],mode:'add'},{max:60,equity:[85,95],mode:'normal'},{max:80,equity:[80,95],mode:'normal'},{max:100,equity:[80,90],mode:'pause'}];
+ const n=M.normalize(p1);assert.deepEqual(n.temperature,{...M.defaultTemperature(),steps:saved},'existing settings keep the steps that applied when saved');
  const partial=M.normalize({...p1,temperature:{weights:{index:50}}});
- assert.equal(partial.temperature.weights.index,50);assert.equal(partial.temperature.weights.margin,25);assert.equal(partial.temperature.steps.length,4);
+ assert.equal(partial.temperature.weights.index,50);assert.equal(partial.temperature.weights.margin,25);assert.deepEqual(partial.temperature.steps,saved);
  const legacy=[{max:20,equity:[90,100]},{max:40,equity:[80,90]},{max:60,equity:[70,80]},{max:80,equity:[60,70]},{max:100,equity:[50,60]}];
- assert.deepEqual(M.normalize({...p1,temperature:{...M.defaultTemperature(),steps:legacy}}).temperature.steps,M.defaultTemperature().steps,'untouched first-build default is upgraded');
+ assert.deepEqual(M.normalize({...p1,temperature:{...M.defaultTemperature(),steps:legacy}}).temperature.steps,saved,'untouched first-build default is upgraded');
  const custom=[{max:50,equity:[70,80]},{max:100,equity:[60,70]}];
  assert.deepEqual(M.normalize({...p1,temperature:{...M.defaultTemperature(),steps:custom}}).temperature.steps,custom,'user steps are kept');
 });
@@ -107,7 +108,7 @@ test('subscores: each source normalised separately; missing data gives null',()=
 test('temperature redistributes weights of missing parts and maps to a step',()=>{
  const s=M.defaults(),full={index:{value:80},foreign:{value:60},margin:{value:40},volume:{value:20}};
  const t=M.temperature(full,s);assert.equal(t.value,(80*30+60*25+40*25+20*20)/100);assert.deepEqual(t.missing,[]);
- assert.equal(t.step.index,1);assert.deepEqual(t.step.equity,[85,95]);assert.equal(t.step.mode,'normal');
+ assert.equal(t.step.index,2);assert.deepEqual(t.step.equity,[70,80]);assert.equal(t.step.mode,'normal');
  const part=M.temperature({index:{value:80},foreign:null,margin:{value:40},volume:null},s);
  assert.equal(part.value,(80*30+40*25)/55);assert.deepEqual(part.missing,['foreign','volume']);
  assert.ok(Math.abs(part.used.reduce((a,u)=>a+u.weight,0)-100)<1e-9);
@@ -115,8 +116,8 @@ test('temperature redistributes weights of missing parts and maps to a step',()=
  const zeroW=M.normalize({...s,temperature:{weights:{index:0,foreign:100,margin:0,volume:0}}});
  assert.deepEqual(M.temperature(full,zeroW).missing,[]);assert.equal(M.temperature(full,zeroW).value,60);
 });
-test('tempStep edges are inclusive of max; default steps are asymmetric',()=>{
- assert.equal(M.tempStep(30).index,0);assert.equal(M.tempStep(30.01).index,1);assert.equal(M.tempStep(100).index,3);assert.equal(M.tempStep(0).index,0);assert.equal(M.tempStep(null),null);
+test('tempStep edges are inclusive of max; default steps are a plain ladder',()=>{
+ assert.equal(M.tempStep(20).index,0);assert.equal(M.tempStep(20.01).index,1);assert.equal(M.tempStep(100).index,4);assert.equal(M.tempStep(0).index,0);assert.equal(M.tempStep(null),null);
  assert.equal(M.tempStep(10).mode,'add');assert.equal(M.tempStep(90).mode,'pause');
  assert.equal(M.tempStep(50,[{max:100,equity:[50,60]}]).mode,'normal','steps without mode default to normal');
 });
@@ -231,4 +232,15 @@ test('P3 美股溫度：設定相容、觀察清單、簡化溫度',()=>{
  const t=M.usTemperature({history:{USX:{rows:idx},'^VIX':{rows:vix}}},s);
  assert.ok(Math.abs(t.value-(100*0.6+(100-0.2)*0.4))<0.5,'位階 100、VIX 最低 → 接近 100');assert.equal(t.level.name,'過熱');assert.deepEqual(t.missing,[]);
  const only=M.usTemperature({history:{USX:{rows:series(ramp(250,200,100))}}},s);assert.equal(Math.round(only.value),0);assert.deepEqual(only.missing,['vix']);assert.equal(only.level.name,'低溫');
+});
+test('new data gets neutral defaults; saved settings never change (2026-12-03)',()=>{
+ const d=M.defaults();
+ assert.equal(d.rebalance.cashFloor,0);assert.equal(d.temperature.steps.length,5);
+ assert.deepEqual(d.temperature.steps.map(x=>x.mode),['add','normal','normal','normal','pause']);
+ assert.deepEqual(M.normalize(null),d,'no market section: neutral defaults');
+ const again=M.normalize(JSON.parse(JSON.stringify(M.normalize(null))));
+ assert.deepEqual(again,d,'neutral defaults survive save and reload without migration');
+ const mine={...M.defaults(),rebalance:{base:'total',cashFloor:500000,cashFloorCurrency:'TWD',cashIds:['c1']},temperature:{...M.defaultTemperature(),steps:[{max:30,equity:[90,100],mode:'add'},{max:60,equity:[85,95],mode:'normal'},{max:80,equity:[80,95],mode:'normal'},{max:100,equity:[80,90],mode:'pause'}]}};
+ const before=JSON.stringify(mine);
+ assert.equal(JSON.stringify(M.normalize(JSON.parse(before))),before,'existing full settings are unchanged');
 });
