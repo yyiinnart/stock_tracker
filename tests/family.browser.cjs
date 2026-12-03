@@ -17,6 +17,8 @@ const server=http.createServer((req,res)=>{const name=decodeURIComponent(req.url
 try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  // 1. Brand-new browser: start card, demo stays in memory, reload returns to empty.
  {const context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('https://**/*',r=>r.abort());
+  // 導覽另有 guide.browser.cjs 專門測，這裡當作已看過（2026-12-03）
+  await context.addInitScript(()=>localStorage.setItem('portfolio_guide',JSON.stringify({enabled:true,tourDone:true,tips:{hold:true,analy:true,market:true,records:true,plans:true,settings:true}})));
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());await page.goto(url);
   const card=page.locator('#hbody .empty-note');assert.equal(await card.isVisible(),true,'empty state on an empty page');
   assert.deepEqual(await card.locator('button').allInnerTexts(),['新增第一筆','還原備份','先看示範資料']);
@@ -44,6 +46,8 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.deepEqual(errors,[]);await context.close();}
  // 2. Existing data with a market cache: no start card, position dots, click jumps to the market row.
  {const context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('https://**/*',r=>r.abort());
+  // 導覽另有 guide.browser.cjs 專門測，這裡當作已看過（2026-12-03）
+  await context.addInitScript(()=>localStorage.setItem('portfolio_guide',JSON.stringify({enabled:true,tourDone:true,tips:{hold:true,analy:true,market:true,records:true,plans:true,settings:true}})));
   await context.addInitScript(([seed,c])=>{if(!localStorage.getItem('portfolioDemo_v3')){localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));localStorage.setItem('portfolio_market_cache',JSON.stringify(c));}},[withData,cache]);
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());await page.goto(url);
   assert.equal(await page.locator('#hbody .empty-note').count(),0);

@@ -131,7 +131,7 @@ function watchListHtml(){
  let list;
  if(marketGroup==='all'&&order.length>1)list=order.map(g=>{const rs=shown.filter(r=>r.group===g);return rs.length?`<h3 class="watch-group-title">${safeText(g)}<span>${rs.filter(r=>!r.hidden).length}</span></h3>${rs.map(rowsHtml).join('')}`:'';}).join('');
  else list=shown.map(rowsHtml).join('');
- return `<div class="card market-list-card"><div class="section-heading"><h2>觀察標的<span class="tag">${visible.length} 檔</span></h2>
+ return `<div class="card market-list-card"><div class="section-heading"><h2>觀察標的<span class="tag">${visible.length} 檔</span><details class="term-tip"><summary aria-label="位階是什麼">ⓘ</summary><p>位階＝現價在近一年最高價與最低價之間的位置：0 是最低、100 是最高。乖離＝現價離長期均線多遠。</p></details></h2>
   <div class="watch-actions"><button class="btn" onclick="toggleWatchAdd()" aria-expanded="${marketAddOpen}">＋ 新增標的</button><label class="market-sort">排序 <select id="marketSort" onchange="marketSort=this.value;renderMarketPage()"><option value="position">位階低→高</option><option value="bias200">MA200 乖離低→高</option><option value="code">代號</option></select></label><button class="btn" onclick="toggleWatchGroups()" aria-expanded="${marketGroupsOpen}">管理分組</button></div></div>
   ${order.length>1?`<div class="seg watch-chips" role="tablist" aria-label="分組">${chips.map(([k,label,n])=>`<button role="tab" class="${marketGroup===k?'on':''}" aria-selected="${marketGroup===k}" data-group="${safeText(k)}" onclick="setMarketGroup(this.dataset.group)">${safeText(label)} <span>${n}</span></button>`).join('')}</div>`:''}
   ${marketAddOpen?watchAddHtml(order):''}${marketGroupsOpen?watchGroupsHtml():''}
@@ -235,7 +235,7 @@ function rebalanceHtml(t){
 }
 function temperatureCardHtml(){
  const s=marketSettings,t=MarketCore.marketTemperature(marketCache,s),steps=s.temperature.steps;
- const help=`<p class="muted temp-help" id="tempHelp" ${marketHelpOpen?'':'hidden'}>四項指標各自換算成「在自己近 ${s.temperature.window} 個交易日中的百分位」，再依權重加權平均：大盤位階、外資動向（現貨 20 日累計＋期貨未平倉）、融資 20 日變化、成交量比。缺資料的項目權重會分給其他項。回測顯示偏冷（低溫）多出現在回檔低點附近；過熱常持續很久，所以預設只暫停加碼、不大幅減碼。持股比例以「股票市值 ÷（股票＋計入現金）」計算，債券類持倉算在股票內，貸款不計。區間與門檻都依你的設定計算，僅供參考，不是投資建議，也不會修改持倉。</p>`;
+ const help=`<p class="muted temp-help" id="tempHelp" ${marketHelpOpen?'':'hidden'}>四項指標各自換算成「在自己近 ${s.temperature.window} 個交易日中的百分位」，再依權重加權平均：大盤位階、外資動向（現貨 20 日累計＋期貨未平倉）、融資 20 日變化、成交量比。缺資料的項目權重會分給其他項。回測顯示偏冷（低溫）多出現在回檔低點附近；過熱常持續很久，所以預設只暫停加碼、不大幅減碼。持股比例以「股票市值 ÷（股票＋計入現金）」計算；這裡的「持股」包含債券類持倉，貸款不計。禁買令＝加碼後至少要保留的現金，用來保護緊急預備金，在設定頁修改。區間與門檻都依你的設定計算，僅供參考，不是投資建議，也不會修改持倉。</p>`;
  const head=`<div class="section-heading"><h2>風控溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${marketHelpOpen}" aria-controls="tempHelp" onclick="toggleMarketHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h2><button class="icon-action" title="溫度與再平衡設定" aria-label="溫度與再平衡設定" onclick="openMarketSettings('marketTempBlock')">${SLIDERS_ICON}</button></div>`;
  if(!marketCache?.market||t.value==null)return `<div class="card market-temp-card">${head}${help}<p class="muted">${marketCache?.market?'大盤資料不足，暫時無法計算溫度。':'尚未取得大盤資料。按「讀取最新資料」，或等服務排程更新。'}</p></div>`;
  const notes=[];
@@ -308,7 +308,7 @@ function temperatureSettingsForm(){
   <label>禁買令金額（TWD，加碼後至少保留的現金）<input id="ts_floor" type="number" min="0" step="1000" value="${r.cashFloor}"></label>
   <label>回看天數<input id="ts_window" type="number" min="60" max="500" step="1" value="${t.window}"></label>
   <fieldset class="temp-weights"><legend>權重（自動換算成比例）</legend>${MarketCore.TEMP_KEYS.map(k=>`<label>${MarketCore.TEMP_NAMES[k]}<input id="ts_w_${k}" type="number" min="0" max="100" step="1" value="${w[k]}"></label>`).join('')}</fieldset>
-  <fieldset class="temp-steps"><legend>級距（溫度由低到高，最後一段上限固定 100）</legend><div class="temp-step-row temp-step-head" aria-hidden="true"><span>溫度上限</span><span>持股下緣 %</span><span>持股上緣 %</span><span>提示</span></div>${stepRows}</fieldset>
+  <fieldset class="temp-steps"><legend>級距（溫度由低到高，最後一段上限固定 100）</legend><p class="muted temp-steps-note">這裡的「持股」包含債券類持倉（現金與貸款以外的投資都算）。</p><div class="temp-step-row temp-step-head" aria-hidden="true"><span>溫度上限</span><span>持股下緣 %</span><span>持股上緣 %</span><span>提示</span></div>${stepRows}</fieldset>
   <div class="setup-actions"><button class="btn primary" type="submit">儲存溫度設定</button><button class="text-btn" type="button" onclick="resetTemperatureSettings()">恢復預設級距與權重</button></div><p id="temperatureSettingsStatus" class="status-note" role="status"></p></form>`;
 }
 function saveTemperatureSettings(){

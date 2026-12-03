@@ -1,0 +1,115 @@
+/* 連線碼（2026-12-03，家人使用第 C 批）
+   One short code carries this device's sync and/or market connection to another device:
+     ST1.<sync deployment id>.<sync token>.<market deployment id>.<market token>
+   (ids are the part between /macros/s/ and /exec; tokens are the 32-byte keys in base64url;
+   a missing connection leaves its two parts empty). The QR code holds <this page>#connect=<code>,
+   so a phone camera opens the page and starts the normal connection flow. The part after # never
+   reaches the web server, and the page removes it from the address bar right away. */
+(function(root){
+ const ID_RE=/^[\w-]{10,200}$/,HEX_RE=/^[a-f0-9]{64}$/,URL_RE=/^https:\/\/script\.google\.com\/macros\/s\/([\w-]{10,200})\/exec$/;
+ const hexToB64=hex=>{let bin='';for(let i=0;i<64;i+=2)bin+=String.fromCharCode(parseInt(hex.slice(i,i+2),16));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
+ const b64ToHex=s=>{if(!/^[\w-]{43}$/.test(s))return null;let bin;try{bin=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'=');}catch{return null;}if(bin.length!==32)return null;return [...bin].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');};
+ function part(conn){
+  if(!conn)return ['',''];
+  const m=URL_RE.exec(conn.url||'');if(!m||!HEX_RE.test(conn.token||''))throw Error('連線資料格式不正確');
+  return [m[1],hexToB64(conn.token)];
+ }
+ function encode({sync=null,market=null}={}){
+  if(!sync&&!market)throw Error('沒有可分享的連線');
+  return ['ST1',...part(sync),...part(market)].join('.');
+ }
+ function decode(raw){
+  const text=String(raw||'').replace(/\s+/g,'').replace(/^.*#connect=/,'');
+  const p=text.split('.');
+  if(p.length!==5||p[0]!=='ST1')throw Error('這不是 StockTracker 的連線碼');
+  const one=(id,tok,name)=>{
+   if(!id&&!tok)return null;
+   const token=b64ToHex(tok);
+   if(!ID_RE.test(id)||!token)throw Error(name+'的連線資料不完整，請重新複製一次');
+   return {url:`https://script.google.com/macros/s/${id}/exec`,token};
+  };
+  const out={sync:one(p[1],p[2],'同步'),market:one(p[3],p[4],'市場資料')};
+  if(!out.sync&&!out.market)throw Error('連線碼裡沒有任何連線');
+  return out;
+ }
+ const api={encode,decode};
+ if(typeof module!=='undefined'&&module.exports)module.exports=api;
+ root.ConnectCode=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+/* ---------- Browser part: functions are global so onclick handlers can reach them. ---------- */
+/* ---------- Share (device that is already connected) ---------- */
+let qrLoading=null;
+function loadQrLib(){
+ if(typeof qrcode==='function')return Promise.resolve();
+ if(!qrLoading)qrLoading=new Promise((ok,fail)=>{const s=document.createElement('script'),v=document.querySelector('meta[name=app-version]')?.content;s.src='qrcode.js'+(v?'?v='+encodeURIComponent(v):'');s.onload=ok;s.onerror=()=>{qrLoading=null;s.remove();fail(Error('QR code 元件載入失敗'));};document.head.appendChild(s);});
+ return qrLoading;
+}
+function connectShareLink(code){return location.origin+location.pathname+'#connect='+code;}
+function openConnectShare(){
+ if(typeof privacyBlocked==='function'&&privacyBlocked())return;
+ const hasSync=!!syncConnection,hasMarket=typeof marketConnection!=='undefined'&&!!marketConnection;
+ if(!hasSync&&!hasMarket){alert('這台裝置還沒有連線可以分享。');return;}
+ openExtra('分享到另一台裝置',`<div class="connect-share">
+  <p class="connect-warn">連線碼等同鑰匙：拿到的人能讀寫你的資料。只傳給自己或家人本人，不要貼在群組或公開的地方。萬一外流，到 Apps Script 換一組驗證碼，舊的連線碼就會失效。</p>
+  <div class="connect-pick">${hasSync?'<label><input type="checkbox" id="shareSync" checked onchange="renderConnectShare()"> 同步</label>':''}${hasMarket?'<label><input type="checkbox" id="shareMarket" checked onchange="renderConnectShare()"> 市場資料</label>':''}</div>
+  <div id="connectQr" class="connect-qr" aria-label="連線用 QR code"></div>
+  <p class="muted">用另一台手機的相機掃描，或複製下面的連線碼，到那台裝置的「設定 → 同步 → 有連線碼？」貼上。</p>
+  <div class="connect-code-row"><input id="connectCodeText" readonly aria-label="連線碼" onclick="this.select()"><button class="btn" type="button" onclick="copyConnectCode()">複製連線碼</button></div>
+  <p class="status-note" id="connectShareStatus" role="status"></p></div>`);
+ renderConnectShare();
+}
+function renderConnectShare(){
+ const s=document.getElementById('shareSync'),m=document.getElementById('shareMarket'),box=document.getElementById('connectQr'),text=document.getElementById('connectCodeText');
+ if(!box||!text)return;
+ const pick={sync:s?.checked?syncConnection:null,market:m?.checked?marketConnection:null};
+ if(!pick.sync&&!pick.market){text.value='';box.innerHTML='<p class="muted">至少勾選一項。</p>';return;}
+ const code=ConnectCode.encode(pick);text.value=code;box.innerHTML='<p class="muted">產生中…</p>';
+ loadQrLib().then(()=>{const qr=qrcode(0,'M');qr.addData(connectShareLink(code));qr.make();box.innerHTML=qr.createSvgTag({cellSize:4,margin:4,scalable:true});}).catch(e=>{box.innerHTML=`<p class="muted">${safeText(e.message)}；可以改用複製連線碼。</p>`;});
+}
+async function copyConnectCode(){
+ const v=document.getElementById('connectCodeText')?.value,st=document.getElementById('connectShareStatus');if(!v)return;
+ try{await navigator.clipboard.writeText(v);st.textContent='已複製。傳給對方後，建議把聊天訊息刪掉。';}catch{document.getElementById('connectCodeText').select();st.textContent='無法自動複製，請長按或按 Ctrl+C 複製。';}
+}
+/* ---------- Use (new device) ---------- */
+async function applyConnectCode(raw,{confirmFirst=true}={}){
+ const status=document.getElementById('connectPasteStatus');
+ const say=t=>{if(status)status.textContent=t;else if(typeof cloudNote==='function')cloudNote(t);};
+ if(globalThis.demoMode){say('示範資料中不能連線：請先按上方的「清除示範資料」。');return false;}
+ let parsed;try{parsed=ConnectCode.decode(raw);}catch(e){say('✗ '+e.message);return false;}
+ const what=[parsed.sync&&'同步',parsed.market&&'市場資料'].filter(Boolean).join('與');
+ if(confirmFirst&&!confirm(`要用這組連線碼連接${what}嗎？\n\n只在連線碼是你自己或家人親手給你的時候按確定。`))return false;
+ if(parsed.market){
+  say('正在連接市場資料…');
+  try{await callMarketService('info',{},parsed.market);marketConnection=parsed.market;localStorage.setItem(MARKET_CONN_KEY,JSON.stringify(parsed.market));try{localStorage.removeItem(MARKET_SIG_KEY);}catch{}if(typeof renderMarketSettings==='function')renderMarketSettings();if(typeof renderMarketPage==='function')renderMarketPage();}
+  catch(e){say('✗ 市場資料連線失敗：'+e.message);return false;}
+ }
+ if(parsed.sync){
+  // Same path as typing the URL and token by hand, including the 「載入我的雲端資料」 choice.
+  cloudFormOpen=true;renderCloudSetup();
+  document.getElementById('syncServiceUrl').value=parsed.sync.url;document.getElementById('syncServiceToken').value=parsed.sync.token;
+  await connectDriveSync();
+ }else say('✓ 已連接市場資料。');
+ return true;
+}
+function renderConnectPanel(){
+ const body=document.getElementById('cloudSetupBody');if(!body)return;
+ body.querySelector('.connect-box')?.remove();
+ const linked=!!syncConnection||(typeof marketConnection!=='undefined'&&!!marketConnection);
+ const html=`<div class="connect-box">${linked?`<h3>分享到另一台裝置</h3><p class="muted">產生連線碼或 QR code，另一台裝置不用再貼網址與驗證碼。</p><button class="btn" type="button" onclick="openConnectShare()">分享到另一台裝置</button>`:''}
+  ${syncConnection?'':`<details class="connect-paste"${linked?'':' open'}><summary>有連線碼？貼上</summary><div class="connect-code-row"><input id="connectPasteInput" placeholder="ST1.… 或整段連結" autocomplete="off" spellcheck="false" aria-label="貼上連線碼"><button class="btn primary" type="button" onclick="applyConnectCode(document.getElementById('connectPasteInput').value)">連線</button></div><p class="status-note" id="connectPasteStatus" role="status"></p></details>`}</div>`;
+ body.insertAdjacentHTML('afterbegin',html);
+}
+if(typeof document!=='undefined'){
+const renderCloudSetupBeforeConnect=renderCloudSetup;
+renderCloudSetup=function(){const r=renderCloudSetupBeforeConnect.apply(this,arguments);renderConnectPanel();return r;};
+renderConnectPanel();
+// Opened from a QR code: take the code out of the address bar first, then ask.
+(function(){
+ const m=/^#connect=(.+)$/.exec(location.hash||'');if(!m)return;
+ const code=decodeURIComponent(m[1]);
+ globalThis.connectFromLink=true; // guide.js skips the auto tour (its demo data would block connecting)
+ try{history.replaceState(null,'',location.pathname+location.search);}catch{}
+ setTimeout(()=>{if(typeof focusSetting==='function')focusSetting('cloudPanel');applyConnectCode(code);},300);
+})();
+}

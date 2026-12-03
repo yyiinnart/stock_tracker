@@ -17,7 +17,7 @@ function auditDetails(a){const revision=a.revisionOf?`<b>交易內容修正</b><
 function openAudit(id){const entries=audit.filter(a=>!id||a.changes?.some(c=>c.id===id));openExtra('操作紀錄',`<button class="mini-btn" onclick="undoLastTrade()">撤銷最近一次操作</button>${entries.slice().reverse().map(a=>`<section style="padding:14px 0;border-bottom:1px solid #aaa"><b>${safeText(a.at)} · ${safeText(a.label)}</b>${a.undone?'（已撤銷）':''}<p>${auditDetails(a)}</p></section>`).join('')||'<p>尚無操作紀錄</p>'}`);}
 const originalSaveRow=saveRow,originalDelRow=delRow;
 function recordAction(fn,label,input){ensureRowIds();const before=clone(data),snapshot=auditSnapshot();fn();ensureRowIds();const changes=PortfolioCore.changes(before,data);if(!changes.length)return;audit=PortfolioCore.mergeAudit(audit,{id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label,changes,input},a=>auditLocalDay(a.createdAt));save();persistNow();renderTable();showToast('已儲存，可在操作紀錄核對',()=>restoreAuditSnapshot(snapshot));}
-function numberInput(id,optional=false){const value=document.getElementById(id).value.trim();if(optional&&!value)return null;const n=Number(value);if(!value||!Number.isFinite(n))throw Error('請填寫有效的數字');return n;}
+function numberInput(id,optional=false){const el=document.getElementById(id),value=el.value.trim();if(optional&&!value)return null;const n=Number(value);if(!value||!Number.isFinite(n)){const label=(document.querySelector(`label[for="${id}"]`)||el.closest('.fg')?.querySelector('label'))?.textContent.trim();throw Error(label?`請在「${label}」填寫有效的數字`:'請填寫有效的數字');}return n;}
 saveRow=function(){
   if(!isLive())return;
   let input=null;
@@ -33,15 +33,59 @@ saveRow=function(){
       }
     }else{
       const code=document.getElementById('f_code').value.trim(),cls=document.getElementById('f_cls').value;
+      var pricedFromAvg=preparePositionForm(cls);
       if(!code)throw Error('請填代碼');if(data.some((r,i)=>i!==editIdx&&r.code===code&&r.cls===cls))throw Error('已有同代碼及類別的部位，請編輯原部位');
       const shares=numberInput('f_shares'),fx=numberInput('f_fx'),price=numberInput('f_price',true),avg=numberInput('f_avg',true),principal=numberInput('f_prin',true);
       if(fx<=0||price<0||avg<0||(cls!=='貸款'&&(shares<0||principal<0)))throw Error('請確認股數、本金、價格及匯率範圍');
       if(editIdx>=0&&!confirm(`確認直接修改 ${data[editIdx].code}？\n股數：${data[editIdx].shares} → ${shares}\n本金：${data[editIdx].prin??'—'} → ${principal===null?'—':principal*(document.getElementById('f_prinCur').value==='USD'?fx:1)} TWD\n其他欄位也會記錄修改前後內容。`))return;
     }
+    const newCode=editIdx<0?document.getElementById('f_code').value.trim():null;
     recordAction(originalSaveRow,mode==='add'?'加碼／餘額更新':editIdx<0?'新增部位':'編輯部位',input);
+    if(pricedFromAvg&&newCode&&typeof quoteReady==='function'&&quoteReady()&&typeof autoPullNew==='function')autoPullNew(newCode);
   }catch(e){alert(e.message);}
 };
 delRow=function(){if(isLive())recordAction(originalDelRow,'刪除部位',null);};
+/* 新增／直接編輯部位（2026-12-03 家人使用走查）：
+   - 現金、貸款只填一個「餘額」，存法和「餘額更新」相同（股數＝餘額、價格 1、匯率 1）；貸款填正數、存成負數。
+   - 股票的平均成本和本金填一個就好，另一個自動算；新增時兩個都沒填就提醒（否則本金會變 0，損益和之後的加碼都會算錯）。 */
+const BALANCE_CLS=['現金','貸款'];
+function syncBalanceMode(){
+  const ov=document.getElementById('ov'),cls=document.getElementById('f_cls');if(!ov||!cls)return;
+  ov.classList.toggle('balance-mode',BALANCE_CLS.includes(cls.value));
+  document.getElementById('balanceLabel').textContent=cls.value==='貸款'?'貸款餘額 (TWD，填正數)':'餘額 (TWD)';
+}
+const fillEditBeforeBalance=fillEdit;
+fillEdit=function(r){
+  const out=fillEditBeforeBalance.apply(this,arguments);
+  const b=document.getElementById('f_balance');
+  if(b)b.value=BALANCE_CLS.includes(r.cls)&&r.code?String(Math.abs(+((Number(r.shares)||0)*(Number(r.price)||0)*(Number(r.fx)||1)).toFixed(2))):'';
+  syncBalanceMode();return out;
+};
+document.getElementById('f_cls')?.addEventListener('change',()=>{
+  syncBalanceMode();
+  // 匯率：美股的 1 一定不對，清空讓人填；換回台股時補回 1。
+  const cls=document.getElementById('f_cls').value,fx=document.getElementById('f_fx');
+  if(cls==='美股'&&fx.value.trim()==='1')fx.value='';
+  else if(['台股','現金','貸款'].includes(cls)&&fx.value.trim()==='')fx.value='1';
+  fx.placeholder=cls==='美股'?'美元匯率，例 32':'';
+});
+function preparePositionForm(cls){
+  const val=id=>document.getElementById(id).value.trim(),set=(id,v)=>{document.getElementById(id).value=String(v);};
+  if(BALANCE_CLS.includes(cls)){
+    const b=numberInput('f_balance');if(b<0)throw Error(cls==='貸款'?'貸款餘額請填正數':'請填非負數餘額');
+    const v=cls==='貸款'&&b?-b:b;
+    set('f_shares',v);set('f_price',1);set('f_fx',1);set('f_avg',1);set('f_prin',v);set('f_prinCur','TWD');return false;
+  }
+  const shares=Number(val('f_shares')),fx=Number(val('f_fx'))||1,isNew=editIdx<0;
+  if(!(shares>0))return false;
+  const blank=v=>v===''||(isNew&&Number(v)===0),avgBlank=blank(val('f_avg')),prinBlank=blank(val('f_prin'));
+  if(avgBlank&&prinBlank){if(isNew)throw Error('請填「平均成本」或「總投入本金」其中一項，用來計算損益。\n不確定的話，可以先填目前的價格。');return false;}
+  if(prinBlank){set('f_prin',+(shares*Number(val('f_avg'))*fx).toFixed(2));set('f_prinCur','TWD');}
+  else if(avgBlank){const prin=Number(val('f_prin'))*(val('f_prinCur')==='USD'?fx:1);set('f_avg',+(prin/(shares*fx)).toFixed(4));}
+  // 新增時沒填現價：先用平均成本，損益從 0 開始；有報價來源時存檔後再自動抓一次。
+  if(isNew&&!(Number(val('f_price'))>0)&&Number(val('f_avg'))>0){set('f_price',val('f_avg'));return true;}
+  return false;
+}
 function undoLastTrade(){const i=audit.findLastIndex(a=>!a.checkpoint&&!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.length);if(i>=0)undoAuditEntry(i);else alert('沒有可撤銷的操作');}
 function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function commitTrade(row,t,input){

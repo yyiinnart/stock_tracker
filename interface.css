@@ -657,3 +657,62 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
 #ovSync .check-row{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);cursor:pointer;text-transform:none;letter-spacing:0}
 #ovSync .check-row input{width:18px;height:18px;margin:0}
 #s_urlRow[hidden]{display:none}
+/* ===== 家人使用第 A 批（2026-12-03）：術語說明、示範提示條縮成一行、空資料隱藏 KPI ===== */
+.kpis[hidden]{display:none}
+.demo-banner{padding:6px 10px 6px 14px;margin-bottom:12px;font-size:13px;flex-wrap:nowrap}
+.demo-banner span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.demo-banner .btn{min-height:36px;padding:4px 12px}
+.term-tip{display:inline-block;margin-left:6px;font-size:13px;font-weight:400;vertical-align:middle;position:relative}
+.term-tip>summary{list-style:none;cursor:pointer;color:var(--ink2);min-width:28px;min-height:28px;display:inline-flex;align-items:center;justify-content:center}
+.term-tip>summary::-webkit-details-marker{display:none}
+.term-tip[open]>summary{color:var(--accent)}
+.term-tip>p{position:absolute;z-index:5;left:0;top:100%;width:min(300px,80vw);margin-top:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px;line-height:1.6;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.audit-kind-tip{display:block;margin:6px 0 0}
+.audit-kind-tip>summary{min-height:32px;font-size:13px}
+.audit-kind-tip>p{position:static;width:auto;box-shadow:none}
+.temp-steps-note{margin:0 0 6px;font-size:13px}
+@media(max-width:640px){.term-tip[open]{flex-basis:100%;margin-left:0}.term-tip>p{position:static;width:auto;box-shadow:none}.section-heading h2:has(.term-tip[open]){flex-wrap:wrap}}
+/* ===== 家人使用第 C 批（2026-12-03）：連線碼 ===== */
+.connect-box{margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.connect-box h3{font-size:15px;margin:0 0 4px}
+.connect-box .btn{margin-top:8px}
+.connect-paste>summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-size:14px;color:var(--accent)}
+.connect-code-row{display:flex;gap:8px;margin-top:8px}
+.connect-code-row input{flex:1;min-width:0;font-family:var(--mono);font-size:13px}
+.connect-code-row .btn{margin-top:0;white-space:nowrap}
+.connect-warn{padding:10px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--panel));font-size:14px;line-height:1.6}
+.connect-pick{display:flex;gap:16px;margin:10px 0}
+.connect-pick label{display:flex;align-items:center;gap:6px;font-size:15px}
+.connect-qr{width:min(260px,70vw);margin:8px auto;padding:8px;border-radius:8px;background:#fff}
+.connect-qr svg{display:block;width:100%;height:auto}
+/* ===== 家人使用第 B 批（2026-12-03）：新手導覽與分頁小提示 ===== */
+#guideLayer{position:fixed;inset:0;z-index:900;pointer-events:none}
+#guideLayer[hidden]{display:none}
+.guide-spot{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.6);outline:2px solid var(--accent);transition:all .2s ease}
+.guide-bubble{position:fixed;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));padding:16px 16px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:auto}
+.guide-bubble.is-bottom{bottom:84px}
+.guide-bubble.is-top{top:16px}
+.guide-bubble h3{font-size:17px;margin:2px 0 6px}
+.guide-bubble p{margin:0;line-height:1.65;font-size:15px}
+.guide-step{font-size:12px!important;color:var(--ink2)}
+.guide-actions{display:flex;align-items:center;gap:8px;margin-top:12px}
+.guide-actions span{flex:1}
+.guide-actions .btn{min-height:44px}
+.page-tip{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--accent) 7%,var(--panel));font-size:14px;line-height:1.6}
+.page-tip p{flex:1;margin:0}
+.page-tip .btn{min-height:40px;white-space:nowrap}
+.guide-toggle{display:flex;align-items:center;gap:8px;font-size:15px;cursor:pointer}
+.guide-toggle input{width:20px;height:20px;margin:0}
+@media(max-width:640px){.page-tip{flex-direction:column;align-items:stretch}}
+@media(prefers-reduced-motion:reduce){.guide-spot{transition:none}}
+/* 持倉工具列：圖示下加小字（2026-12-03，家人使用 U3）。用 data-label 顯示，報價按鈕重畫圖示時不會消失 */
+.holding-actions .icon-action[data-label]{flex-direction:column;gap:3px;width:auto;min-width:56px;height:54px;flex:0 0 auto;padding:6px 8px}
+.holding-actions .icon-action[data-label]::after{content:attr(data-label);font-size:12px;line-height:1;color:inherit}
+/* 家人使用走查（2026-12-03）：現金／貸款只填餘額；視窗開著時不顯示「已儲存」提示；手機設定分類排成 3 欄 */
+#ov:not(.balance-mode) #fgBalance{display:none}
+#ov.balance-mode .pos-num{display:none}
+body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #toast,body:has(#ovYld.show) #toast,body:has(#ovImport.show) #toast{visibility:hidden;transition:none}
+@media(max-width:640px){.settings-tabs{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.settings-links .settings-tab{padding:8px 4px}}
+/* 輸入框在視窗與設定頁保留淡淡的底線與底色，看得出哪裡可以填（仍維持「安靜欄位」的風格，聚焦時照舊亮框） */
+:is(.modal,dialog,.setting-row,.record-filters,.connect-box) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),select,textarea):not(:focus){border-bottom-color:#465063!important;background:rgba(255,255,255,.03)!important}
+.analysis-note{display:flex;align-items:center;gap:12px}.analysis-note[hidden]{display:none}.analysis-note span{flex:1}.analysis-note .text-btn{white-space:nowrap;font-size:12px}

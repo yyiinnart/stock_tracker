@@ -70,7 +70,7 @@ function toggleComparisonOrder(){comparisonAscending=!comparisonAscending;showCo
 function priceText(value){return value==null||!Number.isFinite(Number(value))?'—':Number(value).toLocaleString('zh-TW',{maximumFractionDigits:4});}
 function numberText(value){return value==null||!Number.isFinite(Number(value))?'—':(typeof privacyMask!=='undefined'&&privacyMask?MASK:priceText(value));}
 function signedNumber(value){return (value>0?'+':'')+numberText(Math.round(value*10000)/10000);}
-renderKPI=function(){const t=totals(curData());document.getElementById('kpis').innerHTML=`<div class="kpi"><div class="lbl">淨資產 · TWD</div><div class="val">${fmt(t.total)}</div><div class="delta">含現金，已扣除貸款</div></div><div class="kpi"><div class="lbl">未實現損益</div><div class="val ${t.pl>0?'pos':t.pl<0?'neg':''}">${signedNumber(t.pl)}</div><div class="delta">相對投入本金，不含息</div></div><div class="kpi"><div class="lbl">投入本金 · TWD</div><div class="val">${fmt(t.prin)}</div><div class="delta">投資部位，不含現金</div></div>`;};
+renderKPI=function(){const kpis=document.getElementById('kpis');kpis.hidden=isLive()&&!data.length;if(kpis.hidden){kpis.innerHTML='';return;}const t=totals(curData());kpis.innerHTML=`<div class="kpi"><div class="lbl">淨資產 · TWD</div><div class="val">${fmt(t.total)}</div><div class="delta">含現金，已扣除貸款</div></div><div class="kpi"><div class="lbl">未實現損益</div><div class="val ${t.pl>0?'pos':t.pl<0?'neg':''}">${signedNumber(t.pl)}</div><div class="delta">相對投入本金，不含息</div></div><div class="kpi"><div class="lbl">投入本金 · TWD</div><div class="val">${fmt(t.prin)}</div><div class="delta">投資部位，不含現金</div></div>`;};
 renderTable=function(){
   originalRenderTable();const arr=curData(),key=latestBaseline();
   document.getElementById('hcount').textContent=`${arr.filter(r=>filter==='全部'||r.cls===filter).length} 檔${isLive()?(key?' · 較 '+fmtLabel(key):' · 尚無快照'):''}`;
@@ -78,7 +78,7 @@ renderTable=function(){
   document.getElementById('holdingsTitle').textContent='持倉明細'+(isLive()?'':' · '+fmtLabel(viewKey));
   document.querySelector('.holding-actions').hidden=!isLive();document.getElementById('holdReturnLive').hidden=isLive();
   document.getElementById('syncBtn').disabled=!isLive()||document.getElementById('syncBtn').getAttribute('aria-busy')==='true';
-  document.getElementById('quoteStamp').textContent=isLive()?(quoteUpdatedAt?'報價取得 '+new Date(quoteUpdatedAt).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}):'報價時間尚無紀錄'):'歷史快照 · 唯讀';
+  document.getElementById('quoteStamp').textContent=isLive()?(quoteUpdatedAt?'報價取得 '+new Date(quoteUpdatedAt).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}):'還沒更新過報價'):'歷史快照 · 唯讀';
   document.getElementById('addPositionBtn').disabled=!isLive();
   document.getElementById('archiveBtn').disabled=!isLive();document.getElementById('reorderBtn').disabled=!isLive();
   document.querySelectorAll('#hbody tr[data-idx]').forEach(tr=>{
@@ -593,10 +593,32 @@ function renderStartCard(){
  note.insertAdjacentHTML('beforeend','<span class="start-hint">資料只存在這個瀏覽器。跨裝置同步、自動更新報價、市場資料都是選用，之後可以到「設定」連接自己的 Google 服務。</span>');
 }
 function renderDemoUi(){const b=document.getElementById('demoBanner');if(b)b.hidden=!globalThis.demoMode;document.body.classList.toggle('demo',globalThis.demoMode);}
+/* Every tab gets something to look at in the demo (2026-12-03, 第 A 批): one month-old snapshot,
+   a monthly schedule, two records and a made-up market cache. All of it stays in memory. */
+function demoExtras(rows){
+ const day=n=>new Date(Date.now()-n*864e5),iso=n=>day(n).toISOString();
+ const key=n=>{const d=day(n);return String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');};
+ const by=c=>rows.find(r=>r.code===c),aaa=by('AAA'),cash=by('CASH');
+ const snap=rows.map(r=>({...r,price:r.cls==='現金'||r.cls==='貸款'?r.price:Math.round(r.price*(r.code==='BDX'?1.03:0.92)*100)/100}));
+ const beforeBuy={...aaa,shares:1500,prin:144300},beforeCash={...cash,price:428100};
+ const audit=[
+  {id:'demo-buy',createdAt:iso(12),at:day(12).toLocaleString('zh-TW'),label:'加碼',changes:[{id:aaa._id,index:0,before:beforeBuy,after:{...aaa}}],input:{kind:'trade',direction:'buy',shares:500,price:96.2,fee:0,fx:1,total:48100,tradeDate:iso(12).slice(0,10)}},
+  {id:'demo-cash',createdAt:iso(12),at:day(12).toLocaleString('zh-TW'),label:'餘額更新',changes:[{id:cash._id,index:rows.indexOf(cash),before:beforeCash,after:{...cash}}]}];
+ const wave=(n,base,amp,period,trend=0)=>Array.from({length:300},(_,i)=>[day(299-i).toISOString().slice(0,10),Math.round((base+trend*i+amp*Math.sin(i/period))*100)/100]);
+ const hist=(base,amp,period,trend)=>({source:'demo',rows:wave(0,base,amp,period,trend).map(([d,v])=>[d,v,1000])});
+ const market={api:1,updatedAt:new Date().toISOString(),fetchedAt:new Date().toISOString(),errors:[],
+  history:{AAA:hist(90,12,25,0.13),BBB:hist(33,2,30,0.004),USX:hist(170,20,40,0.15),BDX:hist(36,1.5,35,-0.01)},
+  market:{volume:wave(0,4e11,1e11,9),foreignNet:wave(0,0,2e10,7),margin:wave(0,3e8,2e7,40,1e5),foreignFutOI:wave(0,-2e4,1.5e4,20)}};
+ return {archives:{[key(30)]:snap},audit,dca:[{code:'BBB',amt:5000,day:6,auto:true}],market};
+}
 function startDemo(){
  if(data.length||!isLive())return;
  globalThis.demoMode=true;data=JSON.parse(JSON.stringify(DEMO_ROWS));ensureRowIds();
+ const x=demoExtras(data);archives=x.archives;audit=x.audit;dca=x.dca;
+ if(typeof marketConnection!=='undefined'&&!marketConnection&&typeof MarketCore!=='undefined'){try{marketCache=MarketCore.validateCache(x.market);}catch{}}
  renderDemoUi();render();
+ if(typeof renderMarketPage==='function')renderMarketPage();
+ if(typeof refreshHoldingDots==='function')refreshHoldingDots();
 }
 // Nothing from the demo was stored, so reloading returns to the empty page.
 function clearDemo(){if(!globalThis.demoMode)return;location.reload();}
@@ -631,3 +653,20 @@ function renderUpdateNotes(manifest,changed){
 }
 const showSettingsPanelBeforeAssets=showSettingsPanel;
 showSettingsPanel=function(id){const r=showSettingsPanelBeforeAssets.apply(this,arguments);if((id==='cloudPanel'||id==='marketPanel')&&typeof tab!=='undefined'&&tab==='settings')ensureSetupAssets().catch(()=>{});return r;};
+/* 資產分析頁上方的提醒句（2026-12-03 家人使用走查）：原本寫死在頁面上，家人的新資料也會看到。
+   改成每台裝置自己的提醒：已有資料的裝置第一次載入時保留原本那句；新裝置不顯示；可按「修改」改掉或清空。 */
+const ANALYSIS_NOTE_KEY='portfolio_analysis_note';
+const ANALYSIS_NOTE_LEGACY='正常波動區間：大盤回調 −10% 到 −20% 以內皆視為正常，禁止恐慌賣出　·　高股息與債券追蹤殖利率而非漲跌';
+function readAnalysisNote(){try{return localStorage.getItem(ANALYSIS_NOTE_KEY);}catch{return null;}}
+function renderAnalysisNote(){
+  const box=document.getElementById('analysisNote');if(!box)return;
+  let v=readAnalysisNote();
+  if(v===null){v=data.length&&!globalThis.demoMode?ANALYSIS_NOTE_LEGACY:'';try{localStorage.setItem(ANALYSIS_NOTE_KEY,v);}catch{}}
+  document.getElementById('analysisNoteText').textContent=v;box.hidden=!v;
+}
+function editAnalysisNote(){
+  const v=prompt('資產分析頁上方的提醒（只存在這台裝置；清空就不顯示）：',readAnalysisNote()||'');
+  if(v===null)return;try{localStorage.setItem(ANALYSIS_NOTE_KEY,v.trim());}catch{}
+  renderAnalysisNote();
+}
+renderAnalysisNote();

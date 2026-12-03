@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="7b55bfde01f58dfe">
+<meta name="app-version" content="c04a8ce9c2fd4e26">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -928,6 +928,65 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
 #ovSync .check-row{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);cursor:pointer;text-transform:none;letter-spacing:0}
 #ovSync .check-row input{width:18px;height:18px;margin:0}
 #s_urlRow[hidden]{display:none}
+/* ===== 家人使用第 A 批（2026-12-03）：術語說明、示範提示條縮成一行、空資料隱藏 KPI ===== */
+.kpis[hidden]{display:none}
+.demo-banner{padding:6px 10px 6px 14px;margin-bottom:12px;font-size:13px;flex-wrap:nowrap}
+.demo-banner span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.demo-banner .btn{min-height:36px;padding:4px 12px}
+.term-tip{display:inline-block;margin-left:6px;font-size:13px;font-weight:400;vertical-align:middle;position:relative}
+.term-tip>summary{list-style:none;cursor:pointer;color:var(--ink2);min-width:28px;min-height:28px;display:inline-flex;align-items:center;justify-content:center}
+.term-tip>summary::-webkit-details-marker{display:none}
+.term-tip[open]>summary{color:var(--accent)}
+.term-tip>p{position:absolute;z-index:5;left:0;top:100%;width:min(300px,80vw);margin-top:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px;line-height:1.6;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.audit-kind-tip{display:block;margin:6px 0 0}
+.audit-kind-tip>summary{min-height:32px;font-size:13px}
+.audit-kind-tip>p{position:static;width:auto;box-shadow:none}
+.temp-steps-note{margin:0 0 6px;font-size:13px}
+@media(max-width:640px){.term-tip[open]{flex-basis:100%;margin-left:0}.term-tip>p{position:static;width:auto;box-shadow:none}.section-heading h2:has(.term-tip[open]){flex-wrap:wrap}}
+/* ===== 家人使用第 C 批（2026-12-03）：連線碼 ===== */
+.connect-box{margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.connect-box h3{font-size:15px;margin:0 0 4px}
+.connect-box .btn{margin-top:8px}
+.connect-paste>summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-size:14px;color:var(--accent)}
+.connect-code-row{display:flex;gap:8px;margin-top:8px}
+.connect-code-row input{flex:1;min-width:0;font-family:var(--mono);font-size:13px}
+.connect-code-row .btn{margin-top:0;white-space:nowrap}
+.connect-warn{padding:10px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--panel));font-size:14px;line-height:1.6}
+.connect-pick{display:flex;gap:16px;margin:10px 0}
+.connect-pick label{display:flex;align-items:center;gap:6px;font-size:15px}
+.connect-qr{width:min(260px,70vw);margin:8px auto;padding:8px;border-radius:8px;background:#fff}
+.connect-qr svg{display:block;width:100%;height:auto}
+/* ===== 家人使用第 B 批（2026-12-03）：新手導覽與分頁小提示 ===== */
+#guideLayer{position:fixed;inset:0;z-index:900;pointer-events:none}
+#guideLayer[hidden]{display:none}
+.guide-spot{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.6);outline:2px solid var(--accent);transition:all .2s ease}
+.guide-bubble{position:fixed;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));padding:16px 16px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:auto}
+.guide-bubble.is-bottom{bottom:84px}
+.guide-bubble.is-top{top:16px}
+.guide-bubble h3{font-size:17px;margin:2px 0 6px}
+.guide-bubble p{margin:0;line-height:1.65;font-size:15px}
+.guide-step{font-size:12px!important;color:var(--ink2)}
+.guide-actions{display:flex;align-items:center;gap:8px;margin-top:12px}
+.guide-actions span{flex:1}
+.guide-actions .btn{min-height:44px}
+.page-tip{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--accent) 7%,var(--panel));font-size:14px;line-height:1.6}
+.page-tip p{flex:1;margin:0}
+.page-tip .btn{min-height:40px;white-space:nowrap}
+.guide-toggle{display:flex;align-items:center;gap:8px;font-size:15px;cursor:pointer}
+.guide-toggle input{width:20px;height:20px;margin:0}
+@media(max-width:640px){.page-tip{flex-direction:column;align-items:stretch}}
+@media(prefers-reduced-motion:reduce){.guide-spot{transition:none}}
+/* 持倉工具列：圖示下加小字（2026-12-03，家人使用 U3）。用 data-label 顯示，報價按鈕重畫圖示時不會消失 */
+.holding-actions .icon-action[data-label]{flex-direction:column;gap:3px;width:auto;min-width:56px;height:54px;flex:0 0 auto;padding:6px 8px}
+.holding-actions .icon-action[data-label]::after{content:attr(data-label);font-size:12px;line-height:1;color:inherit}
+/* 家人使用走查（2026-12-03）：現金／貸款只填餘額；視窗開著時不顯示「已儲存」提示；手機設定分類排成 3 欄 */
+#ov:not(.balance-mode) #fgBalance{display:none}
+#ov.balance-mode .pos-num{display:none}
+body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #toast,body:has(#ovYld.show) #toast,body:has(#ovImport.show) #toast{visibility:hidden;transition:none}
+@media(max-width:640px){.settings-tabs{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.settings-links .settings-tab{padding:8px 4px}}
+/* 輸入框在視窗與設定頁保留淡淡的底線與底色，看得出哪裡可以填（仍維持「安靜欄位」的風格，聚焦時照舊亮框） */
+:is(.modal,dialog,.setting-row,.record-filters,.connect-box) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),select,textarea):not(:focus){border-bottom-color:#465063!important;background:rgba(255,255,255,.03)!important}
+.analysis-note{display:flex;align-items:center;gap:12px}.analysis-note[hidden]{display:none}.analysis-note span{flex:1}.analysis-note .text-btn{white-space:nowrap;font-size:12px}
 
 </style>
 </head>
@@ -960,7 +1019,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
     <button onclick="switchView('live')">回到即時</button>
   </div>
 
-  <div class="demo-banner" id="demoBanner" role="status" hidden><span>示範資料：可以點看、試著操作，但所有修改都不會儲存或同步。要記錄自己的資料，先清除示範資料。</span><button class="btn" type="button" onclick="clearDemo()">清除示範資料</button></div>
+  <div class="demo-banner" id="demoBanner" role="status" hidden><span>示範資料・修改不會儲存或同步</span><button class="btn" type="button" onclick="clearDemo()">清除示範資料</button></div>
 
   <!-- ===== 持倉 PAGE ===== -->
   <div class="page on" id="page-hold">
@@ -969,10 +1028,10 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
     <div class="card holdings-card" id="holdingsCard">
       <div class="holdings-heading"><h2><span id="holdingsTitle">持倉明細</span><span class="tag" id="hcount"></span></h2><div class="hold-view-controls"><div class="snapshot-stepper"><button type="button" class="icon-action" id="holdSnapshotOlder" data-icon="chevronLeft" title="較早的持倉時點" aria-label="較早的持倉時點" onclick="stepSnapshot('holdViewSel',-1)"></button><select id="holdViewSel" aria-label="持倉檢視時點" onchange="switchView(this.value)"><option value="live">目前持倉</option></select><button type="button" class="icon-action" id="holdSnapshotNewer" data-icon="chevronRight" title="較新的持倉時點" aria-label="較新的持倉時點" onclick="stepSnapshot('holdViewSel',1)"></button></div><button type="button" class="icon-action" id="holdReturnLive" data-icon="undo" title="返回目前持倉" aria-label="返回目前持倉" onclick="switchView('live')" hidden></button></div></div>
       <div class="toolbar holding-actions">
-        <button class="icon-action" onclick="openAdd()" id="addPositionBtn" data-icon="plus" title="新增部位" aria-label="新增部位"></button>
-        <button class="icon-action" onclick="syncPrices()" id="syncBtn" data-icon="refresh" title="更新報價" aria-label="更新報價"></button>
-        <button class="icon-action" onclick="archiveNow()" id="archiveBtn" data-icon="camera" title="儲存今日快照" aria-label="儲存今日快照"></button>
-        <button class="icon-action" onclick="toggleReorder()" id="reorderBtn" data-icon="sort" title="自訂排序" aria-label="自訂排序" aria-pressed="false"></button>
+        <button class="icon-action" onclick="openAdd()" id="addPositionBtn" data-label="新增" data-icon="plus" title="新增部位" aria-label="新增部位"></button>
+        <button class="icon-action" onclick="syncPrices()" id="syncBtn" data-label="報價" data-icon="refresh" title="更新報價" aria-label="更新報價"></button>
+        <button class="icon-action" onclick="archiveNow()" id="archiveBtn" data-label="快照" data-icon="camera" title="儲存今日快照" aria-label="儲存今日快照"></button>
+        <button class="icon-action" onclick="toggleReorder()" id="reorderBtn" data-label="排序" data-icon="sort" title="自訂排序" aria-label="自訂排序" aria-pressed="false"></button>
       </div>
       <div class="holding-context"><span id="quoteStamp"></span></div>
       <div class="filt" id="filt" aria-label="持倉類別"></div>
@@ -1001,16 +1060,14 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
         <input type="hidden" id="compareDirection" value="all">
         <div class="comparison-sort-controls"><label for="compareSort">排序</label><select id="compareSort" onchange="showCompare()"><option value="rate">價格漲跌幅</option><option value="pnl">持倉相對損益</option><option value="code">標的代碼</option></select><button type="button" id="compareSortOrder" class="compare-order" aria-label="排序方向：高到低" onclick="toggleComparisonOrder()">↓ 高到低</button></div>
       </div>
-      <div id="compareEmpty" class="empty-note" hidden><p>還沒有歷史快照。先儲存今日快照，下次更新價格後就能看變化。</p><button class="btn" onclick="archiveNow()">建立第一筆快照</button></div><div id="compareResults"></div>
+      <div id="compareEmpty" class="empty-note" hidden><p>還沒有歷史快照。快照＝某一天的持倉與價格紀錄，建議每月存一次（持倉頁的相機按鈕）；有了快照，之後更新報價就能比較漲跌。</p><button class="btn" onclick="archiveNow()">建立第一筆快照</button></div><div id="compareResults"></div>
     </section>
     <div id="analysisCharts"><div class="analysis-scope">        <label class="viewsel"><span>檢視時點</span>
           <select id="viewSel" onchange="switchView(this.value)"></select></label>
         <button class="mini-btn ctrl-btn" onclick="openSnap()" title="批次整理歷史快照">快照管理</button>
 <div id="meta" class="meta"></div></div>
 
-    <div class="note-banner">
-      正常波動區間：大盤回調 −10% 到 −20% 以內皆視為正常，禁止恐慌賣出　·　高股息與債券追蹤殖利率而非漲跌
-    </div>
+    <div class="note-banner analysis-note" id="analysisNote" hidden><span id="analysisNoteText"></span><button type="button" class="text-btn" onclick="editAnalysisNote()">修改</button></div>
     <div class="card">
       <h2>每月淨資產走勢
         <span class="rangesel" id="trendRange" role="group" aria-label="走勢期間">
@@ -1056,15 +1113,15 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
     </div>
   </div></div>
   <section class="page" id="page-market"><div id="marketBody"></div></section>
-  <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><details class="audit-manage" id="auditManage"><summary class="text-btn">⋯ 管理</summary><div class="audit-manage-menu" role="group" aria-label="管理紀錄"><button type="button" class="text-btn" id="toggleDeletedAudit" onclick="toggleDeletedAudit()">隱藏已刪除摘要</button><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示舊撤銷歷程</button><button type="button" class="text-btn" id="flattenAudit" title="移除目前篩選中的手動編輯紀錄，數字不變" onclick="flattenAuditRecords()">壓平編輯紀錄</button><button type="button" class="text-btn" id="purgeDeletedAudit" onclick="purgeDeletedAudit()">清除已刪除摘要</button><button type="button" class="text-btn" id="purgeCancelledAudit" onclick="purgeCancelledAudit()">清除舊撤銷紀錄</button><button type="button" class="text-btn danger" id="purgeAllAudit" onclick="purgeAllAudit()">清空全部紀錄</button></div></details></div><div class="seg audit-kind" id="auditKind" role="group" aria-label="紀錄類型"></div><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
+  <section class="page" id="page-records"><div class="card"><div class="section-heading"><h2>操作紀錄</h2><details class="audit-manage" id="auditManage"><summary class="text-btn">⋯ 管理</summary><div class="audit-manage-menu" role="group" aria-label="管理紀錄"><button type="button" class="text-btn" id="toggleDeletedAudit" onclick="toggleDeletedAudit()">隱藏已刪除摘要</button><button type="button" class="text-btn" id="showCancelledAudit" aria-pressed="false" onclick="toggleCancelledAudit()">顯示舊撤銷歷程</button><button type="button" class="text-btn" id="flattenAudit" title="移除目前篩選中的手動編輯紀錄，數字不變" onclick="flattenAuditRecords()">壓平編輯紀錄</button><button type="button" class="text-btn" id="purgeDeletedAudit" onclick="purgeDeletedAudit()">清除已刪除摘要</button><button type="button" class="text-btn" id="purgeCancelledAudit" onclick="purgeCancelledAudit()">清除舊撤銷紀錄</button><button type="button" class="text-btn danger" id="purgeAllAudit" onclick="purgeAllAudit()">清空全部紀錄</button></div></details></div><div class="seg audit-kind" id="auditKind" role="group" aria-label="紀錄類型"></div><details class="term-tip audit-kind-tip"><summary>分類說明</summary><p>交易＝買進、賣出。現金與貸款＝現金餘額、貸款餘額的更新。自動排程＝定期定額、固定收支自動記下的紀錄。部位編輯＝直接修改股數、成本或名稱等資料。</p></details><div class="record-filters"><label>股票或操作<input id="auditSearch" type="search" placeholder="輸入代碼、名稱或操作" oninput="renderAuditPage()"></label><label>交易日期<input id="auditDate" type="date" onchange="renderAuditPage()"></label><button class="text-btn" onclick="clearAuditFilters()">清除篩選</button></div><div id="auditList"></div></div></section>
   <section class="page" id="page-plans"><p class="page-intro">每月排程集中管理；到期後開啟頁面時自動記錄。<button type="button" class="audit-info" onclick="alert(this.title)" title="貸款以每期減少本金更新，不含利息。現金收支會直接改動餘額，請避免與手動更新餘額重複計入。當月已有手動買進時，定期定額會先停下來問你。" aria-label="說明：排程如何運作">ⓘ</button></p>
     <div class="card" id="planOverview"></div>
     <div class="card" id="planCard"><div class="section-heading"><h2>排程</h2><div class="plan-tools"><div class="seg plan-kind" id="planKind" role="group" aria-label="排程類型"></div><button type="button" class="mini-btn" onclick="openPlanAdd()">＋ 新增</button></div></div><div id="planList"></div></div>
 </section>
   <section class="page" id="page-settings">
-    <nav class="settings-links settings-tabs" role="tablist" aria-label="設定分類"><button class="settings-tab" role="tab" data-panel="cloudPanel" onclick="showSettingsPanel('cloudPanel')">同步</button><button class="settings-tab" role="tab" data-panel="quotePanel" onclick="showSettingsPanel('quotePanel')">報價</button><button class="settings-tab" role="tab" data-panel="marketPanel" onclick="showSettingsPanel('marketPanel')">市場資料</button><button class="settings-tab" role="tab" data-panel="backupPanel" onclick="showSettingsPanel('backupPanel')">備份</button><button class="settings-tab" role="tab" data-panel="updatePanel" onclick="showSettingsPanel('updatePanel')">程式更新</button></nav>
+    <nav class="settings-links settings-tabs" role="tablist" aria-label="設定分類"><button class="settings-tab" role="tab" data-panel="cloudPanel" onclick="showSettingsPanel('cloudPanel')">同步</button><button class="settings-tab" role="tab" data-panel="quotePanel" onclick="showSettingsPanel('quotePanel')">報價</button><button class="settings-tab" role="tab" data-panel="marketPanel" onclick="showSettingsPanel('marketPanel')">市場資料</button><button class="settings-tab" role="tab" data-panel="backupPanel" onclick="showSettingsPanel('backupPanel')">備份</button><button class="settings-tab" role="tab" data-panel="updatePanel" onclick="showSettingsPanel('updatePanel')">程式更新</button><button class="settings-tab" role="tab" data-panel="helpPanel" onclick="showSettingsPanel('helpPanel')">說明</button></nav>
     <section class="card setting-row" id="cloudPanel" tabindex="-1"><div><h2>跨裝置同步</h2><p class="muted">電腦與手機共用持倉、快照、筆記和操作紀錄。</p></div><div id="cloudSetupBody"></div></section>
-    <section class="card setting-row" id="quotePanel" tabindex="-1"><div><h2>報價來源</h2><p class="muted">從 Google Sheet 讀取股價與匯率。這項連線不會同步你的持倉。</p></div><div><p id="quoteConnectionState"></p><button class="btn" onclick="openSync()" id="syncCfgBtn">設定報價連線</button><p class="muted">設定後回到持倉頁，按「更新報價」。資料仍以來源提供的報價時間為準。</p></div></section>
+    <section class="card setting-row" id="quotePanel" tabindex="-1"><div><h2>報價來源</h2><p class="muted">股價與美元匯率從哪裡來：最簡單是用市場資料服務；已有自己 Google Sheet 報價服務的也可以照舊用。這項連線不會同步你的持倉。</p></div><div><p id="quoteConnectionState"></p><button class="btn" onclick="openSync()" id="syncCfgBtn">設定報價連線</button><p class="muted">設定後回到持倉頁，按「更新報價」。資料仍以來源提供的報價時間為準。</p></div></section>
     <section class="card setting-row" id="marketPanel" tabindex="-1"><div><h2>市場資料</h2><p class="muted">位階與標籤使用的歷史價格。另一個獨立的 Google 服務，不讀取持倉金額。</p></div><div id="marketSetupBody"></div></section>
     <section class="card setting-row" id="backupPanel" tabindex="-1"><div><h2>備份與還原</h2><p class="muted">保存可還原的完整資料。JSON 包含快照和操作紀錄；Excel 用於檢視。</p></div><div>        <div class="iobar">
           <button class="mini-btn" onclick="exportJSON()" title="匯出完整備份(含歷史)">下載備份</button>
@@ -1080,6 +1137,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
           <button class="mini-btn" onclick="exportXLSX()" title="匯出 Excel">匯出 Excel</button>
           <input type="file" id="importFile" accept="application/json,.json" style="display:none" onchange="importJSON(this)">
         </div><p class="muted">備份提醒天數只作用於此裝置。匯入會取代此裝置資料，請先保存備份。</p></div></section>
+    <section class="card setting-row" id="helpPanel" tabindex="-1"><div><h2>說明</h2><p class="muted">新手導覽與各分頁的小提示。</p></div><div id="guideSettingsBody"></div></section>
     <section class="card setting-row" id="updatePanel" tabindex="-1"><div><h2>程式更新</h2><p class="muted">檢查網頁新版本，保留這台裝置的持倉、快照及操作紀錄。</p></div><div><p id="appVersionLabel" class="muted"></p><div class="setup-actions"><button class="btn" id="checkUpdateBtn" onclick="checkAppUpdate(true)">檢查更新</button><button class="btn primary" id="reloadUpdateBtn" onclick="reloadAppUpdate()" hidden>保存並重新載入新版</button></div><p id="appUpdateStatus" role="status" class="status-note"></p></div></section>
   </section>
 </div>
@@ -1121,15 +1179,16 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
           <select id="f_cls"><option>現金</option><option>美股</option><option>台股</option><option>債券</option><option>貸款</option></select><div class="hint">目前支援台股、美股（台幣／美元）</div></div>
       </div>
       <div class="fg"><label>名稱</label><input id="f_name"></div>
-      <div class="frow">
+      <div class="fg" id="fgBalance"><label id="balanceLabel" for="f_balance">餘額 (TWD)</label><input id="f_balance" type="number" step="any" min="0" placeholder="直接填現在的總額"><div class="hint" id="balanceHint">現金、貸款只要填目前的總額</div></div>
+      <div class="frow pos-num">
         <div class="fg"><label>股數 / 庫存</label><input id="f_shares" type="number" step="any"></div>
-        <div class="fg"><label>現價</label><input id="f_price" type="number" step="any"><div class="hint">接 Sheet 後自動抓價</div></div>
+        <div class="fg"><label>現價</label><input id="f_price" type="number" step="any"><div class="hint">可留空：先用平均成本，設定報價後按「報價」更新</div></div>
       </div>
-      <div class="frow">
+      <div class="frow pos-num">
         <div class="fg"><label>匯率（台股填 1）</label><input id="f_fx" type="number" step="any" value="1"></div>
-        <div class="fg"><label>平均成本</label><input id="f_avg" type="number" step="any"></div>
+        <div class="fg"><label>平均成本</label><input id="f_avg" type="number" step="any"><div class="hint">和本金填一個就好，另一個會自動算</div></div>
       </div>
-      <div class="fg"><label>總投入本金 <span id="prinUnit">(TWD)</span></label>
+      <div class="fg pos-num"><label>總投入本金 <span id="prinUnit">(TWD)</span></label>
         <div style="display:flex;gap:8px;align-items:center">
           <input id="f_prin" type="number" step="any" style="flex:1" oninput="prinHint()">
           <select id="f_prinCur" onchange="prinHint()" style="width:84px"><option value="TWD">台幣</option><option value="USD">美元</option></select>
@@ -1189,7 +1248,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
   <div class="modal" style="max-width:400px">
     <h3 id="yldTitle">新增殖利率標的</h3>
     <div class="msub">在這裡維護年配息與發放月份，行事曆會同步更新。</div>
-    <div class="fg"><label>代碼</label><input id="y_code" placeholder="例 00878"><div class="hint">需與 Sheet 代碼一致才會自動更新股價</div></div>
+    <div class="fg"><label>代碼</label><input id="y_code" placeholder="例 00878"><div class="hint">要和報價來源的代碼一致，才會自動更新股價</div></div>
     <div class="fg"><label>策略板塊</label><select id="y_g"></select><div class="hint">決定簡評套用哪個板塊的門檻</div></div>
     <div class="fg"><label>名稱</label><input id="y_name" placeholder="例 國泰永續高股息"></div>
     <div class="fg"><label>年配息（每股／原幣）</label><input id="y_d" placeholder="例 1.2"><div class="hint">全年總額，非單次配息；可填近 12 個月實配合計。設定長期沿用，直到手動修改。</div></div>
@@ -1243,7 +1302,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
 <div class="ov" id="ovSync">
   <div class="modal" style="max-width:460px">
     <h3>設定報價連線</h3>
-    <div class="msub">單向讀取：只抓即時股價與匯率貼到本機部位，不會改你的 Sheet</div>
+    <div class="msub">只讀取股價與匯率更新到持倉，不會改動報價來源。</div>
     <div class="fg"><label class="check-row"><input type="checkbox" id="s_useMarket" onchange="renderSyncSource()"> 使用市場資料服務的報價</label><div class="hint" id="s_marketHint"></div></div>
     <div class="fg" id="s_urlRow">
       <label>Web App 網址（Apps Script 部署後取得）</label>
@@ -2434,7 +2493,7 @@ function openAdd(){
   document.getElementById('modeSeg').style.display='none';
   document.getElementById('delBtn').style.display='none';
   document.getElementById('markRow').style.display='none';
-  fillEdit({code:'',name:'',cls:'台股',shares:0,fx:1,price:0,avg:0,prin:0,note:''});
+  fillEdit({code:'',name:'',cls:'台股',shares:'',fx:1,price:'',avg:'',prin:null,note:''});
   swapBlocks();show();
 }
 function openEdit(i){
@@ -2872,8 +2931,9 @@ function importJSON(input){
   reader.onload=e=>{
     input.value='';   // 先清掉，同一個檔案可以重選
     try{
-      const o=JSON.parse(e.target.result);
-      if(!o.live||!Array.isArray(o.live))throw new Error('檔案格式不符（缺 live 持倉）');
+      const notBackup='這不是 StockTracker 的備份檔。請選「下載備份」存下的 .json 檔（Excel 匯出的檔案不能用來還原）。';
+      let o;try{o=JSON.parse(e.target.result);}catch{throw new Error(notBackup);}
+      if(!o||!Array.isArray(o.live))throw new Error(notBackup);
       validatePortfolio(o);pendingImport=o;
       const archN=o.archives?Object.keys(o.archives).length:0;
       showImport('以備份覆蓋目前資料？',file.name,
@@ -3458,7 +3518,7 @@ function auditDetails(a){const revision=a.revisionOf?`<b>交易內容修正</b><
 function openAudit(id){const entries=audit.filter(a=>!id||a.changes?.some(c=>c.id===id));openExtra('操作紀錄',`<button class="mini-btn" onclick="undoLastTrade()">撤銷最近一次操作</button>${entries.slice().reverse().map(a=>`<section style="padding:14px 0;border-bottom:1px solid #aaa"><b>${safeText(a.at)} · ${safeText(a.label)}</b>${a.undone?'（已撤銷）':''}<p>${auditDetails(a)}</p></section>`).join('')||'<p>尚無操作紀錄</p>'}`);}
 const originalSaveRow=saveRow,originalDelRow=delRow;
 function recordAction(fn,label,input){ensureRowIds();const before=clone(data),snapshot=auditSnapshot();fn();ensureRowIds();const changes=PortfolioCore.changes(before,data);if(!changes.length)return;audit=PortfolioCore.mergeAudit(audit,{id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label,changes,input},a=>auditLocalDay(a.createdAt));save();persistNow();renderTable();showToast('已儲存，可在操作紀錄核對',()=>restoreAuditSnapshot(snapshot));}
-function numberInput(id,optional=false){const value=document.getElementById(id).value.trim();if(optional&&!value)return null;const n=Number(value);if(!value||!Number.isFinite(n))throw Error('請填寫有效的數字');return n;}
+function numberInput(id,optional=false){const el=document.getElementById(id),value=el.value.trim();if(optional&&!value)return null;const n=Number(value);if(!value||!Number.isFinite(n)){const label=(document.querySelector(`label[for="${id}"]`)||el.closest('.fg')?.querySelector('label'))?.textContent.trim();throw Error(label?`請在「${label}」填寫有效的數字`:'請填寫有效的數字');}return n;}
 saveRow=function(){
   if(!isLive())return;
   let input=null;
@@ -3474,15 +3534,59 @@ saveRow=function(){
       }
     }else{
       const code=document.getElementById('f_code').value.trim(),cls=document.getElementById('f_cls').value;
+      var pricedFromAvg=preparePositionForm(cls);
       if(!code)throw Error('請填代碼');if(data.some((r,i)=>i!==editIdx&&r.code===code&&r.cls===cls))throw Error('已有同代碼及類別的部位，請編輯原部位');
       const shares=numberInput('f_shares'),fx=numberInput('f_fx'),price=numberInput('f_price',true),avg=numberInput('f_avg',true),principal=numberInput('f_prin',true);
       if(fx<=0||price<0||avg<0||(cls!=='貸款'&&(shares<0||principal<0)))throw Error('請確認股數、本金、價格及匯率範圍');
       if(editIdx>=0&&!confirm(`確認直接修改 ${data[editIdx].code}？\n股數：${data[editIdx].shares} → ${shares}\n本金：${data[editIdx].prin??'—'} → ${principal===null?'—':principal*(document.getElementById('f_prinCur').value==='USD'?fx:1)} TWD\n其他欄位也會記錄修改前後內容。`))return;
     }
+    const newCode=editIdx<0?document.getElementById('f_code').value.trim():null;
     recordAction(originalSaveRow,mode==='add'?'加碼／餘額更新':editIdx<0?'新增部位':'編輯部位',input);
+    if(pricedFromAvg&&newCode&&typeof quoteReady==='function'&&quoteReady()&&typeof autoPullNew==='function')autoPullNew(newCode);
   }catch(e){alert(e.message);}
 };
 delRow=function(){if(isLive())recordAction(originalDelRow,'刪除部位',null);};
+/* 新增／直接編輯部位（2026-12-03 家人使用走查）：
+   - 現金、貸款只填一個「餘額」，存法和「餘額更新」相同（股數＝餘額、價格 1、匯率 1）；貸款填正數、存成負數。
+   - 股票的平均成本和本金填一個就好，另一個自動算；新增時兩個都沒填就提醒（否則本金會變 0，損益和之後的加碼都會算錯）。 */
+const BALANCE_CLS=['現金','貸款'];
+function syncBalanceMode(){
+  const ov=document.getElementById('ov'),cls=document.getElementById('f_cls');if(!ov||!cls)return;
+  ov.classList.toggle('balance-mode',BALANCE_CLS.includes(cls.value));
+  document.getElementById('balanceLabel').textContent=cls.value==='貸款'?'貸款餘額 (TWD，填正數)':'餘額 (TWD)';
+}
+const fillEditBeforeBalance=fillEdit;
+fillEdit=function(r){
+  const out=fillEditBeforeBalance.apply(this,arguments);
+  const b=document.getElementById('f_balance');
+  if(b)b.value=BALANCE_CLS.includes(r.cls)&&r.code?String(Math.abs(+((Number(r.shares)||0)*(Number(r.price)||0)*(Number(r.fx)||1)).toFixed(2))):'';
+  syncBalanceMode();return out;
+};
+document.getElementById('f_cls')?.addEventListener('change',()=>{
+  syncBalanceMode();
+  // 匯率：美股的 1 一定不對，清空讓人填；換回台股時補回 1。
+  const cls=document.getElementById('f_cls').value,fx=document.getElementById('f_fx');
+  if(cls==='美股'&&fx.value.trim()==='1')fx.value='';
+  else if(['台股','現金','貸款'].includes(cls)&&fx.value.trim()==='')fx.value='1';
+  fx.placeholder=cls==='美股'?'美元匯率，例 32':'';
+});
+function preparePositionForm(cls){
+  const val=id=>document.getElementById(id).value.trim(),set=(id,v)=>{document.getElementById(id).value=String(v);};
+  if(BALANCE_CLS.includes(cls)){
+    const b=numberInput('f_balance');if(b<0)throw Error(cls==='貸款'?'貸款餘額請填正數':'請填非負數餘額');
+    const v=cls==='貸款'&&b?-b:b;
+    set('f_shares',v);set('f_price',1);set('f_fx',1);set('f_avg',1);set('f_prin',v);set('f_prinCur','TWD');return false;
+  }
+  const shares=Number(val('f_shares')),fx=Number(val('f_fx'))||1,isNew=editIdx<0;
+  if(!(shares>0))return false;
+  const blank=v=>v===''||(isNew&&Number(v)===0),avgBlank=blank(val('f_avg')),prinBlank=blank(val('f_prin'));
+  if(avgBlank&&prinBlank){if(isNew)throw Error('請填「平均成本」或「總投入本金」其中一項，用來計算損益。\n不確定的話，可以先填目前的價格。');return false;}
+  if(prinBlank){set('f_prin',+(shares*Number(val('f_avg'))*fx).toFixed(2));set('f_prinCur','TWD');}
+  else if(avgBlank){const prin=Number(val('f_prin'))*(val('f_prinCur')==='USD'?fx:1);set('f_avg',+(prin/(shares*fx)).toFixed(4));}
+  // 新增時沒填現價：先用平均成本，損益從 0 開始；有報價來源時存檔後再自動抓一次。
+  if(isNew&&!(Number(val('f_price'))>0)&&Number(val('f_avg'))>0){set('f_price',val('f_avg'));return true;}
+  return false;
+}
 function undoLastTrade(){const i=audit.findLastIndex(a=>!a.checkpoint&&!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.length);if(i>=0)undoAuditEntry(i);else alert('沒有可撤銷的操作');}
 function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function commitTrade(row,t,input){
@@ -3816,7 +3920,7 @@ function toggleComparisonOrder(){comparisonAscending=!comparisonAscending;showCo
 function priceText(value){return value==null||!Number.isFinite(Number(value))?'—':Number(value).toLocaleString('zh-TW',{maximumFractionDigits:4});}
 function numberText(value){return value==null||!Number.isFinite(Number(value))?'—':(typeof privacyMask!=='undefined'&&privacyMask?MASK:priceText(value));}
 function signedNumber(value){return (value>0?'+':'')+numberText(Math.round(value*10000)/10000);}
-renderKPI=function(){const t=totals(curData());document.getElementById('kpis').innerHTML=`<div class="kpi"><div class="lbl">淨資產 · TWD</div><div class="val">${fmt(t.total)}</div><div class="delta">含現金，已扣除貸款</div></div><div class="kpi"><div class="lbl">未實現損益</div><div class="val ${t.pl>0?'pos':t.pl<0?'neg':''}">${signedNumber(t.pl)}</div><div class="delta">相對投入本金，不含息</div></div><div class="kpi"><div class="lbl">投入本金 · TWD</div><div class="val">${fmt(t.prin)}</div><div class="delta">投資部位，不含現金</div></div>`;};
+renderKPI=function(){const kpis=document.getElementById('kpis');kpis.hidden=isLive()&&!data.length;if(kpis.hidden){kpis.innerHTML='';return;}const t=totals(curData());kpis.innerHTML=`<div class="kpi"><div class="lbl">淨資產 · TWD</div><div class="val">${fmt(t.total)}</div><div class="delta">含現金，已扣除貸款</div></div><div class="kpi"><div class="lbl">未實現損益</div><div class="val ${t.pl>0?'pos':t.pl<0?'neg':''}">${signedNumber(t.pl)}</div><div class="delta">相對投入本金，不含息</div></div><div class="kpi"><div class="lbl">投入本金 · TWD</div><div class="val">${fmt(t.prin)}</div><div class="delta">投資部位，不含現金</div></div>`;};
 renderTable=function(){
   originalRenderTable();const arr=curData(),key=latestBaseline();
   document.getElementById('hcount').textContent=`${arr.filter(r=>filter==='全部'||r.cls===filter).length} 檔${isLive()?(key?' · 較 '+fmtLabel(key):' · 尚無快照'):''}`;
@@ -3824,7 +3928,7 @@ renderTable=function(){
   document.getElementById('holdingsTitle').textContent='持倉明細'+(isLive()?'':' · '+fmtLabel(viewKey));
   document.querySelector('.holding-actions').hidden=!isLive();document.getElementById('holdReturnLive').hidden=isLive();
   document.getElementById('syncBtn').disabled=!isLive()||document.getElementById('syncBtn').getAttribute('aria-busy')==='true';
-  document.getElementById('quoteStamp').textContent=isLive()?(quoteUpdatedAt?'報價取得 '+new Date(quoteUpdatedAt).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}):'報價時間尚無紀錄'):'歷史快照 · 唯讀';
+  document.getElementById('quoteStamp').textContent=isLive()?(quoteUpdatedAt?'報價取得 '+new Date(quoteUpdatedAt).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}):'還沒更新過報價'):'歷史快照 · 唯讀';
   document.getElementById('addPositionBtn').disabled=!isLive();
   document.getElementById('archiveBtn').disabled=!isLive();document.getElementById('reorderBtn').disabled=!isLive();
   document.querySelectorAll('#hbody tr[data-idx]').forEach(tr=>{
@@ -4339,10 +4443,32 @@ function renderStartCard(){
  note.insertAdjacentHTML('beforeend','<span class="start-hint">資料只存在這個瀏覽器。跨裝置同步、自動更新報價、市場資料都是選用，之後可以到「設定」連接自己的 Google 服務。</span>');
 }
 function renderDemoUi(){const b=document.getElementById('demoBanner');if(b)b.hidden=!globalThis.demoMode;document.body.classList.toggle('demo',globalThis.demoMode);}
+/* Every tab gets something to look at in the demo (2026-12-03, 第 A 批): one month-old snapshot,
+   a monthly schedule, two records and a made-up market cache. All of it stays in memory. */
+function demoExtras(rows){
+ const day=n=>new Date(Date.now()-n*864e5),iso=n=>day(n).toISOString();
+ const key=n=>{const d=day(n);return String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');};
+ const by=c=>rows.find(r=>r.code===c),aaa=by('AAA'),cash=by('CASH');
+ const snap=rows.map(r=>({...r,price:r.cls==='現金'||r.cls==='貸款'?r.price:Math.round(r.price*(r.code==='BDX'?1.03:0.92)*100)/100}));
+ const beforeBuy={...aaa,shares:1500,prin:144300},beforeCash={...cash,price:428100};
+ const audit=[
+  {id:'demo-buy',createdAt:iso(12),at:day(12).toLocaleString('zh-TW'),label:'加碼',changes:[{id:aaa._id,index:0,before:beforeBuy,after:{...aaa}}],input:{kind:'trade',direction:'buy',shares:500,price:96.2,fee:0,fx:1,total:48100,tradeDate:iso(12).slice(0,10)}},
+  {id:'demo-cash',createdAt:iso(12),at:day(12).toLocaleString('zh-TW'),label:'餘額更新',changes:[{id:cash._id,index:rows.indexOf(cash),before:beforeCash,after:{...cash}}]}];
+ const wave=(n,base,amp,period,trend=0)=>Array.from({length:300},(_,i)=>[day(299-i).toISOString().slice(0,10),Math.round((base+trend*i+amp*Math.sin(i/period))*100)/100]);
+ const hist=(base,amp,period,trend)=>({source:'demo',rows:wave(0,base,amp,period,trend).map(([d,v])=>[d,v,1000])});
+ const market={api:1,updatedAt:new Date().toISOString(),fetchedAt:new Date().toISOString(),errors:[],
+  history:{AAA:hist(90,12,25,0.13),BBB:hist(33,2,30,0.004),USX:hist(170,20,40,0.15),BDX:hist(36,1.5,35,-0.01)},
+  market:{volume:wave(0,4e11,1e11,9),foreignNet:wave(0,0,2e10,7),margin:wave(0,3e8,2e7,40,1e5),foreignFutOI:wave(0,-2e4,1.5e4,20)}};
+ return {archives:{[key(30)]:snap},audit,dca:[{code:'BBB',amt:5000,day:6,auto:true}],market};
+}
 function startDemo(){
  if(data.length||!isLive())return;
  globalThis.demoMode=true;data=JSON.parse(JSON.stringify(DEMO_ROWS));ensureRowIds();
+ const x=demoExtras(data);archives=x.archives;audit=x.audit;dca=x.dca;
+ if(typeof marketConnection!=='undefined'&&!marketConnection&&typeof MarketCore!=='undefined'){try{marketCache=MarketCore.validateCache(x.market);}catch{}}
  renderDemoUi();render();
+ if(typeof renderMarketPage==='function')renderMarketPage();
+ if(typeof refreshHoldingDots==='function')refreshHoldingDots();
 }
 // Nothing from the demo was stored, so reloading returns to the empty page.
 function clearDemo(){if(!globalThis.demoMode)return;location.reload();}
@@ -4377,6 +4503,23 @@ function renderUpdateNotes(manifest,changed){
 }
 const showSettingsPanelBeforeAssets=showSettingsPanel;
 showSettingsPanel=function(id){const r=showSettingsPanelBeforeAssets.apply(this,arguments);if((id==='cloudPanel'||id==='marketPanel')&&typeof tab!=='undefined'&&tab==='settings')ensureSetupAssets().catch(()=>{});return r;};
+/* 資產分析頁上方的提醒句（2026-12-03 家人使用走查）：原本寫死在頁面上，家人的新資料也會看到。
+   改成每台裝置自己的提醒：已有資料的裝置第一次載入時保留原本那句；新裝置不顯示；可按「修改」改掉或清空。 */
+const ANALYSIS_NOTE_KEY='portfolio_analysis_note';
+const ANALYSIS_NOTE_LEGACY='正常波動區間：大盤回調 −10% 到 −20% 以內皆視為正常，禁止恐慌賣出　·　高股息與債券追蹤殖利率而非漲跌';
+function readAnalysisNote(){try{return localStorage.getItem(ANALYSIS_NOTE_KEY);}catch{return null;}}
+function renderAnalysisNote(){
+  const box=document.getElementById('analysisNote');if(!box)return;
+  let v=readAnalysisNote();
+  if(v===null){v=data.length&&!globalThis.demoMode?ANALYSIS_NOTE_LEGACY:'';try{localStorage.setItem(ANALYSIS_NOTE_KEY,v);}catch{}}
+  document.getElementById('analysisNoteText').textContent=v;box.hidden=!v;
+}
+function editAnalysisNote(){
+  const v=prompt('資產分析頁上方的提醒（只存在這台裝置；清空就不顯示）：',readAnalysisNote()||'');
+  if(v===null)return;try{localStorage.setItem(ANALYSIS_NOTE_KEY,v.trim());}catch{}
+  renderAnalysisNote();
+}
+renderAnalysisNote();
 
 </script><script>
 /* 配息資料單一來源：YIELD。
@@ -4663,7 +4806,7 @@ function watchListHtml(){
  let list;
  if(marketGroup==='all'&&order.length>1)list=order.map(g=>{const rs=shown.filter(r=>r.group===g);return rs.length?`<h3 class="watch-group-title">${safeText(g)}<span>${rs.filter(r=>!r.hidden).length}</span></h3>${rs.map(rowsHtml).join('')}`:'';}).join('');
  else list=shown.map(rowsHtml).join('');
- return `<div class="card market-list-card"><div class="section-heading"><h2>觀察標的<span class="tag">${visible.length} 檔</span></h2>
+ return `<div class="card market-list-card"><div class="section-heading"><h2>觀察標的<span class="tag">${visible.length} 檔</span><details class="term-tip"><summary aria-label="位階是什麼">ⓘ</summary><p>位階＝現價在近一年最高價與最低價之間的位置：0 是最低、100 是最高。乖離＝現價離長期均線多遠。</p></details></h2>
   <div class="watch-actions"><button class="btn" onclick="toggleWatchAdd()" aria-expanded="${marketAddOpen}">＋ 新增標的</button><label class="market-sort">排序 <select id="marketSort" onchange="marketSort=this.value;renderMarketPage()"><option value="position">位階低→高</option><option value="bias200">MA200 乖離低→高</option><option value="code">代號</option></select></label><button class="btn" onclick="toggleWatchGroups()" aria-expanded="${marketGroupsOpen}">管理分組</button></div></div>
   ${order.length>1?`<div class="seg watch-chips" role="tablist" aria-label="分組">${chips.map(([k,label,n])=>`<button role="tab" class="${marketGroup===k?'on':''}" aria-selected="${marketGroup===k}" data-group="${safeText(k)}" onclick="setMarketGroup(this.dataset.group)">${safeText(label)} <span>${n}</span></button>`).join('')}</div>`:''}
   ${marketAddOpen?watchAddHtml(order):''}${marketGroupsOpen?watchGroupsHtml():''}
@@ -4767,7 +4910,7 @@ function rebalanceHtml(t){
 }
 function temperatureCardHtml(){
  const s=marketSettings,t=MarketCore.marketTemperature(marketCache,s),steps=s.temperature.steps;
- const help=`<p class="muted temp-help" id="tempHelp" ${marketHelpOpen?'':'hidden'}>四項指標各自換算成「在自己近 ${s.temperature.window} 個交易日中的百分位」，再依權重加權平均：大盤位階、外資動向（現貨 20 日累計＋期貨未平倉）、融資 20 日變化、成交量比。缺資料的項目權重會分給其他項。回測顯示偏冷（低溫）多出現在回檔低點附近；過熱常持續很久，所以預設只暫停加碼、不大幅減碼。持股比例以「股票市值 ÷（股票＋計入現金）」計算，債券類持倉算在股票內，貸款不計。區間與門檻都依你的設定計算，僅供參考，不是投資建議，也不會修改持倉。</p>`;
+ const help=`<p class="muted temp-help" id="tempHelp" ${marketHelpOpen?'':'hidden'}>四項指標各自換算成「在自己近 ${s.temperature.window} 個交易日中的百分位」，再依權重加權平均：大盤位階、外資動向（現貨 20 日累計＋期貨未平倉）、融資 20 日變化、成交量比。缺資料的項目權重會分給其他項。回測顯示偏冷（低溫）多出現在回檔低點附近；過熱常持續很久，所以預設只暫停加碼、不大幅減碼。持股比例以「股票市值 ÷（股票＋計入現金）」計算；這裡的「持股」包含債券類持倉，貸款不計。禁買令＝加碼後至少要保留的現金，用來保護緊急預備金，在設定頁修改。區間與門檻都依你的設定計算，僅供參考，不是投資建議，也不會修改持倉。</p>`;
  const head=`<div class="section-heading"><h2>風控溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${marketHelpOpen}" aria-controls="tempHelp" onclick="toggleMarketHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h2><button class="icon-action" title="溫度與再平衡設定" aria-label="溫度與再平衡設定" onclick="openMarketSettings('marketTempBlock')">${SLIDERS_ICON}</button></div>`;
  if(!marketCache?.market||t.value==null)return `<div class="card market-temp-card">${head}${help}<p class="muted">${marketCache?.market?'大盤資料不足，暫時無法計算溫度。':'尚未取得大盤資料。按「讀取最新資料」，或等服務排程更新。'}</p></div>`;
  const notes=[];
@@ -4840,7 +4983,7 @@ function temperatureSettingsForm(){
   <label>禁買令金額（TWD，加碼後至少保留的現金）<input id="ts_floor" type="number" min="0" step="1000" value="${r.cashFloor}"></label>
   <label>回看天數<input id="ts_window" type="number" min="60" max="500" step="1" value="${t.window}"></label>
   <fieldset class="temp-weights"><legend>權重（自動換算成比例）</legend>${MarketCore.TEMP_KEYS.map(k=>`<label>${MarketCore.TEMP_NAMES[k]}<input id="ts_w_${k}" type="number" min="0" max="100" step="1" value="${w[k]}"></label>`).join('')}</fieldset>
-  <fieldset class="temp-steps"><legend>級距（溫度由低到高，最後一段上限固定 100）</legend><div class="temp-step-row temp-step-head" aria-hidden="true"><span>溫度上限</span><span>持股下緣 %</span><span>持股上緣 %</span><span>提示</span></div>${stepRows}</fieldset>
+  <fieldset class="temp-steps"><legend>級距（溫度由低到高，最後一段上限固定 100）</legend><p class="muted temp-steps-note">這裡的「持股」包含債券類持倉（現金與貸款以外的投資都算）。</p><div class="temp-step-row temp-step-head" aria-hidden="true"><span>溫度上限</span><span>持股下緣 %</span><span>持股上緣 %</span><span>提示</span></div>${stepRows}</fieldset>
   <div class="setup-actions"><button class="btn primary" type="submit">儲存溫度設定</button><button class="text-btn" type="button" onclick="resetTemperatureSettings()">恢復預設級距與權重</button></div><p id="temperatureSettingsStatus" class="status-note" role="status"></p></form>`;
 }
 function saveTemperatureSettings(){
@@ -4912,6 +5055,240 @@ function marketDotHtml(code){
 function openMarketRow(code){setTab('market');focusMarketRow(code);}
 function refreshHoldingDots(){if(typeof renderTable==='function'&&typeof isLive==='function'&&isLive())renderTable();}
 renderMarketSettings();renderMarketPage();refreshHoldingDots();
+
+</script>
+<script>
+/* 連線碼（2026-12-03，家人使用第 C 批）
+   One short code carries this device's sync and/or market connection to another device:
+     ST1.<sync deployment id>.<sync token>.<market deployment id>.<market token>
+   (ids are the part between /macros/s/ and /exec; tokens are the 32-byte keys in base64url;
+   a missing connection leaves its two parts empty). The QR code holds <this page>#connect=<code>,
+   so a phone camera opens the page and starts the normal connection flow. The part after # never
+   reaches the web server, and the page removes it from the address bar right away. */
+(function(root){
+ const ID_RE=/^[\w-]{10,200}$/,HEX_RE=/^[a-f0-9]{64}$/,URL_RE=/^https:\/\/script\.google\.com\/macros\/s\/([\w-]{10,200})\/exec$/;
+ const hexToB64=hex=>{let bin='';for(let i=0;i<64;i+=2)bin+=String.fromCharCode(parseInt(hex.slice(i,i+2),16));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
+ const b64ToHex=s=>{if(!/^[\w-]{43}$/.test(s))return null;let bin;try{bin=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'=');}catch{return null;}if(bin.length!==32)return null;return [...bin].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');};
+ function part(conn){
+  if(!conn)return ['',''];
+  const m=URL_RE.exec(conn.url||'');if(!m||!HEX_RE.test(conn.token||''))throw Error('連線資料格式不正確');
+  return [m[1],hexToB64(conn.token)];
+ }
+ function encode({sync=null,market=null}={}){
+  if(!sync&&!market)throw Error('沒有可分享的連線');
+  return ['ST1',...part(sync),...part(market)].join('.');
+ }
+ function decode(raw){
+  const text=String(raw||'').replace(/\s+/g,'').replace(/^.*#connect=/,'');
+  const p=text.split('.');
+  if(p.length!==5||p[0]!=='ST1')throw Error('這不是 StockTracker 的連線碼');
+  const one=(id,tok,name)=>{
+   if(!id&&!tok)return null;
+   const token=b64ToHex(tok);
+   if(!ID_RE.test(id)||!token)throw Error(name+'的連線資料不完整，請重新複製一次');
+   return {url:`https://script.google.com/macros/s/${id}/exec`,token};
+  };
+  const out={sync:one(p[1],p[2],'同步'),market:one(p[3],p[4],'市場資料')};
+  if(!out.sync&&!out.market)throw Error('連線碼裡沒有任何連線');
+  return out;
+ }
+ const api={encode,decode};
+ if(typeof module!=='undefined'&&module.exports)module.exports=api;
+ root.ConnectCode=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+/* ---------- Browser part: functions are global so onclick handlers can reach them. ---------- */
+/* ---------- Share (device that is already connected) ---------- */
+let qrLoading=null;
+function loadQrLib(){
+ if(typeof qrcode==='function')return Promise.resolve();
+ if(!qrLoading)qrLoading=new Promise((ok,fail)=>{const s=document.createElement('script'),v=document.querySelector('meta[name=app-version]')?.content;s.src='qrcode.js'+(v?'?v='+encodeURIComponent(v):'');s.onload=ok;s.onerror=()=>{qrLoading=null;s.remove();fail(Error('QR code 元件載入失敗'));};document.head.appendChild(s);});
+ return qrLoading;
+}
+function connectShareLink(code){return location.origin+location.pathname+'#connect='+code;}
+function openConnectShare(){
+ if(typeof privacyBlocked==='function'&&privacyBlocked())return;
+ const hasSync=!!syncConnection,hasMarket=typeof marketConnection!=='undefined'&&!!marketConnection;
+ if(!hasSync&&!hasMarket){alert('這台裝置還沒有連線可以分享。');return;}
+ openExtra('分享到另一台裝置',`<div class="connect-share">
+  <p class="connect-warn">連線碼等同鑰匙：拿到的人能讀寫你的資料。只傳給自己或家人本人，不要貼在群組或公開的地方。萬一外流，到 Apps Script 換一組驗證碼，舊的連線碼就會失效。</p>
+  <div class="connect-pick">${hasSync?'<label><input type="checkbox" id="shareSync" checked onchange="renderConnectShare()"> 同步</label>':''}${hasMarket?'<label><input type="checkbox" id="shareMarket" checked onchange="renderConnectShare()"> 市場資料</label>':''}</div>
+  <div id="connectQr" class="connect-qr" aria-label="連線用 QR code"></div>
+  <p class="muted">用另一台手機的相機掃描，或複製下面的連線碼，到那台裝置的「設定 → 同步 → 有連線碼？」貼上。</p>
+  <div class="connect-code-row"><input id="connectCodeText" readonly aria-label="連線碼" onclick="this.select()"><button class="btn" type="button" onclick="copyConnectCode()">複製連線碼</button></div>
+  <p class="status-note" id="connectShareStatus" role="status"></p></div>`);
+ renderConnectShare();
+}
+function renderConnectShare(){
+ const s=document.getElementById('shareSync'),m=document.getElementById('shareMarket'),box=document.getElementById('connectQr'),text=document.getElementById('connectCodeText');
+ if(!box||!text)return;
+ const pick={sync:s?.checked?syncConnection:null,market:m?.checked?marketConnection:null};
+ if(!pick.sync&&!pick.market){text.value='';box.innerHTML='<p class="muted">至少勾選一項。</p>';return;}
+ const code=ConnectCode.encode(pick);text.value=code;box.innerHTML='<p class="muted">產生中…</p>';
+ loadQrLib().then(()=>{const qr=qrcode(0,'M');qr.addData(connectShareLink(code));qr.make();box.innerHTML=qr.createSvgTag({cellSize:4,margin:4,scalable:true});}).catch(e=>{box.innerHTML=`<p class="muted">${safeText(e.message)}；可以改用複製連線碼。</p>`;});
+}
+async function copyConnectCode(){
+ const v=document.getElementById('connectCodeText')?.value,st=document.getElementById('connectShareStatus');if(!v)return;
+ try{await navigator.clipboard.writeText(v);st.textContent='已複製。傳給對方後，建議把聊天訊息刪掉。';}catch{document.getElementById('connectCodeText').select();st.textContent='無法自動複製，請長按或按 Ctrl+C 複製。';}
+}
+/* ---------- Use (new device) ---------- */
+async function applyConnectCode(raw,{confirmFirst=true}={}){
+ const status=document.getElementById('connectPasteStatus');
+ const say=t=>{if(status)status.textContent=t;else if(typeof cloudNote==='function')cloudNote(t);};
+ if(globalThis.demoMode){say('示範資料中不能連線：請先按上方的「清除示範資料」。');return false;}
+ let parsed;try{parsed=ConnectCode.decode(raw);}catch(e){say('✗ '+e.message);return false;}
+ const what=[parsed.sync&&'同步',parsed.market&&'市場資料'].filter(Boolean).join('與');
+ if(confirmFirst&&!confirm(`要用這組連線碼連接${what}嗎？\n\n只在連線碼是你自己或家人親手給你的時候按確定。`))return false;
+ if(parsed.market){
+  say('正在連接市場資料…');
+  try{await callMarketService('info',{},parsed.market);marketConnection=parsed.market;localStorage.setItem(MARKET_CONN_KEY,JSON.stringify(parsed.market));try{localStorage.removeItem(MARKET_SIG_KEY);}catch{}if(typeof renderMarketSettings==='function')renderMarketSettings();if(typeof renderMarketPage==='function')renderMarketPage();}
+  catch(e){say('✗ 市場資料連線失敗：'+e.message);return false;}
+ }
+ if(parsed.sync){
+  // Same path as typing the URL and token by hand, including the 「載入我的雲端資料」 choice.
+  cloudFormOpen=true;renderCloudSetup();
+  document.getElementById('syncServiceUrl').value=parsed.sync.url;document.getElementById('syncServiceToken').value=parsed.sync.token;
+  await connectDriveSync();
+ }else say('✓ 已連接市場資料。');
+ return true;
+}
+function renderConnectPanel(){
+ const body=document.getElementById('cloudSetupBody');if(!body)return;
+ body.querySelector('.connect-box')?.remove();
+ const linked=!!syncConnection||(typeof marketConnection!=='undefined'&&!!marketConnection);
+ const html=`<div class="connect-box">${linked?`<h3>分享到另一台裝置</h3><p class="muted">產生連線碼或 QR code，另一台裝置不用再貼網址與驗證碼。</p><button class="btn" type="button" onclick="openConnectShare()">分享到另一台裝置</button>`:''}
+  ${syncConnection?'':`<details class="connect-paste"${linked?'':' open'}><summary>有連線碼？貼上</summary><div class="connect-code-row"><input id="connectPasteInput" placeholder="ST1.… 或整段連結" autocomplete="off" spellcheck="false" aria-label="貼上連線碼"><button class="btn primary" type="button" onclick="applyConnectCode(document.getElementById('connectPasteInput').value)">連線</button></div><p class="status-note" id="connectPasteStatus" role="status"></p></details>`}</div>`;
+ body.insertAdjacentHTML('afterbegin',html);
+}
+if(typeof document!=='undefined'){
+const renderCloudSetupBeforeConnect=renderCloudSetup;
+renderCloudSetup=function(){const r=renderCloudSetupBeforeConnect.apply(this,arguments);renderConnectPanel();return r;};
+renderConnectPanel();
+// Opened from a QR code: take the code out of the address bar first, then ask.
+(function(){
+ const m=/^#connect=(.+)$/.exec(location.hash||'');if(!m)return;
+ const code=decodeURIComponent(m[1]);
+ globalThis.connectFromLink=true; // guide.js skips the auto tour (its demo data would block connecting)
+ try{history.replaceState(null,'',location.pathname+location.search);}catch{}
+ setTimeout(()=>{if(typeof focusSetting==='function')focusSetting('cloudPanel');applyConnectCode(code);},300);
+})();
+}
+
+</script>
+<script>
+/* 新手導覽與分頁小提示（2026-12-03，家人使用第 B 批）
+   - A brand-new device (no holdings, no sync or market connection) starts the tour automatically,
+     with demo data so every step has something to point at. Devices that already hold data count
+     as having seen it; anyone can replay it from 設定 → 說明.
+   - Each tab shows a one-time tip card the first time it opens.
+   - Preferences live in this browser only (portfolio_guide); nothing here touches the portfolio data. */
+const GUIDE_KEY='portfolio_guide';
+const GUIDE_TABS={hold:'持倉',analy:'比較分析',market:'市場',records:'操作紀錄',plans:'投資計畫',settings:'設定'};
+const PAGE_TIPS={
+ hold:'這裡列出所有持倉。上方四個按鈕：新增、更新報價、存快照、排序；點名稱可以看詳細與修改。',
+ analy:'比較兩個時間點的價格與資產配置。要先在持倉頁按相機存快照（建議每月一次）。',
+ market:'依市場資料算出風控溫度與位階，只供參考。要先在「設定 → 市場資料」連上自己的市場服務。',
+ records:'每次買賣、餘額更新都會記在這裡，可以修改或刪除；上方可以依類型篩選。',
+ plans:'定期定額、固定收支放在這裡，到期後打開網頁會自動記錄。',
+ settings:'同步、報價、備份都在這裡。新手提示可以在「說明」關掉或重看。'};
+const TOUR_STEPS=[
+ {tab:'hold',target:'.sync-entry',title:'同步狀態',text:'這裡顯示同步狀態。沒設定同步時，資料只存在這台裝置；要電腦手機共用，再到設定連接。'},
+ {tab:'hold',target:'#addPositionBtn',title:'新增持倉',text:'新增股票、現金或貸款。之後的買進、賣出也從每一列的＋、－記錄。'},
+ {tab:'hold',target:'#syncBtn',title:'更新報價',text:'按一下抓最新股價與匯率（要先在「設定 → 報價」連好報價來源）。'},
+ {tab:'market',target:'#marketBody .market-temp-card, #marketBody .card',title:'市場',text:'風控溫度與持股區間依你的設定計算，只供參考，不是投資建議。'},
+ {tab:'records',target:'#page-records .card',title:'操作紀錄與投資計畫',text:'每次買賣都記在「操作紀錄」；定期定額放「投資計畫」，到期會自動記錄。'},
+ {tab:'settings',target:'.settings-tabs',title:'設定',text:'同步、報價、備份都在這裡。新手提示可以在「說明」關掉或重看。連上市場資料後，記得設定「禁買令」（要保留的現金）。'}];
+function readGuide(){try{const g=JSON.parse(localStorage.getItem(GUIDE_KEY)||'null');return g&&typeof g==='object'&&!Array.isArray(g)?{enabled:g.enabled!==false,tourDone:!!g.tourDone,tips:g.tips&&typeof g.tips==='object'?g.tips:{}}:null;}catch{return null;}}
+function writeGuide(){try{localStorage.setItem(GUIDE_KEY,JSON.stringify(guideState));}catch{}}
+const guideLinked=()=>(typeof syncConnection!=='undefined'&&!!syncConnection)||(typeof marketConnection!=='undefined'&&!!marketConnection);
+let guideState=readGuide(),guideFresh=false,tourIndex=-1,tourLayer=null;
+if(!guideState){
+ // First visit in this browser. Existing data means an existing user: treat everything as seen.
+ const seen=data.length>0||guideLinked();
+ guideState={enabled:true,tourDone:seen,tips:seen?Object.fromEntries(Object.keys(GUIDE_TABS).map(k=>[k,true])):{}};
+ guideFresh=!seen;writeGuide();
+}
+function guideEnabled(){return guideState.enabled&&!(typeof privacyMask!=='undefined'&&privacyMask);}
+/* ---------- Page tips ---------- */
+function showPageTip(tab){
+ document.querySelectorAll('.page-tip').forEach(el=>el.remove());
+ if(!guideEnabled()||tourIndex>=0||!PAGE_TIPS[tab]||guideState.tips[tab])return;
+ const page=document.getElementById('page-'+tab);if(!page)return;
+ page.insertAdjacentHTML('afterbegin',`<div class="page-tip" role="note"><p><b>${GUIDE_TABS[tab]}</b>　${PAGE_TIPS[tab]}</p><button class="btn" type="button" onclick="dismissPageTip('${tab}')">知道了</button></div>`);
+}
+function dismissPageTip(tab){guideState.tips[tab]=true;writeGuide();document.querySelectorAll('.page-tip').forEach(el=>el.remove());}
+/* ---------- Tour ---------- */
+function startTour(){
+ if(typeof privacyMask!=='undefined'&&privacyMask)return;
+ if(!data.length&&isLive()&&!guideLinked()&&typeof startDemo==='function'&&!globalThis.demoMode)startDemo();
+ document.querySelectorAll('.page-tip').forEach(el=>el.remove());
+ tourIndex=0;
+ if(!tourLayer){
+  tourLayer=document.createElement('div');tourLayer.id='guideLayer';
+  tourLayer.innerHTML='<div class="guide-spot" aria-hidden="true"></div><div class="guide-bubble" role="dialog" aria-modal="false" aria-labelledby="guideTitle"><p class="guide-step" id="guideStep"></p><h3 id="guideTitle"></h3><p id="guideText"></p><div class="guide-actions"><button class="text-btn" type="button" onclick="endTour(false)">略過</button><span></span><button class="btn" type="button" id="guidePrev" onclick="tourGo(-1)">上一步</button><button class="btn primary" type="button" id="guideNext" onclick="tourGo(1)">下一步</button></div></div>';
+  document.body.appendChild(tourLayer);
+ }
+ tourLayer.hidden=false;renderTourStep();
+}
+function tourGo(d){
+ const next=tourIndex+d;
+ if(next>=TOUR_STEPS.length){endTour(true);return;}
+ tourIndex=Math.max(0,next);renderTourStep();
+}
+function tourTarget(step){return step.target.split(',').map(s=>document.querySelector(s.trim())).find(el=>el&&el.getClientRects().length);}
+function renderTourStep(){
+ const step=TOUR_STEPS[tourIndex];if(!step||!tourLayer)return;
+ if(typeof tab!=='undefined'&&tab!==step.tab)setTab(step.tab);
+ document.getElementById('guideStep').textContent=`${tourIndex+1}／${TOUR_STEPS.length}`;
+ document.getElementById('guideTitle').textContent=step.title;
+ document.getElementById('guideText').textContent=step.text;
+ document.getElementById('guidePrev').hidden=tourIndex===0;
+ document.getElementById('guideNext').textContent=tourIndex===TOUR_STEPS.length-1?'完成':'下一步';
+ const el=tourTarget(step);
+ if(el)el.scrollIntoView({block:'center',behavior:'instant'});
+ placeTour();
+ document.getElementById('guideNext').focus({preventScroll:true});
+}
+function placeTour(){
+ if(tourIndex<0||!tourLayer)return;
+ const el=tourTarget(TOUR_STEPS[tourIndex]),spot=tourLayer.querySelector('.guide-spot'),bubble=tourLayer.querySelector('.guide-bubble');
+ const r=el?el.getBoundingClientRect():null,pad=6;
+ if(r){Object.assign(spot.style,{display:'block',left:(r.left-pad)+'px',top:(r.top-pad)+'px',width:(r.width+pad*2)+'px',height:(Math.min(r.height,innerHeight*0.6)+pad*2)+'px'});}
+ else spot.style.display='none';
+ // Bubble goes in the half of the screen the target is not in.
+ const lower=r&&r.top+r.height/2>innerHeight/2;
+ bubble.classList.toggle('is-top',!!lower);bubble.classList.toggle('is-bottom',!lower);
+}
+function endTour(completed){
+ if(tourIndex<0)return;
+ tourIndex=-1;if(tourLayer)tourLayer.hidden=true;
+ guideState.tourDone=true;
+ if(completed)['hold','market','records','settings'].forEach(k=>{guideState.tips[k]=true;});
+ writeGuide();
+ if(completed&&globalThis.demoMode)setTimeout(()=>{if(confirm('導覽結束。要清除示範資料，開始記錄自己的持倉嗎？\n\n按「取消」可以繼續看示範資料，之後再按上方的「清除示範資料」。'))clearDemo();},50);
+ else if(typeof tab!=='undefined')showPageTip(tab);
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tourIndex>=0)endTour(false);});
+// Pressing anything outside the bubble ends the tour, so the page never feels locked.
+document.addEventListener('click',e=>{if(tourIndex>=0&&tourLayer&&!tourLayer.querySelector('.guide-bubble').contains(e.target))endTour(false);},true);
+addEventListener('resize',()=>placeTour());addEventListener('scroll',()=>placeTour(),{passive:true});
+/* ---------- Settings: 說明 ---------- */
+function renderGuideSettings(){
+ const box=document.getElementById('guideSettingsBody');if(!box)return;
+ box.innerHTML=`<label class="guide-toggle"><input type="checkbox" id="guideEnabled" ${guideState.enabled?'checked':''} onchange="setGuideEnabled(this.checked)"> 顯示新手提示</label>
+ <p class="muted">關掉後不會再出現導覽與各分頁的小提示。只影響這台裝置。</p>
+ <div class="setup-actions"><button class="btn" type="button" onclick="replayTour()">重新看一次導覽</button><button class="text-btn" type="button" onclick="resetPageTips()">重設分頁小提示</button></div>
+ <p class="status-note" id="guideSettingsStatus" role="status"></p>`;
+}
+function setGuideEnabled(on){guideState.enabled=!!on;writeGuide();const st=document.getElementById('guideSettingsStatus');if(st)st.textContent=on?'已開啟新手提示。':'已關閉新手提示。';if(!on)document.querySelectorAll('.page-tip').forEach(el=>el.remove());}
+function replayTour(){guideState.enabled=true;writeGuide();renderGuideSettings();startTour();}
+function resetPageTips(){guideState.tips={};guideState.enabled=true;writeGuide();renderGuideSettings();const st=document.getElementById('guideSettingsStatus');if(st)st.textContent='已重設，各分頁的小提示會再出現一次。';}
+const setTabBeforeGuide=setTab;
+setTab=function(t){const r=setTabBeforeGuide.apply(this,arguments);showPageTip(t);if(t==='settings')renderGuideSettings();return r;};
+renderGuideSettings();
+// Auto start only on a fresh device, after the page settles.
+if(guideFresh&&guideEnabled()&&!data.length&&!guideLinked()&&!globalThis.connectFromLink)setTimeout(()=>{if((!data.length||globalThis.demoMode)&&!guideLinked())startTour();},400);
+else if(typeof tab!=='undefined')showPageTip(tab);
 
 </script></body>
 </html>

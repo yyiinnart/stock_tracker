@@ -8,7 +8,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.goto(url);await page.getByText('▲ +15.00%',{exact:true}).waitFor();
 
 assert.equal(await page.locator('#holdingsCard .more-actions').count(),0);assert.equal(await page.getByText('完整價格比較',{exact:true}).count(),0);
-assert.equal(await page.locator('.holding-actions button').count(),4);assert.equal(await page.locator('.holding-actions').innerText(),'');
+assert.equal(await page.locator('.holding-actions button').count(),4);assert.deepEqual(await page.locator('.holding-actions button').evaluateAll(bs=>bs.map(b=>getComputedStyle(b,'::after').content)),['"新增"','"報價"','"快照"','"排序"']);
 await page.locator('#reorderBtn').click();assert.equal(await page.locator('#reorderBtn').getAttribute('aria-pressed'),'true');assert.ok(await page.locator('.drag-handle').count());await page.locator('#reorderBtn').click();assert.equal(await page.locator('.drag-handle').count(),0);assert.equal(await page.locator('#reorderBtn').getAttribute('aria-pressed'),'false');
 await page.evaluate(()=>{data.push({_id:'b',code:'VOO',name:'美國大型股',cls:'美股',shares:10,price:90,fx:32,avg:95,prin:30400},{_id:'c',code:'BOND',name:'公債部位',cls:'債券',shares:100,price:30,fx:1,avg:28,prin:2800});archives['261101'].push({code:'VOO',cls:'美股',price:100},{code:'BOND',cls:'債券',price:30});render();});
 await page.locator('#archiveBtn').click();assert.equal(await page.evaluate(()=>archives[todayLabel()].length),3);
