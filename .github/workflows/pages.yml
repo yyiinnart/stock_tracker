@@ -23,9 +23,10 @@ jobs:
           node-version: '22'
       - run: node build-cloud.cjs
       - run: |
-          mkdir -p public/licenses
+          mkdir -p public/licenses public/fonts
           cp index.html *.css *.js version.json favicon.svg public/
           cp licenses/* public/licenses/
+          cp fonts/*.woff2 public/fonts/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
