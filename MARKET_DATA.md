@@ -132,3 +132,21 @@
 - 公式抓不到的代號：先用 Yahoo `meta.regularMarketPrice`（未還原的最新價，`.TW` 再 `.TWO`），再用證交所當月日成交最後一筆收盤（每次最多 3 檔）；這些價格帶 `close:true`、`date`、`source`。**不會**拿歷史資料裡的還原權值價當現價。
 - 前端：`設定 → 報價 → 設定報價連線` 勾選「使用市場資料服務的報價」，選擇存在這台裝置（`portfolio_quote_source`）。要求報價前先送觀察清單（`syncMarketWatchlist`，沒變就不送）。更新後若有收盤價或抓不到的代號，以提示列出；抓不到的保留舊價。
 - 權限：服務多用到 Google 試算表；更新 Code.gs 後要在編輯器執行一次 `installTriggers` 完成授權，再「管理部署 → 新版本」。
+
+## 家人連線碼（2026-12-03）
+
+- **用途**：家人不用自己部署，就能看大盤風控溫度與「依自己持倉算」的建議持股比例。規劃與決策見專案文件 `claude/market-guest-plan.md`。
+- **服務端**（`market-service/Code.gs`）：
+  - 指令碼屬性 `MARKET_GUEST_TOKEN`（64 位十六進位），由主人的網頁呼叫 `guestToken`（沒有就產生）或 `rotateGuestToken`（換一組，舊碼立即失效）建立，不要手動貼。
+  - 主人驗證碼的 `info` 回傳 `role:'owner'`；家人碼的請求走 `guestRequest_`，只接受：
+    - `info` → `role:'guest'`
+    - `getMarket` → 只有 `market`（大盤序列）、`updatedAt`、以及 `shared` 角色（`tw`／`us`／`vix`）那幾檔的歷史；`watchlist`、其他 `history`、`errors` 一律不給。
+    - `getQuotes` → 請求帶自己的 `items`（最多 30 檔，TW／US），服務即時向 Yahoo 查價（匯率用 `TWD=X`），不寫試算表、不寫任何屬性。
+  - 其他操作（`setWatchlist`、`refresh`、`importMarket`、`guestToken`、`rotateGuestToken`）一律拒絕。
+  - `setWatchlist` 的項目可帶 `role`（只接受 `tw`／`us`／`vix`）；主人網頁只替大盤代號、美股指數、VIX 標上，持倉永遠不標。
+- **網頁**（`market.js`、`connect-code.js`）：
+  - 連線時依 `info.role` 存 `marketConnection.role='guest'`；家人模式不送觀察清單、不 `refresh`，大盤與美股代號自動改用服務給的 `shared`（`applyGuestShared`）。
+  - 市場頁只顯示工具列、風控溫度（含再平衡試算）、美股溫度與一行說明；不顯示熱力圖、觀察標的、位階小點、「更多操作」。
+  - 設定 → 市場資料：家人看到「已用家人連線碼連接」與風控溫度設定（含禁買令說明）；主人多一塊「給家人的連線碼」（`openFamilyShare`）。
+  - 連線碼格式 `STG1.<市場部署 ID>.<家人碼 base64url>`；`ConnectCode.decode` 回傳 `family:true`，確認視窗改用家人文字。家人裝置沒有其他報價來源時，自動改用「市場資料服務的報價」（`enableMarketQuotesIfNone`）。
+- **測試**：`tests/market-guest.test.cjs`（服務端權限與過濾）、`tests/market-guest.browser.cjs`（主人產碼與換碼、家人掃碼後的畫面與請求）、`tests/connect-code.test.cjs`（STG1）。

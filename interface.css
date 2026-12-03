@@ -716,3 +716,6 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
 /* 輸入框在視窗與設定頁保留淡淡的底線與底色，看得出哪裡可以填（仍維持「安靜欄位」的風格，聚焦時照舊亮框） */
 :is(.modal,dialog,.setting-row,.record-filters,.connect-box) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),select,textarea):not(:focus){border-bottom-color:#465063!important;background:rgba(255,255,255,.03)!important}
 .analysis-note{display:flex;align-items:center;gap:12px}.analysis-note[hidden]{display:none}.analysis-note span{flex:1}.analysis-note .text-btn{white-space:nowrap;font-size:12px}
+/* 家人連線碼（2026-12-03） */
+.connect-note{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-size:14px;line-height:1.6}
+.market-guest-note p{margin:0}

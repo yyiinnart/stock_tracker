@@ -19,19 +19,30 @@ async function callMarketService(method,extra={},connection=marketConnection,tim
 }
 function marketWatchlist(){return MarketCore.watchlist(data,marketSettings);}
 // Sends the watchlist only when it changed since the last send; returns true when it did.
+const isMarketGuest=()=>marketConnection?.role==='guest';
+// Indices are marked so the service can share their history with family (guest) codes; holdings never are.
+function sharedRole(code){const s=marketSettings;return code===s.indexCode?'tw':code===s.us?.indexCode?'us':code===s.us?.vixCode?'vix':null;}
 async function syncMarketWatchlist(list=marketWatchlist()){
- const sig=MarketCore.signature(list);
+ if(isMarketGuest())return false;
+ const items=list.map(({code,market})=>{const role=sharedRole(code);return role?{code,market,role}:{code,market};});
+ const sig=MarketCore.signature(list)+'|'+JSON.stringify(items.filter(i=>i.role).map(i=>[i.code,i.role]));
  let stored='';try{stored=localStorage.getItem(MARKET_SIG_KEY)||'';}catch{}
  if(sig===stored)return false;
- await callMarketService('setWatchlist',{items:list.map(({code,market})=>({code,market}))});
+ await callMarketService('setWatchlist',{items});
  try{localStorage.setItem(MARKET_SIG_KEY,sig);}catch{}
  return true;
 }
 /* Quotes from the market service's GOOGLEFINANCE sheet (2026-12-03): same shape as the old quote
    service, so syncPrices() treats both alike. Codes the sheet cannot price come back marked close:true. */
 async function fetchMarketQuotes(){
- await syncMarketWatchlist();
- const r=await callMarketService('getQuotes',{},marketConnection,90000);
+ let extra={};
+ if(isMarketGuest()){
+  // Family code: send this device's own codes; the service looks them up on Yahoo and stores nothing.
+  const items=marketWatchlist().filter(i=>i.source==='holding'&&(i.market==='TW'||i.market==='US')).slice(0,30).map(({code,market})=>({code,market}));
+  if(!items.length)throw Error('沒有可以查報價的持倉');
+  extra={items};
+ }else await syncMarketWatchlist();
+ const r=await callMarketService('getQuotes',extra,marketConnection,90000);
  if(!r.prices||typeof r.prices!=='object')throw Error('市場服務沒有回傳報價');
  return r;
 }
@@ -41,9 +52,11 @@ async function loadMarket({refresh=false}={}){
  marketBusy=true;marketMessage=refresh?'正在請服務重新抓取資料，可能需要一分鐘…':'讀取中…';renderMarketPage();
  try{
   const list=marketWatchlist();
-  if(await syncMarketWatchlist(list)&&list.some(i=>!marketCache?.history?.[i.code]))refresh=true;
+  if(isMarketGuest())refresh=false;
+  else if(await syncMarketWatchlist(list)&&list.some(i=>!marketCache?.history?.[i.code]))refresh=true;
   if(refresh)await callMarketService('refresh',{},marketConnection,150000);
   const r=await callMarketService('getMarket');
+  if(isMarketGuest())applyGuestShared(r.shared);
   marketCache={...MarketCore.validateCache(r.market),fetchedAt:new Date().toISOString()};
   try{localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(marketCache));}catch{marketMessage='資料已讀取，但此瀏覽器無法快取。';}
   marketMessage=marketMessage.startsWith('資料已讀取')?marketMessage:'';
@@ -193,7 +206,7 @@ function usZoneHtml(){
  const body=t.value==null?`<p class="muted">指數或 VIX 的資料還不夠（需要約 ${MarketCore.MIN_HISTORY} 個交易日）。按「讀取最新資料」後再看。</p>`
   :`<div class="temp-main us-temp"><div class="temp-value us-level-${t.level.index}"><b>${t.value.toFixed(0)}</b><span>${t.level.name}</span></div><div class="us-parts">${part('指數位階 '+safeText(u.indexCode||''),t.parts.index)}${part('VIX（反向）',t.parts.vix,t.parts.vix?`・VIX 百分位 ${t.parts.vix.raw.toFixed(0)}`:'')}</div></div>
   ${t.missing.length||t.short?`<p class="temp-notes">${[t.missing.length?'缺 '+t.missing.map(k=>k==='index'?'指數位階':'VIX').join('、'):'',t.short?'VIX 資料未滿一年，以較短期間計算':''].filter(Boolean).join('・')}</p>`:''}`;
- return `<div class="card market-us-card">${head}${body}<p class="muted">指數位階 60%＋VIX 百分位反向 40%（VIX 越高越冷）。只供參考，不影響上方台股溫度與再平衡；美股標的請看下方觀察標的的分組。</p></div>`;
+ return `<div class="card market-us-card">${head}${body}<p class="muted">指數位階 60%＋VIX 百分位反向 40%（VIX 越高越冷）。只供參考，不影響上方台股溫度與再平衡${isMarketGuest()?'。':'；美股標的請看下方觀察標的的分組。'}</p></div>`;
 }
 /* ---------- Risk temperature and rebalance (P2) ---------- */
 const SLIDERS_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>';
@@ -262,20 +275,21 @@ function toggleMarketCash(id,on){
 function renderMarketPage(){
  const el=document.getElementById('marketBody');if(!el)return;
  if(!marketConnection&&!marketCache){
-  el.innerHTML=`<div class="card market-empty"><h2>市場觀測</h2><p>依持倉自動建立觀察清單，顯示近 250 日位階、均線乖離與價值區／升溫區標籤。需要先部署你自己的市場資料服務。</p><button class="btn primary" onclick="focusSetting('marketPanel')">設定市場資料來源</button></div>`;return;
+  el.innerHTML=`<div class="card market-empty"><h2>市場觀測</h2><p>依持倉自動建立觀察清單，顯示近 250 日位階、均線乖離與價值區／升溫區標籤。需要連上市場資料服務：自己部署一個，或用家人給你的連線碼（只看大盤溫度與建議持股比例）。</p><button class="btn primary" onclick="focusSetting('marketPanel')">設定市場資料來源</button></div>`;return;
  }
  const stale=MarketCore.isStale(marketCache?.updatedAt),failed=(marketCache?.errors||[]).length;
  const status=marketCache?.updatedAt?`價格更新 ${new Date(marketCache.updatedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}`:'尚未取得資料';
  const mdate=MarketCore.marketTemperature(marketCache,marketSettings).dataDate;
  el.innerHTML=`<div class="market-toolbar"><p class="market-status">${safeText(status)}${mdate?`<span class="market-sep">・</span>大盤資料至 ${marketDate(mdate)}`:''}${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}</p>
-  <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button><details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details></div>
-  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+heatmapHtml(marketRows())+usZoneHtml()+`
- `+watchListHtml();
+  <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button>${isMarketGuest()?`<button class="btn" onclick="openMarketSettings()">設定</button>`:`<details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details>`}</div>
+  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+(isMarketGuest()?usZoneHtml()+guestNoteHtml():heatmapHtml(marketRows())+usZoneHtml()+`
+ `+watchListHtml());
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
 }
 /* ---------- Settings panel ---------- */
 function renderMarketSettings(){
  const el=document.getElementById('marketSetupBody');if(!el)return;
+ if(isMarketGuest()){el.innerHTML=guestSettingsHtml();return;}
  const s=marketSettings,l=s.labels,list=marketWatchlist(),held=list.filter(i=>i.source==='holding').length,connected=!!marketConnection;
  // Order: status → everyday settings → connection → tutorial. Without a connection the form and tutorial come first.
  const connection=!connected||marketFormOpen?`<form class="private-link-form" onsubmit="event.preventDefault();connectMarketService()"><label for="marketServiceUrl">市場服務網址</label><input id="marketServiceUrl" type="url" value="${safeText(marketConnection?.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" required><label for="marketServiceToken">市場服務驗證碼</label><input id="marketServiceToken" type="password" autocomplete="off" spellcheck="false" placeholder="${connected?'未變更網址時，可留空沿用已保存驗證碼':'貼上 64 字元驗證碼'}"><div class="setup-actions"><button class="btn primary" type="submit">測試並儲存市場連線</button>${connected?'<button class="btn" type="button" onclick="marketFormOpen=false;renderMarketSettings()">取消</button>':''}</div><p id="marketConnectionStatus" class="status-note" role="status"></p></form>`:'';
@@ -298,7 +312,7 @@ function renderMarketSettings(){
   <label>升溫區：20 日漲幅高於（%）<input id="ms_ret" type="number" step="any" value="${l.heatMinReturn20}"></label>
   <label>升溫區：量比高於<input id="ms_vol" type="number" step="any" value="${l.heatMinVolRatio}"></label>
   <div class="setup-actions"><button class="btn primary" type="submit">儲存門檻</button><button class="text-btn" type="button" onclick="resetMarketSettings()">恢復預設</button></div><p id="marketSettingsStatus" class="status-note" role="status"></p></form></section>
- <section class="setting-block" id="marketTempBlock"><h3>風控溫度與再平衡</h3>${temperatureSettingsForm()}</section>`;
+ <section class="setting-block" id="marketTempBlock"><h3>風控溫度與再平衡</h3>${temperatureSettingsForm()}</section>`+(connected?familyBlockHtml():'');
  el.innerHTML=`<div class="setup-status"><strong>${connected?'已連接市場資料服務':'尚未連接市場資料服務'}</strong><p>觀察清單自動包含 ${held} 檔持倉${s.indexCode?'、大盤 1 檔':''}${s.extraWatch.length?`、自選 ${s.extraWatch.length} 檔`:''}。代號只傳給你自己的 Google 服務。</p>${connected?`<div class="setup-actions"><button class="btn" type="button" onclick="marketFormOpen=!marketFormOpen;renderMarketSettings()">${marketFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>`:''}${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>`+(connected?connection+blocks+tutorial:connection+tutorial+blocks);
 }
 function temperatureSettingsForm(){
@@ -334,10 +348,10 @@ async function connectMarketService(){
  if(!MARKET_URL_RE.test(url)||!/^[a-f0-9]{64}$/.test(token)){status.textContent='請填入 /exec 服務網址與 64 字元驗證碼。';return;}
  status.textContent='測試中…';
  try{
-  await callMarketService('info',{},{url,token});
-  marketConnection={url,token};marketFormOpen=false;localStorage.setItem(MARKET_CONN_KEY,JSON.stringify(marketConnection));
+  const info=await callMarketService('info',{},{url,token});
+  marketConnection=info.role==='guest'?{url,token,role:'guest'}:{url,token};marketFormOpen=false;if(isMarketGuest())enableMarketQuotesIfNone();localStorage.setItem(MARKET_CONN_KEY,JSON.stringify(marketConnection));
   try{localStorage.removeItem(MARKET_SIG_KEY);}catch{}
-  marketConnNote='✓ 連線成功。到「市場」分頁讀取資料。';renderMarketSettings();
+  marketConnNote=isMarketGuest()?'✓ 已用家人連線碼連接（只讀大盤資料）。到「市場」分頁看溫度與建議持股比例。':'✓ 連線成功。到「市場」分頁讀取資料。';renderMarketSettings();
  }catch(e){status.textContent='✗ '+e.message;}
 }
 function disconnectMarketService(){
@@ -380,3 +394,30 @@ function marketDotHtml(code){
 function openMarketRow(code){setTab('market');focusMarketRow(code);}
 function refreshHoldingDots(){if(typeof renderTable==='function'&&typeof isLive==='function'&&isLive())renderTable();}
 renderMarketSettings();renderMarketPage();refreshHoldingDots();
+
+/* ---------- Family (guest) codes (2026-12-03) ----------
+   The owner's service hands out one read-only family code. A family device sees market-wide data and the
+   shared indices only, so it gets the temperature and a suggested stock share computed from its OWN
+   holdings, bands and cash floor; nothing about the owner's holdings or watchlist reaches it. */
+const GUEST_NOTE='家人連線碼只提供大盤溫度與建議持股比例；個股位階、熱力圖與觀察標的需要自己的市場服務。';
+function guestNoteHtml(){return `<div class="card market-guest-note"><p class="muted">${GUEST_NOTE}</p></div>`;}
+// Uses the owner's shared index codes, so a family member never types 大盤代號.
+function applyGuestShared(shared){
+ if(!shared||typeof shared!=='object')return;
+ const next=JSON.parse(JSON.stringify(marketSettings));
+ next.indexCode=shared.tw||'';next.us={indexCode:shared.us||'',vixCode:shared.vix||''};
+ if(next.indexCode===marketSettings.indexCode&&next.us.indexCode===marketSettings.us?.indexCode&&next.us.vixCode===marketSettings.us?.vixCode)return;
+ try{MarketCore.validate(next);marketSettings=next;save();}catch{}
+}
+function guestSettingsHtml(){
+ return `<div class="setup-status"><strong>已用家人連線碼連接</strong><p>只讀取大盤資料，算出風控溫度與建議持股比例；你的持倉只在這台裝置計算，不會送出去。資料每天 07:00、21:30 自動更新。</p><div class="setup-actions"><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>
+ <section class="setting-block" id="marketTempBlock"><h3>風控溫度與再平衡</h3><p class="muted">「禁買令」是一定要保留、不拿去投資的現金（例如緊急預備金）。建議先設定，加碼建議會扣掉這筆。</p>${temperatureSettingsForm()}</section>`;
+}
+function familyBlockHtml(){
+ return `<section class="setting-block" id="marketFamilyBlock"><h3>給家人的連線碼</h3><p class="muted">家人用這組碼連上你的市場服務，只能讀大盤資料，看到風控溫度與依他自己持倉算的建議持股比例；看不到你的持倉、觀察清單與熱力圖，也不能修改任何東西。家人不用自己部署。</p><div class="setup-actions"><button class="btn" type="button" onclick="openFamilyShare()">產生家人用 QR</button></div></section>`;
+}
+// A family device with no quote service of its own uses the family code for quotes.
+function enableMarketQuotesIfNone(){
+ if(typeof sheetUrl!=='undefined'&&sheetUrl)return;
+ try{quoteSource='market';localStorage.setItem(QUOTE_SOURCE_KEY,'market');}catch{}
+}

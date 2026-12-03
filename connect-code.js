@@ -4,7 +4,9 @@
    (ids are the part between /macros/s/ and /exec; tokens are the 32-byte keys in base64url;
    a missing connection leaves its two parts empty). The QR code holds <this page>#connect=<code>,
    so a phone camera opens the page and starts the normal connection flow. The part after # never
-   reaches the web server, and the page removes it from the address bar right away. */
+   reaches the web server, and the page removes it from the address bar right away.
+   Family codes (2026-12-03): STG1.<market deployment id>.<family token> — the read-only code the owner's
+   market service hands out. Only market data; the page shows a different confirmation for it. */
 (function(root){
  const ID_RE=/^[\w-]{10,200}$/,HEX_RE=/^[a-f0-9]{64}$/,URL_RE=/^https:\/\/script\.google\.com\/macros\/s\/([\w-]{10,200})\/exec$/;
  const hexToB64=hex=>{let bin='';for(let i=0;i<64;i+=2)bin+=String.fromCharCode(parseInt(hex.slice(i,i+2),16));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
@@ -18,21 +20,23 @@
   if(!sync&&!market)throw Error('沒有可分享的連線');
   return ['ST1',...part(sync),...part(market)].join('.');
  }
+ function encodeFamily(market){return ['STG1',...part(market)].join('.');}
  function decode(raw){
   const text=String(raw||'').replace(/\s+/g,'').replace(/^.*#connect=/,'');
   const p=text.split('.');
-  if(p.length!==5||p[0]!=='ST1')throw Error('這不是 StockTracker 的連線碼');
   const one=(id,tok,name)=>{
    if(!id&&!tok)return null;
    const token=b64ToHex(tok);
    if(!ID_RE.test(id)||!token)throw Error(name+'的連線資料不完整，請重新複製一次');
    return {url:`https://script.google.com/macros/s/${id}/exec`,token};
   };
+  if(p.length===3&&p[0]==='STG1'){const market=one(p[1],p[2],'家人連線碼');if(!market)throw Error('連線碼裡沒有任何連線');return {sync:null,market,family:true};}
+  if(p.length!==5||p[0]!=='ST1')throw Error('這不是 StockTracker 的連線碼');
   const out={sync:one(p[1],p[2],'同步'),market:one(p[3],p[4],'市場資料')};
   if(!out.sync&&!out.market)throw Error('連線碼裡沒有任何連線');
   return out;
  }
- const api={encode,decode};
+ const api={encode,encodeFamily,decode};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.ConnectCode=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
@@ -50,8 +54,8 @@ function openConnectShare(){
  if(typeof privacyBlocked==='function'&&privacyBlocked())return;
  const hasSync=!!syncConnection,hasMarket=typeof marketConnection!=='undefined'&&!!marketConnection;
  if(!hasSync&&!hasMarket){alert('這台裝置還沒有連線可以分享。');return;}
- openExtra('分享到另一台裝置',`<div class="connect-share">
-  <p class="connect-warn">連線碼等同鑰匙：拿到的人能讀寫你的資料。只傳給自己或家人本人，不要貼在群組或公開的地方。萬一外流，到 Apps Script 換一組驗證碼，舊的連線碼就會失效。</p>
+ openExtra('連接我的其他裝置',`<div class="connect-share">
+  <p class="connect-warn">⚠ 只用在你自己的裝置。拿到連線碼的人可以看到並修改你全部的持倉、快照、筆記和紀錄。不要把這個碼給任何人；其他人要用，請各自建立自己的同步。萬一外流，到 Apps Script 換一組驗證碼，舊的連線碼就會失效。</p>
   <div class="connect-pick">${hasSync?'<label><input type="checkbox" id="shareSync" checked onchange="renderConnectShare()"> 同步</label>':''}${hasMarket?'<label><input type="checkbox" id="shareMarket" checked onchange="renderConnectShare()"> 市場資料</label>':''}</div>
   <div id="connectQr" class="connect-qr" aria-label="連線用 QR code"></div>
   <p class="muted">用另一台手機的相機掃描，或複製下面的連線碼，到那台裝置的「設定 → 同步 → 有連線碼？」貼上。</p>
@@ -78,10 +82,12 @@ async function applyConnectCode(raw,{confirmFirst=true}={}){
  if(globalThis.demoMode){say('示範資料中不能連線：請先按上方的「清除示範資料」。');return false;}
  let parsed;try{parsed=ConnectCode.decode(raw);}catch(e){say('✗ '+e.message);return false;}
  const what=[parsed.sync&&'同步',parsed.market&&'市場資料'].filter(Boolean).join('與');
- if(confirmFirst&&!confirm(`要用這組連線碼連接${what}嗎？\n\n只在連線碼是你自己或家人親手給你的時候按確定。`))return false;
+ const ask=parsed.family?'要用這組家人連線碼連接市場資料嗎？\n\n連上後可以看大盤風控溫度與建議持股比例；你的持倉只在這台裝置計算，不會送出去。':`要用這組連線碼連接${what}嗎？\n\n只在連線碼是你從自己的另一台裝置產生的時候按確定。`;
+ if(confirmFirst&&!confirm(ask))return false;
  if(parsed.market){
   say('正在連接市場資料…');
-  try{await callMarketService('info',{},parsed.market);marketConnection=parsed.market;localStorage.setItem(MARKET_CONN_KEY,JSON.stringify(parsed.market));try{localStorage.removeItem(MARKET_SIG_KEY);}catch{}if(typeof renderMarketSettings==='function')renderMarketSettings();if(typeof renderMarketPage==='function')renderMarketPage();}
+  try{const info=await callMarketService('info',{},parsed.market);marketConnection=info.role==='guest'?{...parsed.market,role:'guest'}:parsed.market;localStorage.setItem(MARKET_CONN_KEY,JSON.stringify(marketConnection));
+   if(marketConnection.role==='guest'&&typeof enableMarketQuotesIfNone==='function')enableMarketQuotesIfNone();try{localStorage.removeItem(MARKET_SIG_KEY);}catch{}if(typeof renderMarketSettings==='function')renderMarketSettings();if(typeof renderMarketPage==='function')renderMarketPage();}
   catch(e){say('✗ 市場資料連線失敗：'+e.message);return false;}
  }
  if(parsed.sync){
@@ -89,14 +95,14 @@ async function applyConnectCode(raw,{confirmFirst=true}={}){
   cloudFormOpen=true;renderCloudSetup();
   document.getElementById('syncServiceUrl').value=parsed.sync.url;document.getElementById('syncServiceToken').value=parsed.sync.token;
   await connectDriveSync();
- }else say('✓ 已連接市場資料。');
+ }else say(marketConnection?.role==='guest'?'✓ 已用家人連線碼連接。到「市場」分頁看風控溫度與建議持股比例。':'✓ 已連接市場資料。');
  return true;
 }
 function renderConnectPanel(){
  const body=document.getElementById('cloudSetupBody');if(!body)return;
  body.querySelector('.connect-box')?.remove();
  const linked=!!syncConnection||(typeof marketConnection!=='undefined'&&!!marketConnection);
- const html=`<div class="connect-box">${linked?`<h3>分享到另一台裝置</h3><p class="muted">產生連線碼或 QR code，另一台裝置不用再貼網址與驗證碼。</p><button class="btn" type="button" onclick="openConnectShare()">分享到另一台裝置</button>`:''}
+ const html=`<div class="connect-box">${linked?`<h3>連接我的其他裝置</h3><p class="muted">讓你自己的手機或另一台電腦也看到同一份資料，不用再貼網址與驗證碼。只用在自己的裝置，不要給他人。</p><button class="btn" type="button" onclick="openConnectShare()">連接我的其他裝置</button>`:''}
   ${syncConnection?'':`<details class="connect-paste"${linked?'':' open'}><summary>有連線碼？貼上</summary><div class="connect-code-row"><input id="connectPasteInput" placeholder="ST1.… 或整段連結" autocomplete="off" spellcheck="false" aria-label="貼上連線碼"><button class="btn primary" type="button" onclick="applyConnectCode(document.getElementById('connectPasteInput').value)">連線</button></div><p class="status-note" id="connectPasteStatus" role="status"></p></details>`}</div>`;
  body.insertAdjacentHTML('afterbegin',html);
 }
@@ -112,4 +118,39 @@ renderConnectPanel();
  try{history.replaceState(null,'',location.pathname+location.search);}catch{}
  setTimeout(()=>{if(typeof focusSetting==='function')focusSetting('cloudPanel');applyConnectCode(code);},300);
 })();
+}
+
+/* ---------- Family code (owner's device) ---------- */
+let familyCode='';
+async function openFamilyShare(){
+ if(typeof privacyBlocked==='function'&&privacyBlocked())return;
+ if(typeof marketConnection==='undefined'||!marketConnection||marketConnection.role==='guest'){alert('要先連上你自己的市場資料服務。');return;}
+ openExtra('給家人的連線碼',`<div class="connect-share">
+  <p class="muted">家人用相機掃描，或在他的「設定 → 同步 → 有連線碼？」貼上。連上後他看得到大盤風控溫度，以及依他自己的持倉算出的建議持股比例。</p>
+  <p class="connect-note">這組碼只能讀大盤資料：看不到你的持倉、觀察清單與熱力圖，也不能修改任何東西。想停用時按「換一組」，舊的家人碼會全部失效。</p>
+  <div id="connectQr" class="connect-qr" aria-label="家人用 QR code"><p class="muted">產生中…</p></div>
+  <div class="connect-code-row"><input id="connectCodeText" readonly aria-label="家人連線碼" onclick="this.select()"><button class="btn" type="button" onclick="copyConnectCode()">複製</button></div>
+  <div class="setup-actions"><button class="text-btn" type="button" onclick="rotateFamilyCode()">換一組（舊的家人碼失效）</button></div>
+  <p class="status-note" id="connectShareStatus" role="status"></p></div>`);
+ await renderFamilyShare('guestToken');
+}
+async function renderFamilyShare(method){
+ const box=document.getElementById('connectQr'),text=document.getElementById('connectCodeText'),st=document.getElementById('connectShareStatus');
+ try{
+  const r=await callMarketService(method);
+  if(!/^[a-f0-9]{64}$/.test(r.guestToken||''))throw Error('市場服務沒有回傳家人連線碼');
+  familyCode=ConnectCode.encodeFamily({url:marketConnection.url,token:r.guestToken});
+ }catch(e){
+  const old=/不支援的操作/.test(e.message);
+  if(box)box.innerHTML=`<p class="muted">${old?'你的市場服務還是舊版：請先更新服務程式並重新部署（設定 → 市場資料 → 設定教學）。':safeText('✗ '+e.message)}</p>`;
+  return;
+ }
+ if(text)text.value=familyCode;
+ if(st&&method==='rotateGuestToken')st.textContent='已換新的家人連線碼，舊的已失效。請把新的 QR 給家人重新連線。';
+ loadQrLib().then(()=>{const qr=qrcode(0,'M');qr.addData(connectShareLink(familyCode));qr.make();if(box)box.innerHTML=qr.createSvgTag({cellSize:4,margin:4,scalable:true});}).catch(e=>{if(box)box.innerHTML=`<p class="muted">${safeText(e.message)}；可以改用複製連線碼。</p>`;});
+}
+async function rotateFamilyCode(){
+ if(!confirm('換一組家人連線碼？\n\n舊的碼會立刻失效，已連上的家人要重新掃新的 QR。'))return;
+ const box=document.getElementById('connectQr');if(box)box.innerHTML='<p class="muted">產生中…</p>';
+ await renderFamilyShare('rotateGuestToken');
 }

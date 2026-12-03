@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="c04a8ce9c2fd4e26">
+<meta name="app-version" content="6d7cd76350a53338">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -268,7 +268,7 @@
     .strat-blk .sb-row{flex-wrap:wrap} .strat-blk .sb-act{min-width:0;flex-basis:100%}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=ce65eb97eb555c89">
+<link rel="stylesheet" href="interface.css?v=9af8cd2689d4c16a">
 </head>
 <body>
 <div class="wrap">
@@ -1527,7 +1527,7 @@ function openSync(){
   document.getElementById('s_url').value=sheetUrl||'';
   const useMarket=document.getElementById('s_useMarket'),linked=typeof marketConnection!=='undefined'&&!!marketConnection;
   useMarket.checked=quoteSource==='market'&&linked;useMarket.disabled=!linked;
-  document.getElementById('s_marketHint').textContent=linked?'用市場服務裡的 Google 試算表（GOOGLEFINANCE）抓價，不用另外部署報價服務。':'要先在「設定 → 市場資料」連上市場服務，才能使用這個選項。';
+  document.getElementById('s_marketHint').textContent=linked?(marketConnection.role==='guest'?'透過家人連線碼查價（Yahoo 最新價），代號不會被保存。':'用市場服務裡的 Google 試算表（GOOGLEFINANCE）抓價，不用另外部署報價服務。'):'要先在「設定 → 市場資料」連上市場服務，才能使用這個選項。';
   renderSyncSource();
   document.getElementById('syncStatus').textContent=quoteFromMarket()?'目前使用市場服務的報價':sheetUrl?'目前已設定網址':'尚未設定';
   document.getElementById('ovSync').classList.add('show');
@@ -1938,7 +1938,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=34817eb4fd7a2555"></script><script src="cloud-sync.js?v=5368456f6cd84a6b"></script><script src="interface.js?v=acafd156afad857c"></script><script src="dividends.js?v=e116471640f47744"></script><script src="market.js?v=9f4de8304dec5d01"></script>
-<script src="connect-code.js?v=6e59fbd4afe669b7"></script>
-<script src="guide.js?v=e463743d31322389"></script></body>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=34817eb4fd7a2555"></script><script src="cloud-sync.js?v=5368456f6cd84a6b"></script><script src="interface.js?v=0be9262afe3756ce"></script><script src="dividends.js?v=e116471640f47744"></script><script src="market.js?v=498a27ae82922622"></script>
+<script src="connect-code.js?v=44f62ca75cddbab2"></script>
+<script src="guide.js?v=a580a308c84dfab6"></script></body>
 </html>

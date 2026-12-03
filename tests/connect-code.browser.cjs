@@ -19,8 +19,8 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await context.addInitScript(([seed,s,m])=>{if(!localStorage.getItem('portfolioDemo_v3')){localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));localStorage.setItem('portfolio_market_connection',JSON.stringify(m));}},[fixture,sync,market]);
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.goto(url);
   await page.evaluate(()=>{setTab('settings');showSettingsPanel('cloudPanel');});
-  await page.getByRole('button',{name:'分享到另一台裝置'}).click();
-  assert.match(await page.locator('.connect-warn').innerText(),/等同鑰匙/);
+  await page.getByRole('button',{name:'連接我的其他裝置'}).click();
+  assert.match(await page.locator('.connect-warn').innerText(),/只用在你自己的裝置.*不要把這個碼給任何人/);
   const code=await page.locator('#connectCodeText').inputValue();
   assert.deepEqual(C.decode(code),{sync:null,market},'only the market connection exists on this device');
   await page.locator('#connectQr svg').waitFor();assert.ok(await page.locator('#connectQr svg rect, #connectQr svg path').count()>0,'QR code drawn');

@@ -6,16 +6,27 @@
    Market-wide data (turnover, foreign flows, margin, futures OI) is public and contains
    nothing personal; first-time history is filled in batches by a temporary trigger.
    Quotes (getQuotes): a spreadsheet beside market.json holds one GOOGLEFINANCE formula per
-   watched code plus USD/TWD; codes it cannot price fall back to Yahoo's last raw price, then TWSE. */
-var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3;
+   watched code plus USD/TWD; codes it cannot price fall back to Yahoo's last raw price, then TWSE.
+   Family (guest) access: the owner's page creates MARKET_GUEST_TOKEN (guestToken / rotateGuestToken); never
+   paste it here. A guest can only read market-wide data, the history of indices the owner marked as shared,
+   and Yahoo quotes for codes it sends (not stored). It never sees the watchlist, other histories or errors. */
+var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3,GUEST_QUOTE_MAX=30,SHARED_ROLES=['tw','us','vix'];
 function reply_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
 function doGet(){return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API});}
 function doPost(e){
  try{
   var raw=e&&e.postData&&e.postData.contents;if(!raw||raw.length>200000)throw Error('請求資料不正確或過大');
-  var request=JSON.parse(raw),secret=PropertiesService.getScriptProperties().getProperty('MARKET_TOKEN');
-  if(!secret||!/^[a-f0-9]{64}$/.test(secret)||request.token!==secret)throw Error('市場服務驗證碼不正確或服務尚未設定');
-  if(request.method==='info')return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API});
+  var request=JSON.parse(raw),props=PropertiesService.getScriptProperties(),secret=props.getProperty('MARKET_TOKEN'),guest=props.getProperty('MARKET_GUEST_TOKEN');
+  if(!secret||!/^[a-f0-9]{64}$/.test(secret))throw Error('市場服務驗證碼不正確或服務尚未設定');
+  if(request.token!==secret){
+   if(guest&&/^[a-f0-9]{64}$/.test(guest)&&request.token===guest)return reply_(guestRequest_(request));
+   throw Error('市場服務驗證碼不正確或服務尚未設定');
+  }
+  if(request.method==='info')return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,role:'owner'});
+  if(request.method==='guestToken'||request.method==='rotateGuestToken'){
+   var g=withLock_(function(){var cur=props.getProperty('MARKET_GUEST_TOKEN');if(request.method==='rotateGuestToken'||!cur||!/^[a-f0-9]{64}$/.test(cur)){cur=newToken_();props.setProperty('MARKET_GUEST_TOKEN',cur);}return cur;});
+   return reply_({ok:true,guestToken:g});
+  }
   if(request.method==='setWatchlist'){var items=validItems_(request.items);withLock_(function(){PropertiesService.getScriptProperties().setProperty('MARKET_WATCHLIST',JSON.stringify(items));});return reply_({ok:true,count:items.length});}
   if(request.method==='getMarket'){var file=dataFile_(),text=file.getBlob().getDataAsString('UTF-8');return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,market:text?JSON.parse(text):emptyMarket_(),watchlist:readWatchlist_()});}
   if(request.method==='getQuotes')return reply_(getQuotes_());
@@ -29,7 +40,7 @@ function validItems_(items){
  var seen={},out=[];
  for(var i=0;i<items.length;i++){var it=items[i];
   if(!it||typeof it.code!=='string'||!/^[A-Za-z0-9^=._-]{1,20}$/.test(it.code)||['TW','US','RAW'].indexOf(it.market)<0)throw Error('觀察清單代號格式不正確');
-  if(!seen[it.code]){seen[it.code]=1;out.push({code:it.code,market:it.market});}
+  if(!seen[it.code]){seen[it.code]=1;var o={code:it.code,market:it.market};if(SHARED_ROLES.indexOf(it.role)>=0)o.role=it.role;out.push(o);}
  }
  return out;
 }
@@ -330,4 +341,30 @@ function fetchYahooQuotes_(items){
   pending=batch.filter(function(p){return p.symbols.length;}).concat(rest);
  }
  return out;
+}
+
+/* ---------- Family (guest) access: read-only ---------- */
+function newToken_(){
+ var bytes=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,Utilities.getUuid()+Utilities.getUuid()+Date.now());
+ return bytes.map(function(b){return ('0'+((b+256)%256).toString(16)).slice(-2);}).join('');
+}
+// Indices the owner's page marked as shared (大盤、美股指數、VIX). Only these histories reach a guest.
+function sharedCodes_(){var out={};readWatchlist_().forEach(function(it){if(it.role&&SHARED_ROLES.indexOf(it.role)>=0&&!out[it.role])out[it.role]=it.code;});return out;}
+function guestRequest_(request){
+ var base={ok:true,service:'stock-tracker-market',api:MARKET_API,role:'guest'};
+ if(request.method==='info')return base;
+ if(request.method==='getMarket'){
+  var text=dataFile_().getBlob().getDataAsString('UTF-8'),m=text?JSON.parse(text):emptyMarket_(),shared=sharedCodes_(),history={};
+  SHARED_ROLES.forEach(function(r){var c=shared[r];if(c&&m.history&&m.history[c])history[c]=m.history[c];});
+  base.market={api:m.api||MARKET_API,updatedAt:m.updatedAt||null,market:m.market||{},history:history,errors:[]};
+  base.shared=shared;return base;
+ }
+ if(request.method==='getQuotes'){
+  var items=validItems_(request.items||[]).filter(function(it){return it.market==='TW'||it.market==='US';});
+  if(items.length>GUEST_QUOTE_MAX)throw Error('一次最多查 '+GUEST_QUOTE_MAX+' 檔');
+  var y=fetchYahooQuotes_(items.concat([{code:'TWD=X',market:'US'}])),fx=y['TWD=X']?y['TWD=X'].price:null,prices={},missing=[];
+  items.forEach(function(it){var r=y[it.code];if(r)prices[it.code]={price:round_(r.price),fx:it.market==='US'?fx:1,date:r.date||null,source:'yahoo'};else missing.push(it.code);});
+  base.prices=prices;base.fxUSD=fx;base.updated=new Date().toISOString();base.source='yahoo';base.fallback=[];base.missing=missing;return base;
+ }
+ throw Error('家人連線碼只能讀取大盤資料');
 }

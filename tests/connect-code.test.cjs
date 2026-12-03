@@ -25,3 +25,11 @@ test('bad codes are refused with a plain message',()=>{
  assert.throws(()=>C.encode({sync:{url:'https://example.com/exec',token:sync.token}}),/格式不正確/);
  assert.throws(()=>C.encode({sync:{url:sync.url,token:'XYZ'}}),/格式不正確/);
 });
+test('family codes (STG1) carry only a market connection and are marked as family',()=>{
+ const C=require('../connect-code.js'),market={url:'https://script.google.com/macros/s/AKfycbFamily_123-x/exec',token:'9'.repeat(64)};
+ const code=C.encodeFamily(market);assert.match(code,/^STG1\.AKfycbFamily_123-x\.[\w-]{43}$/);
+ assert.deepEqual(C.decode(code),{sync:null,market,family:true});
+ assert.deepEqual(C.decode('https://x.example/#connect='+code),{sync:null,market,family:true});
+ assert.throws(()=>C.decode('STG1..'),/沒有任何連線/);assert.throws(()=>C.decode('STG1.AKfycbFamily_123-x.short'),/家人連線碼/);
+ assert.equal(C.decode(C.encode({market})).family,undefined,'own-device codes are not family codes');
+});
