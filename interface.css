@@ -711,7 +711,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
 /* 家人使用走查（2026-12-03）：現金／貸款只填餘額；視窗開著時不顯示「已儲存」提示；手機設定分類排成 3 欄 */
 #ov:not(.balance-mode) #fgBalance{display:none}
 #ov.balance-mode .pos-num{display:none}
-body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #toast,body:has(#ovYld.show) #toast,body:has(#ovImport.show) #toast{visibility:hidden;transition:none}
+body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #toast,body:has(#ovYld.show) #toast,body:has(#ovImport.show) #toast,body:has(#ovQuoteMiss.show) #toast{visibility:hidden;transition:none}
 @media(max-width:640px){.settings-tabs{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.settings-links .settings-tab{padding:8px 4px}}
 /* 輸入框在視窗與設定頁保留淡淡的底線與底色，看得出哪裡可以填（仍維持「安靜欄位」的風格，聚焦時照舊亮框） */
 :is(.modal,dialog,.setting-row,.record-filters,.connect-box) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),select,textarea):not(:focus){border-bottom-color:#465063!important;background:rgba(255,255,255,.03)!important}
@@ -719,3 +719,17 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
 /* 家人連線碼（2026-12-03） */
 .connect-note{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-size:14px;line-height:1.6}
 .market-guest-note p{margin:0}
+/* 抓不到現價視窗（2026-12-08） */
+.quote-miss .qm-block{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px;font-size:13px;line-height:1.7;color:var(--ink2)}
+.quote-miss .qm-block[hidden]{display:none}
+.quote-miss .qm-reco{border-color:var(--accent);background:rgba(79,140,255,.06)}
+.quote-miss .qm-reco b{display:block;color:var(--ink);margin-bottom:4px}
+.quote-miss .qm-reco p{margin-bottom:10px}
+.quote-miss .qm-row{display:flex;gap:8px}.quote-miss .qm-row input{flex:1;min-width:0}
+.quote-miss summary{cursor:pointer;color:var(--ink);font-weight:600}
+.quote-miss .qm-steps{margin:10px 0 8px 20px;display:grid;gap:8px}
+.quote-miss .qm-copy{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.quote-miss .qm-copy span{font-size:12px;color:var(--ink3);min-width:64px}
+.quote-miss .qm-copy code{font-family:var(--mono);font-size:12px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--ink);word-break:break-all;flex:1;min-width:0}
+.quote-miss .qm-status{min-height:18px;font-size:12.5px;margin-bottom:8px;line-height:1.6}
+.quote-miss .qm-status.ok{color:var(--ink2)}.quote-miss .qm-status.err{color:var(--loss)}

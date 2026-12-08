@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="6d7cd76350a53338">
+<meta name="app-version" content="5d6928f85551cbcd">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -982,7 +982,7 @@ body.privacy input[type=number],body.privacy .ov input,body.privacy #aiOutput{fi
 /* 家人使用走查（2026-12-03）：現金／貸款只填餘額；視窗開著時不顯示「已儲存」提示；手機設定分類排成 3 欄 */
 #ov:not(.balance-mode) #fgBalance{display:none}
 #ov.balance-mode .pos-num{display:none}
-body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #toast,body:has(#ovYld.show) #toast,body:has(#ovImport.show) #toast{visibility:hidden;transition:none}
+body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #toast,body:has(#ovYld.show) #toast,body:has(#ovImport.show) #toast,body:has(#ovQuoteMiss.show) #toast{visibility:hidden;transition:none}
 @media(max-width:640px){.settings-tabs{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.settings-links .settings-tab{padding:8px 4px}}
 /* 輸入框在視窗與設定頁保留淡淡的底線與底色，看得出哪裡可以填（仍維持「安靜欄位」的風格，聚焦時照舊亮框） */
 :is(.modal,dialog,.setting-row,.record-filters,.connect-box) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),select,textarea):not(:focus){border-bottom-color:#465063!important;background:rgba(255,255,255,.03)!important}
@@ -990,6 +990,20 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
 /* 家人連線碼（2026-12-03） */
 .connect-note{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-size:14px;line-height:1.6}
 .market-guest-note p{margin:0}
+/* 抓不到現價視窗（2026-12-08） */
+.quote-miss .qm-block{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px;font-size:13px;line-height:1.7;color:var(--ink2)}
+.quote-miss .qm-block[hidden]{display:none}
+.quote-miss .qm-reco{border-color:var(--accent);background:rgba(79,140,255,.06)}
+.quote-miss .qm-reco b{display:block;color:var(--ink);margin-bottom:4px}
+.quote-miss .qm-reco p{margin-bottom:10px}
+.quote-miss .qm-row{display:flex;gap:8px}.quote-miss .qm-row input{flex:1;min-width:0}
+.quote-miss summary{cursor:pointer;color:var(--ink);font-weight:600}
+.quote-miss .qm-steps{margin:10px 0 8px 20px;display:grid;gap:8px}
+.quote-miss .qm-copy{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.quote-miss .qm-copy span{font-size:12px;color:var(--ink3);min-width:64px}
+.quote-miss .qm-copy code{font-family:var(--mono);font-size:12px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--ink);word-break:break-all;flex:1;min-width:0}
+.quote-miss .qm-status{min-height:18px;font-size:12.5px;margin-bottom:8px;line-height:1.6}
+.quote-miss .qm-status.ok{color:var(--ink2)}.quote-miss .qm-status.err{color:var(--loss)}
 
 </style>
 </head>
@@ -1321,6 +1335,40 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
   </div>
 </div>
 
+<div class="ov" id="ovQuoteMiss">
+  <div class="modal quote-miss" style="max-width:460px" role="dialog" aria-labelledby="qm_title">
+    <h3 id="qm_title">抓不到現價</h3>
+    <div class="msub" id="qm_sub"></div>
+    <div class="qm-block qm-reco" id="qm_market">
+      <b>建議：改用市場服務的報價</b>
+      <p>市場服務會自動把新代號加進它的試算表，GOOGLEFINANCE 抓不到時再改用 Yahoo、證交所收盤價，不用自己去 Sheet 加列。</p>
+      <button class="btn primary" type="button" id="qm_useMarket" onclick="quoteMissUseMarket()">改用市場服務並重新抓價</button>
+    </div>
+    <div class="qm-block" id="qm_check">
+      <p>市場服務已經試過 GOOGLEFINANCE、Yahoo、證交所，都抓不到。請確認代號有沒有打錯（例如 00685L 的 L 要寫），或先手動填現價。</p>
+    </div>
+    <div class="fg">
+      <label for="qm_price">先手動填現價</label>
+      <div class="qm-row"><input id="qm_price" inputmode="decimal" autocomplete="off" placeholder="例 25.6"><button class="btn" type="button" onclick="saveQuoteMissPrice()">填入</button></div>
+      <div class="hint">之後按「更新股價」抓到報價時，會自動換成最新價。</div>
+    </div>
+    <details class="qm-block" id="qm_sheet">
+      <summary>教我在 Google Sheet 加一列</summary>
+      <ol class="qm-steps">
+        <li>打開放報價的 Google 試算表（部署報價服務的那一份）。</li>
+        <li>在代號那一欄最下面新增一列：
+          <div class="qm-copy"><span>代號</span><code id="qm_codeText"></code><button class="mini-btn" type="button" onclick="copyQuoteMiss('qm_codeText',this)">複製</button></div>
+          <div class="qm-copy"><span>價格欄公式</span><code id="qm_formula"></code><button class="mini-btn" type="button" onclick="copyQuoteMiss('qm_formula',this)">複製</button></div>
+          <div class="hint">欄位位置照你原本的格式；其他列怎麼寫，這一列就怎麼寫。</div>
+        </li>
+        <li>回到這裡按「更新股價」，就會自動帶入。</li>
+      </ol>
+      <div class="hint">槓桿型、新掛牌或主動式 ETF，GOOGLEFINANCE 常常抓不到；這種情況建議改用市場服務。</div>
+    </details>
+    <div id="qm_status" class="qm-status" role="status"></div>
+    <div class="modal-actions"><button class="btn" type="button" onclick="closeQuoteMiss()">稍後再說</button></div>
+  </div>
+</div>
 <script>
 /* User-owned strategy data. Defaults contain names only, never trading rules. */
 (function(root){
@@ -2308,7 +2356,7 @@ async function autoPullNewYield(code){
     const q=j.prices[code];
     const px=q?validNum(q.price):null;
     if(px==null){
-      alert(`已新增 ${code}，但 Google Sheet 目前沒有這檔的有效報價。\n\n請到 Sheet 加一列 ${code}（新掛牌／主動式 ETF 用 GOOGLEFINANCE 可能抓不到，需改用其他來源），再按「更新股價」即可帶入。`);
+      openQuoteMiss(code,'yield');
       return;
     }
     const y=YIELD.find(x=>x.c===code);
@@ -2655,7 +2703,7 @@ function saveRow(){
     if(editIdx>=0){r._id=data[editIdx]._id;if(data[editIdx].quoteUpdatedAt&&r.price===data[editIdx].price)r.quoteUpdatedAt=data[editIdx].quoteUpdatedAt;r.lastUp=curMonth();data[editIdx]=r;}
     else{r.lastUp=curMonth();data.push(r);}
     save();closeModal();render();
-    // 新標的且沒手填現價 → 立刻嘗試向 Sheet 抓一次，抓不到就提醒去 Sheet 補這檔
+    // 新標的且沒手填現價 → 立刻抓一次，抓不到就開「抓不到現價」視窗
     if(isNew&&r.cls!=='現金'&&r.cls!=='貸款'&&(!r.price||r.price<=0)&&quoteReady()){
       autoPullNew(r.code);
     }
@@ -2663,20 +2711,114 @@ function saveRow(){
   }
   save();closeModal();render();
 }
-// 針對單一新代碼向 Sheet 抓價；Sheet 沒這檔時明確告知（這才是「抓不到現價」的真正原因）
+// 新增部位後抓一次這檔的現價；抓不到時開「抓不到現價」視窗（2026-12-08），不再用瀏覽器 alert 卡住頁面
 async function autoPullNew(code){
   try{
     const j=await fetchQuotes();
-    const q=j.prices[code];
-    const px=q?validNum(q.price):null;
-    if(px==null){
-      alert(quoteFromMarket()?`已新增 ${code}，但市場服務目前抓不到這檔的報價。\n\n可以先手動填現價；之後按「更新報價」會再試一次。`:`已新增 ${code}，但 Google Sheet 目前沒有這檔的有效報價。\n\n請到 Sheet 加一列 ${code} 的報價，再按「更新股價」即可自動帶入。`);
-      return;
-    }
-    const r=data.find(x=>x.code===code);
-    if(r){r.price=px;r.quoteUpdatedAt=new Date().toISOString();const fxv=validNum(q.fx);if(fxv&&fxv>1.5)r.fx=fxv;save();render();}
-  }catch(err){/* 靜默：手動按更新股價時仍會再試 */}
+    if(!applyNewQuote(code,j.prices[code],'hold'))openQuoteMiss(code,'hold');
+  }catch(err){
+    // 市場服務回錯誤（例如還沒部署到有報價功能的版本）才提醒；舊 Sheet 連不上維持靜默，按更新股價時會再試
+    if(quoteFromMarket())openQuoteMiss(code,'hold',err.message);
+  }
 }
+// 把一檔報價寫回部位（hold）或殖利率表（yield）；報價無效回傳 false
+function applyNewQuote(code,q,kind){
+  const px=q?validNum(q.price):null;
+  if(px==null)return false;
+  if(kind==='yield'){const y=YIELD.find(x=>x.c===code);if(y){y.p=px;save();renderYield();}return true;}
+  const r=data.find(x=>x.code===code);
+  if(r){r.price=px;r.quoteUpdatedAt=new Date().toISOString();const fxv=validNum(q.fx);if(fxv&&fxv>1.5)r.fx=fxv;save();render();}
+  return true;
+}
+/* ===== 抓不到現價（2026-12-08）=====
+   - 有連市場服務、報價卻還走舊 Sheet → 推薦一鍵改用市場服務（自動加列＋Yahoo／證交所備援）
+   - 已經用市場服務 → 請使用者檢查代號
+   - 都可以先手動填現價；走舊 Sheet 時附加列教學與可複製的公式 */
+let quoteMiss=null;
+function marketQuoteAvailable(){return typeof marketConnection!=='undefined'&&!!marketConnection;}
+function quoteMissFormula(code,kind){
+  const cls=kind==='yield'?'':(data.find(x=>x.code===code)||{}).cls;
+  return `=GOOGLEFINANCE("${cls==='美股'?'':'TPE:'}${code}","price")`;
+}
+function openQuoteMiss(code,kind,error){
+  quoteMiss={code,kind};
+  const viaMarket=quoteFromMarket(),canSwitch=!viaMarket&&marketQuoteAvailable();
+  document.getElementById('qm_title').textContent=`抓不到 ${code} 的現價`;
+  document.getElementById('qm_sub').textContent=error?`已新增 ${code}，但市場服務回報錯誤。`:viaMarket?`已新增 ${code}，但市場服務目前查不到這檔的報價。`:`已新增 ${code}，但你的 Google Sheet 目前沒有這檔的報價。`;
+  document.getElementById('qm_market').hidden=!canSwitch;
+  document.getElementById('qm_check').hidden=!viaMarket||!!error;
+  document.getElementById('qm_sheet').hidden=viaMarket;
+  document.getElementById('qm_sheet').open=!viaMarket&&!canSwitch;
+  document.getElementById('qm_codeText').textContent=code;
+  document.getElementById('qm_formula').textContent=quoteMissFormula(code,kind);
+  document.getElementById('qm_price').value='';
+  setQuoteMissStatus(error?quoteMissError(error):'');
+  document.getElementById('qm_useMarket').disabled=false;
+  document.getElementById('ovQuoteMiss').classList.add('show');
+}
+/* 已記錄、但還沒抓到過報價的部位（沒有 quoteUpdatedAt，例如新增時抓不到、先用平均成本或手填價）：
+   開頁與回到頁面時自動重抓一次，10 分鐘內不重複；抓到就換成最新價，抓不到維持靜默（2026-12-08） */
+const QUOTE_RETRY_GAP=600000;let quoteRetryAt=0;
+function rowsNeedingQuote(){return data.filter(r=>r.code&&r.cls!=='現金'&&r.cls!=='貸款'&&!r.quoteUpdatedAt);}
+// 把一份報價套到所有還沒抓到報價的部位，回傳有補到的代號
+function fillMissingQuotes(prices){
+  const got=[];
+  rowsNeedingQuote().forEach(r=>{const q=prices&&prices[r.code],px=q?validNum(q.price):null;if(px==null)return;
+    r.price=px;r.quoteUpdatedAt=new Date().toISOString();const fxv=validNum(q.fx);if(fxv&&fxv>1.5)r.fx=fxv;if(!got.includes(r.code))got.push(r.code);});
+  if(got.length){save();render();}
+  return got;
+}
+async function retryMissingQuotes({force=false}={}){
+  if(!isLive()||globalThis.demoMode||!quoteReady()||!rowsNeedingQuote().length)return [];
+  if(!force&&Date.now()-quoteRetryAt<QUOTE_RETRY_GAP)return [];
+  quoteRetryAt=Date.now();
+  try{
+    const got=fillMissingQuotes((await fetchQuotes()).prices);
+    if(got.length)showToast(`已自動補抓 ${got.join('、')} 的現價`,null);
+    return got;
+  }catch(e){return [];}   // 連不上就等下次開頁或按「更新股價」
+}
+window.addEventListener('load',()=>setTimeout(()=>retryMissingQuotes(),3000));   // 等開頁同步先跑完
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(()=>retryMissingQuotes(),3000);});
+function closeQuoteMiss(){document.getElementById('ovQuoteMiss').classList.remove('show');quoteMiss=null;}
+function setQuoteMissStatus(text,ok){const el=document.getElementById('qm_status');el.textContent=text;el.className='qm-status'+(text?(ok?' ok':' err'):'');}
+function quoteMissError(msg){
+  return /不支援/.test(msg||'')?'市場服務還是舊版本，沒有報價功能。請到「設定 → 市場資料 → 設定教學」重新部署（管理部署 → 新版本）後再試。':`錯誤：${msg}`;
+}
+async function quoteMissUseMarket(){
+  if(!quoteMiss)return;
+  const {code,kind}=quoteMiss,btn=document.getElementById('qm_useMarket'),prev=quoteSource;
+  btn.disabled=true;setQuoteMissStatus('改用市場服務，正在把代號加進清單並抓價（第一次約 10–20 秒）…',true);
+  quoteSource='market';
+  try{
+    const j=await fetchMarketQuotes();
+    try{localStorage.setItem(QUOTE_SOURCE_KEY,'market');}catch(e){}
+    const others=fillMissingQuotes(j.prices).filter(c=>c!==code);   // 其他之前抓不到的部位一起補
+    if(applyNewQuote(code,j.prices[code],kind)){closeQuoteMiss();showToast(`已改用市場服務的報價，${[code,...others].join('、')} 現價已帶入`,null);return;}
+    openQuoteMiss(code,kind);
+    setQuoteMissStatus('已改用市場服務的報價，但這檔還是查不到。',false);
+  }catch(err){
+    quoteSource=prev;   // 市場服務不能用就維持原本的報價來源，避免之後更新股價全部失敗
+    btn.disabled=false;setQuoteMissStatus(quoteMissError(err.message),false);
+  }
+}
+function saveQuoteMissPrice(){
+  if(!quoteMiss)return;
+  const px=validNum(document.getElementById('qm_price').value.trim());
+  if(px==null){setQuoteMissStatus('請填大於 0 的數字',false);document.getElementById('qm_price').focus();return;}
+  const {code,kind}=quoteMiss;
+  if(kind==='yield'){const y=YIELD.find(x=>x.c===code);if(y){y.p=px;save();renderYield();}}
+  else{const r=data.find(x=>x.code===code);if(r){r.price=px;save();render();}}
+  closeQuoteMiss();showToast(`已填入 ${code} 現價`,null);
+}
+async function copyQuoteMiss(id,btn){
+  const text=document.getElementById(id).textContent;
+  try{await navigator.clipboard.writeText(text);}
+  catch(e){const r=document.createRange();r.selectNodeContents(document.getElementById(id));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);btn.textContent='已選取，請按 Ctrl+C';return;}
+  btn.textContent='已複製';setTimeout(()=>{btn.textContent='複製';},1500);
+}
+document.getElementById('ovQuoteMiss').addEventListener('click',e=>{if(e.target.id==='ovQuoteMiss')closeQuoteMiss();});
+document.getElementById('qm_price').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveQuoteMissPrice();}});
 function delRow(){if(editIdx>=0&&confirm('刪除這個部位？')){data.splice(editIdx,1);save();closeModal();render();}}
 document.getElementById('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeModal();});
 
@@ -2767,6 +2909,7 @@ function saveSync(){
   try{if(quoteSource)localStorage.setItem(QUOTE_SOURCE_KEY,quoteSource);else localStorage.removeItem(QUOTE_SOURCE_KEY);}catch(e){}
   if(!quoteSource)sheetUrl=document.getElementById('s_url').value.trim();
   save();closeSync();
+  retryMissingQuotes({force:true});   // 換了報價來源，之前抓不到的部位馬上再試
 }
 /* 報價來源（2026-12-03）：自己的報價服務網址（sheetUrl），或市場服務的 GOOGLEFINANCE 試算表。
    選擇只存在這台裝置，跟市場服務連線一樣。兩者回傳格式相同。 */
