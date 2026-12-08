@@ -13,8 +13,6 @@ function scheduleSandbox({rows,recurring=[],dca=[],audit=[],today='2026-11-30'})
     applyDueRecurring:null};
   vm.createContext(ctx);
   vm.runInContext(`
-    function recurringDue(r){if(!r.enabled||!r.start||!(r.amount>0))return [];const today=localToday(),out=[];let m=r.start;for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){if(dueDate(m,r.day)>today)continue;if(!(r.applied||[]).includes(m))out.push(m);}return out;}
-    function dcaDue(p){if(!p||!p.auto||!p.start||!(Number(p.amt)>0))return [];const today=localToday(),out=[];let m=p.start;for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){if(dueDate(m,p.day)>today)continue;if(!(p.applied||[]).includes(m))out.push(m);}return out;}
     function dcaSharesForAmount(amt,price,fx,fee=0){const net=amt-fee*fx;if(!(net>0)||!(price>0)||!(fx>0))return 0;return Number((net/(price*fx)).toFixed(4));}
     ${block}
     this.applyDueRecurring=applyDueRecurring;this.applyDueDCA=applyDueDCA;

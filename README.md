@@ -27,6 +27,6 @@
 
 ## 開發
 
-- `node build-cloud.cjs`：更新版本與部署檔案。
+- `node build-cloud.cjs`：更新版本與部署檔案（`setup-assets.js` 是建置產物，不提交；測試前先建置）。
 - `node --test tests/*.test.cjs`：計算與服務測試。瀏覽器測試在 `tests/*browser*.cjs`。
 - 資料格式：`MARKET_DATA.md`、`PLANS_DATA.md`、`STRATEGY_DATA.md`；同步設定：`CLOUD_SETUP.md`。

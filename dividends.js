@@ -10,7 +10,6 @@ function incomeCurrency(y){return y.currency||(incomeHoldings(y).some(r=>r.cls==
 function incomeEdit(i){document.getElementById('extraDialog')?.close();openYieldEdit(i);}
 function incomeFrequency(y){return Number(y.frequency)>0?Number(y.frequency):incomeMonths(y).length;}
 function incomeAmount(y){const f=incomeFrequency(y);return y.d==null||y.d===''||!Number.isFinite(Number(y.d))||!f?null:Number(y.d)*incomeShares(y)/f;}
-function incomeTracked(code){return YIELD.some(y=>incomeKey(y.c)===incomeKey(code));}
 const INCOME_SYMBOL={TWD:'NT$',USD:'US$'};
 function incomeNum(currency,value){if(typeof privacyMask!=='undefined'&&privacyMask)return MASK;return Number(value).toLocaleString('zh-TW',currency==='TWD'?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});}
 function incomeMoney(currency,value){return safeText(currency)+' '+incomeNum(currency,value);}

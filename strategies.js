@@ -10,7 +10,6 @@ function stepStrategyGroup(delta){const ids=strategies.groups.map(g=>g.id);strat
 function refreshGroupFilter(){const el=document.getElementById('yieldGroup');if(el){el.textContent=yieldGroupId==='all'?'全部板塊':groupLabel(yieldGroupId);el.dataset.group=yieldGroupId;}}
 
 function verdict(y){const g=strategyGroup(y?.g),v=yldOf(y);if(!g||v==null)return null;const r=g.rules.find(r=>StrategyCore.match(r,v));return r?{cls:'v-hold',text:r.action+(r.conditions?.length?'（待確認）':''),description:r.description}:null;}
-function ruleThreshold(r){return r.op==='between'?`${r.value}% ～ ${r.upper}%（含端點）`:`${{lt:'<',lte:'≤',gt:'>',gte:'≥'}[r.op]} ${r.value}%`;}
 const RULE_TYPES={yield:'殖利率',price:'價格分批',recurring:'定期定額',limit:'操作限制'};
 const RULE_OPS={lt:'<',lte:'≤',gt:'>',gte:'≥',between:'區間'};
 function ruleNumber(n){if(typeof privacyMask!=='undefined'&&privacyMask)return Number.isFinite(n)?MASK:'—';return Number.isFinite(n)?n.toLocaleString('zh-TW',{maximumFractionDigits:6}):'—';}

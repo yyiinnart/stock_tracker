@@ -1,5 +1,5 @@
 /* Workspace navigation, responsive data views and guided setup. */
-let analysisSection='compare',setupChoice='new',comparisonAscending=false;
+let analysisSection='compare',comparisonAscending=false;
 const pageNames={hold:'我的持倉',analy:'比較與分析',market:'市場',records:'操作紀錄',plans:'投資計畫',settings:'設定'};
 function setTab(t){
   if(!pageNames[t])t='hold';tab=t;
@@ -34,8 +34,8 @@ function showSettingsPanel(id){
 }
 function restoreSettingsPanel(){let id='';try{id=sessionStorage.getItem(SETTINGS_PANEL_KEY)||'';}catch{}showSettingsPanel(id||'cloudPanel');}
 document.querySelector('.settings-tabs')?.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;const tabs=[...document.querySelectorAll('.settings-tab')],i=tabs.indexOf(document.activeElement);if(i<0)return;const n=tabs[(i+(e.key==='ArrowRight'?1:tabs.length-1))%tabs.length];showSettingsPanel(n.dataset.panel);n.focus();e.preventDefault();});
-openCloud=function(){focusSetting('cloudPanel');};
-openCompare=function(){analysisSection='compare';setTab('analy');};
+function openCloud(){focusSetting('cloudPanel');}
+function openCompare(){analysisSection='compare';setTab('analy');}
 function refreshComparison(){
   const select=document.getElementById('compareDate'),previous=select.value;
   const keys=archLabels().filter(k=>/^\d{6}$/.test(k)).reverse();
@@ -46,7 +46,7 @@ function refreshComparison(){
   target.value=keys.includes(targetPrevious)?targetPrevious:'live';
   select.disabled=!keys.length;showCompare();
 }
-showCompare=function(){
+function showCompare(){
   const startSelect=document.getElementById('compareDate'),endSelect=document.getElementById('compareTargetDate');
   if(endSelect.value!=='live'&&startSelect.value&&endSelect.value<startSelect.value){
     const previousStart=startSelect.value;startSelect.value=endSelect.value;endSelect.value=previousStart;
@@ -63,7 +63,7 @@ showCompare=function(){
     const missing=oldPrice==null&&currentPrice==null?'缺少兩端報價':oldPrice==null?'缺少起點價':'缺少'+targetLabel;
     return `<article class="compare-row" data-code="${safeText(r.code)}" data-status="${status}" style="--category:${CLR[r.cls]||'#c9ced8'}"><div class="compare-identity"><strong>${safeText(r.name||r.code)}</strong>${status?`<span class="comparison-position-status ${status}">${status==='sold'?'已賣出':'新增持倉'}</span>`:''}<small>${safeText(r.code)} · ${(fx??r.fx)>1.5?'USD':'TWD'}</small></div><div class="old"><span class="label">起點價 · ${safeText(date)}</span><span class="compare-price">${priceText(oldPrice)}</span></div><div class="now"><span class="label">終點價 · ${safeText(targetLabel)}</span><span class="compare-price">${priceText(currentPrice)}</span>${currentPrice==null?'<small class="comparison-price-time">終點無可用報價</small>':''}</div><div class="delta ${c?.delta>0?'pos':c?.delta<0?'neg':''}">${c?changeLabel(c):'—'}<small>${c?'價差 '+signedNumber(c.delta):missing}</small></div><div class="comparison-pnl ${pnl>0?'pos':pnl<0?'neg':''}"><span class="label">持倉相對損益 · TWD</span>${pnl==null?'—':signedNumber(Math.round(pnl))+' 元'}<small>${status==='sold'?'終點已無持股':`${positionLabel} ${numberText(shares)} 股 · 匯率 ${priceText(fx)}`}</small></div></article>`;
   }).join('');
-};
+}
 function toggleComparisonOrder(){comparisonAscending=!comparisonAscending;showCompare();}
 
 // numberText = amounts and share counts (masked in presentation mode); priceText = market prices and FX (never masked).
@@ -98,7 +98,7 @@ renderTable=function(){
 };
 function showPosition(i){const r=curData()[i];if(!r)return;const c=priceChange(r,latestBaseline());openExtra(r.code+' '+r.name+(isLive()?'':' · '+fmtLabel(viewKey)),`<p>${isLive()?'現價':'快照價'} ${priceText(r.price)} ${r.fx>1.5?'USD':'TWD'}${isLive()&&c?' · '+changeLabel(c):''}</p><dl class="position-detail">${[['股數／餘額',r.shares],['平均成本',r.avg],['本金 TWD',r.prin],['匯率',r.fx],['市值 TWD',mv(r)],['損益 TWD',pnl(r)]].map(([k,v])=>`<div><dt>${k}</dt><dd>${numberText(v)}</dd></div>`).join('')}</dl><p class="muted">${safeText(r.note||'尚無備註')}</p><p class="muted">報價取得：${safeText(r.quoteUpdatedAt?new Date(r.quoteUpdatedAt).toLocaleString('zh-TW'):'尚無時間紀錄')}</p>${isLive()&&upThisMonth(r)?'<p class="muted">本月狀態：✓ 本月已修改</p>':''}${isLive()?`<div class="detail-actions">${['現金','貸款'].includes(r.cls)?iconAction('edit','更新餘額',`closeExtra();openEdit(${i})`):iconAction('plus','加碼',`closeExtra();openTrade(${i},'buy')`)+iconAction('minus','減碼',`closeExtra();openTrade(${i},'sell')`)}${iconAction('more','更多操作',`positionMore(${i})`)}</div>`:''}`);}
 function openAuditForRow(i){openAudit(data[i]?._id);}
-openAudit=function(id){setTab('records');document.getElementById('auditSearch').value=id?(data.find(r=>r._id===id)?.code||audit.flatMap(a=>a.changes||[]).find(c=>c.id===id)?.after?.code||''):'';document.getElementById('auditDate').value='';renderAuditPage();};
+function openAudit(id){setTab('records');document.getElementById('auditSearch').value=id?(data.find(r=>r._id===id)?.code||audit.flatMap(a=>a.changes||[]).find(c=>c.id===id)?.after?.code||''):'';document.getElementById('auditDate').value='';renderAuditPage();}
 function clearAuditFilters(){document.getElementById('auditSearch').value='';document.getElementById('auditDate').value='';renderAuditPage();}
 function auditDay(a){const day=a.input?.tradeDate||a.tradeDate;if(PortfolioCore.validDate(day))return day;if(a.createdAt){const d=new Date(a.createdAt);if(!isNaN(d))return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}const m=(a.at||'').match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:'';}
 let showCancelledAudit=false;
@@ -363,26 +363,22 @@ function purgeAllAudit(){
 function purgeAuditRecords(ids){try{const plan=PortfolioCore.purge(data,audit,ids);if(!confirm(`永久刪除 ${plan.roots} 筆已撤銷紀錄及相關歷程，共 ${plan.removed} 筆？\n持倉數字不變，其餘交易仍可修改或撤銷。這項刪除無法復原。`))return;audit=plan.audit;save();persistNow();renderAuditPage();showToast(`已永久刪除 ${plan.removed} 筆紀錄`,null);}catch(e){alert(e.message);}}
 
 function renderSettings(){if(!document.querySelector('#page-settings > .setting-row.is-off'))restoreSettingsPanel();document.getElementById('quoteConnectionState').textContent=quoteFromMarket()?'使用市場服務的報價':sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
-function chooseSetup(value){setupChoice=value;renderCloudSetup();}
-function savedPrivateUrl(){try{return localStorage.getItem('portfolio_private_url')||'';}catch{return '';}}
 let cloudFormOpen=false;
 function cloudNote(t){const el=document.getElementById('syncConnectionStatus')||document.getElementById('settingsCloudStatus');if(el)el.textContent=t;}
 function renderCloudSetup(){
- const connected=!!syncConnection,legacy=legacyCloudAvailable()&&!connected;
- document.getElementById('cloudSetupBody').innerHTML=`<div class="setup-status"><strong>${connected?'已連接 Google Drive 同步':legacy?'目前使用舊版 Google 私人頁面':'在原本網址啟用跨裝置同步'}</strong><p id="settingsCloudStatus">${safeText(document.getElementById('cloudState').textContent)}</p><p>電腦與手機都開啟同一個網頁，填入同一組服務網址與驗證碼。持倉、快照及紀錄保存在你的 Google Drive。</p>${connected?`<p>最後同步：<span id="lastCloudTime">${safeText(cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未完成')}</span></p><div class="setup-actions"><button class="btn primary" type="button" onclick="syncCloud(true)">立即同步</button><button class="btn" type="button" onclick="cloudFormOpen=!cloudFormOpen;renderCloudSetup()">${cloudFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectDriveSync()">中斷連線</button></div>`:''}</div>
- ${legacy?'<p class="muted">如果要改用 GitHub 網址，先在此下載備份，再到 GitHub 網頁匯入並連接新服務。舊試算表不會自動搬移。</p>':''}
+ const connected=!!syncConnection;
+ document.getElementById('cloudSetupBody').innerHTML=`<div class="setup-status"><strong>${connected?'已連接 Google Drive 同步':'啟用跨裝置同步'}</strong><p id="settingsCloudStatus">${safeText(document.getElementById('cloudState').textContent)}</p><p>電腦與手機都開啟同一個網頁，填入同一組服務網址與驗證碼。持倉、快照及紀錄保存在你的 Google Drive。</p>${connected?`<p>最後同步：<span id="lastCloudTime">${safeText(cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未完成')}</span></p><div class="setup-actions"><button class="btn primary" type="button" onclick="syncCloud(true)">立即同步</button><button class="btn" type="button" onclick="cloudFormOpen=!cloudFormOpen;renderCloudSetup()">${cloudFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectDriveSync()">中斷連線</button></div>`:''}</div>
  ${connected&&!cloudFormOpen?'':`<form class="private-link-form" onsubmit="event.preventDefault();connectDriveSync()"><label for="syncServiceUrl">同步服務網址</label><input id="syncServiceUrl" type="url" value="${safeText(syncConnection?.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" required><label for="syncServiceToken">同步驗證碼</label><input id="syncServiceToken" type="password" autocomplete="off" spellcheck="false" placeholder="${connected?'未變更網址時，可留空沿用已保存驗證碼':'貼上相同的 64 字元驗證碼'}"><p class="muted">驗證碼可讀寫你的同步資料，請自行保存並只交給自己的裝置。它不會包含在持倉備份內。</p><div class="setup-actions"><button id="connectDriveBtn" class="btn primary" type="submit">測試並儲存連線</button>${connected?'<button class="btn" type="button" onclick="cloudFormOpen=false;renderCloudSetup()">取消</button>':''}</div><p id="syncConnectionStatus" class="status-note" role="status"></p></form>`}
  <details class="instructions setup-guide" ${connected?'':'open'}><summary>${connected?'設定教學':'第一次設定 Google 同步服務'}</summary><ol class="setup-steps">
  <li><h3>備份目前資料</h3><button class="btn" onclick="exportJSON()">下載目前資料備份</button></li>
- <li><h3>建立專用 Google 專案</h3><p>另開一個新專案，不要覆蓋其他 Apps Script 專案（例如報價或市場服務）。只需要 Code.gs，不需要新增 Index.html。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copySetupFile('server')">複製服務程式</button><button class="text-btn" onclick="downloadSetupFile('server')">下載 Code.gs</button></div><p id="setupCopyStatus" class="status-note" role="status"></p><details class="instructions"><summary>無法複製時，展開程式內容</summary><select id="setupCodeType" onchange="showSetupCode()" aria-label="部署檔案"><option value="server">Code.gs</option></select><textarea id="setupCodePreview" readonly aria-label="部署程式內容" onclick="this.select()"></textarea></details></li>
+ <li><h3>建立專用 Google 專案</h3><p>另開一個新專案，不要覆蓋其他 Apps Script 專案（例如報價或市場服務）。只需要 Code.gs 一個檔案。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copySetupFile('server')">複製服務程式</button><button class="text-btn" onclick="downloadSetupFile('server')">下載 Code.gs</button></div><p id="setupCopyStatus" class="status-note" role="status"></p><details class="instructions"><summary>無法複製時，展開程式內容</summary><select id="setupCodeType" onchange="showSetupCode()" aria-label="部署檔案"><option value="server">Code.gs</option></select><textarea id="setupCodePreview" readonly aria-label="部署程式內容" onclick="this.select()"></textarea></details></li>
  <li><h3>設定同步驗證碼</h3><button class="btn" onclick="generateSyncToken()">產生新驗證碼</button><input id="generatedSyncToken" readonly aria-label="新產生的同步驗證碼" onclick="this.select()"><p>複製並自行保存。到 Google 專案「專案設定 → 指令碼屬性」新增 SYNC_TOKEN，值貼上驗證碼並儲存。不要把驗證碼貼進程式碼。</p></li>
  <li><h3>部署同步服務</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。完成 Google 授權，再複製 /exec 網址填到上方。資料夾不需公開分享；服務會驗證每次請求的驗證碼。</p></li>
  <li><h3>連接電腦與手機</h3><p>電腦在上方測試連線後，選「建立我的雲端資料」。手機開啟同一個網頁，用「連接我的其他裝置」掃 QR，或填入相同服務網址與驗證碼，再選「載入我的雲端資料」。之後只在實際編修或更新報價後同步。切換分頁不會同步；要載入另一裝置的最新資料，可按「立即同步」。</p></li></ol></details>`;
- showSetupCode();
 }
 function generateSyncToken(){const bytes=crypto.getRandomValues(new Uint8Array(32));const token=[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');document.getElementById('generatedSyncToken').value=token;document.getElementById('syncServiceToken').value=token;}
 async function connectDriveSync(){
- const status=document.getElementById('syncConnectionStatus'),url=validPrivateUrl(document.getElementById('syncServiceUrl').value),token=document.getElementById('syncServiceToken').value.trim()||(url===syncConnection?.url?syncConnection.token:'');
+ const status=document.getElementById('syncConnectionStatus'),url=validServiceUrl(document.getElementById('syncServiceUrl').value),token=document.getElementById('syncServiceToken').value.trim()||(url===syncConnection?.url?syncConnection.token:'');
  if(!url||!/^[a-f0-9]{64}$/.test(token)){status.textContent='請填入 /exec 服務網址與 64 字元驗證碼。';return;}
  if(cloudBusy){status.textContent='目前正在同步，請稍後再試。';return;}
  cloudBusy=true;document.getElementById('connectDriveBtn').disabled=true;status.textContent='正在測試連線…';
@@ -399,10 +395,10 @@ function disconnectDriveSync(){
  if(cloudBusy){cloudNote('請等待同步完成後再中斷。');return;}
  if(!confirm('中斷這台裝置的自動同步？本機及 Google Drive 資料都會保留。'))return;
  try{localStorage.removeItem(SYNC_CONFIG_KEY);}catch{cloudNote('瀏覽器無法移除設定，請稍後再試。');return;}
- syncConnection=null;cloudConflict=null;clearTimeout(cloudTimer);cloudMeta={revision:null,ack:null,syncedAt:null};persistCloudMeta();cloudStatus(legacyCloudAvailable()?'已回到舊版 Google 同步':'僅此裝置 · 已中斷連線');renderCloudSetup();
+ syncConnection=null;cloudConflict=null;clearTimeout(cloudTimer);cloudMeta={revision:null,ack:null,syncedAt:null};persistCloudMeta();cloudStatus('僅此裝置 · 已中斷連線');renderCloudSetup();
 }
 
-function setupFile(kind){const files=globalThis.CLOUD_INSTALL_FILES;if(!files)throw Error('部署檔案載入中，請稍候再按一次。');if(!files[kind])throw Error('此版本沒有附部署檔案。請從專案的 apps-script 資料夾取得 Code.gs 與 Index.html。');return files[kind];}
+function setupFile(kind){const files=globalThis.CLOUD_INSTALL_FILES;if(!files)throw Error('部署檔案載入中，請稍候再按一次。');if(!files[kind])throw Error('找不到這個部署檔案，請重新載入頁面後再試。');return files[kind];}
 /* The service source code (setup-assets.js, ~1 MB) is only needed for the setup steps, so it loads
    when the settings tab shows the sync or market panel instead of on every page view (2026-12-03). */
 let setupAssetsPromise=null;
@@ -411,19 +407,15 @@ function ensureSetupAssets(){
  if(!setupAssetsPromise)setupAssetsPromise=new Promise((ok,fail)=>{
   const s=document.createElement('script'),v=document.querySelector('meta[name=app-version]')?.content;
   s.src='setup-assets.js'+(v?'?v='+encodeURIComponent(v):'');
-  s.onload=()=>{ok();try{showSetupCode();}catch{}};
+  s.onload=()=>ok();
   s.onerror=()=>{setupAssetsPromise=null;s.remove();fail(Error('部署檔案載入失敗，請檢查網路後再試。'));};
   document.head.appendChild(s);
  });
  return setupAssetsPromise;
 }
-function showSetupCode(){const el=document.getElementById('setupCodePreview');if(el){try{el.value=setupFile(document.getElementById('setupCodeType').value);}catch(e){el.value=e.message;}}}
-async function copySetupFile(kind){const status=document.getElementById('setupCopyStatus');try{await navigator.clipboard.writeText(setupFile(kind));status.textContent='已複製 '+(kind==='server'?'Code.gs':'Index.html')+'，請到 Google 專案貼上。';}catch(e){status.textContent='無法自動複製，請下載檔案，或展開下方內容後全選複製。';document.getElementById('setupCodePreview').closest('details').open=true;document.getElementById('setupCodeType').value=kind;showSetupCode();}}
-function downloadSetupFile(kind){try{download(new Blob([setupFile(kind)],{type:'text/plain;charset=utf-8'}),kind==='server'?'Code.gs':'Index.html');document.getElementById('setupCopyStatus').textContent='已開始下載，請開啟檔案並貼入 Google 專案。';}catch(e){alert(e.message);}}
-function validPrivateUrl(raw){try{const u=new URL(raw.trim());if(u.protocol!=='https:'||u.hostname!=='script.google.com'||u.username||u.password||u.port||!/^\/macros\/s\/[\w-]+\/exec$/.test(u.pathname))return null;return u.origin+u.pathname;}catch{return null;}}
-function rememberPrivateUrl(){const url=validPrivateUrl(document.getElementById('privateAppUrl').value);const status=document.getElementById('privateUrlStatus');if(!url){status.textContent='請貼上 Google 部署得到、以 /exec 結尾的私人網址。';return null;}try{localStorage.setItem('portfolio_private_url',url);document.getElementById('privateAppUrl').value=url;status.textContent='網址已儲存。請開啟私人版後完成資料載入。';return url;}catch{status.textContent='此瀏覽器無法保存網址，請先自行收藏。';return url;}}
-function visitPrivateApp(){const url=rememberPrivateUrl();if(url)window.open(url,'_blank','noopener,noreferrer');}
-async function copyPrivateUrl(){const url=rememberPrivateUrl();if(!url)return;try{await navigator.clipboard.writeText(url);document.getElementById('privateUrlStatus').textContent='已複製網址。請在手機開啟並登入同一 Google 帳號。';}catch{document.getElementById('privateAppUrl').select();document.getElementById('privateUrlStatus').textContent='請複製已選取的網址。';}}
+async function copySetupFile(kind){const status=document.getElementById('setupCopyStatus');try{await navigator.clipboard.writeText(setupFile(kind));status.textContent='已複製 Code.gs，請到 Google 專案貼上。';}catch(e){status.textContent='無法自動複製，請改按「下載」，再打開檔案全選複製。';}}
+function downloadSetupFile(kind){try{download(new Blob([setupFile(kind)],{type:'text/plain;charset=utf-8'}),'Code.gs');document.getElementById('setupCopyStatus').textContent='已開始下載，請開啟檔案並貼入 Google 專案。';}catch(e){alert(e.message);}}
+function validServiceUrl(raw){try{const u=new URL(raw.trim());if(u.protocol!=='https:'||u.hostname!=='script.google.com'||u.username||u.password||u.port||!/^\/macros\/s\/[\w-]+\/exec$/.test(u.pathname))return null;return u.origin+u.pathname;}catch{return null;}}
 // Keep overlays reachable and return keyboard focus to the invoking control.
 const overlayFocus=new WeakMap();
 for(const ov of document.querySelectorAll('.ov')){
@@ -435,10 +427,9 @@ const statusBeforeUI=cloudStatus;
 cloudStatus=function(message){statusBeforeUI(message);const badge=document.getElementById('cloudState');if(badge)badge.dataset.state=/^已同步/.test(message)?'synced':/未完成|失敗|版本|離線|逾時/.test(message)?'error':/同步中|待同步|等待/.test(message)?'pending':'local';const detail=document.getElementById('settingsCloudStatus');if(detail)detail.textContent=message;const time=document.getElementById('lastCloudTime');if(time)time.textContent=cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未完成';};
 const saveSyncBeforeUI=saveSync;saveSync=function(){saveSyncBeforeUI();if(tab==='settings')renderSettings();};
 const archiveBeforeUI=archiveNow;archiveNow=function(){archiveBeforeUI();if(tab==='analy')refreshComparison();};
-// Tone down legacy labels and keep all five pages initialized without changing their data.
-document.querySelectorAll('.tag').forEach(el=>{if(!el.id&&/^[A-Z\s·/&]+$/.test(el.textContent.trim()))el.remove();});
-const autoRecCount=typeof applyDueRecurring==='function'?applyDueRecurring():0;
-const autoDcaCount=typeof applyDueDCA==='function'?applyDueDCA():0;
+// Keep all five pages initialized without changing their data.
+const autoRecCount=applyDueRecurring();
+const autoDcaCount=applyDueDCA();
 const reviewCount=planReviewCount();
 if(autoRecCount||autoDcaCount){render();showToast(`已自動記錄 ${autoRecCount+autoDcaCount} 筆排程${reviewCount?`，另有 ${reviewCount} 期待確認`:''}`,null);}
 else{renderKPI();renderTable();if(reviewCount)showToast(`有 ${reviewCount} 期排程待確認，請到投資計畫查看`,null);}
@@ -467,7 +458,6 @@ let availableAppVersion='',appUpdateChecking=false,lastAppUpdateCheck=0;
 function updateAppMessage(message){document.getElementById('appUpdateStatus').textContent=message;}
 async function checkAppUpdate(manual=false){
  if(appUpdateChecking)return;
- if(legacyCloudAvailable()){updateAppMessage('私人版需先在 Google 更新部署版本，再重新開啟私人網址。');return;}
  if(!/^https?:$/.test(location.protocol)){updateAppMessage('本機檔案請更新專案後重新開啟；GitHub 網頁版可線上檢查更新。');return;}
  appUpdateChecking=true;lastAppUpdateCheck=Date.now();const button=document.getElementById('checkUpdateBtn');button.disabled=true;if(manual)updateAppMessage('正在檢查…');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
@@ -493,11 +483,6 @@ setTimeout(()=>checkAppUpdate(),2500);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-lastAppUpdateCheck>300000)checkAppUpdate();});
 
 // Current inventory exposure at today's exchange rate, relative to the selected price snapshot.
-function comparisonPnl(r,c){
-  if(!c||r.shares==null||r.shares===''||r.fx==null||r.fx==='')return null;
-  const shares=Number(r.shares),fx=Number(r.fx),value=c.delta*shares*fx;
-  return Number.isFinite(shares)&&shares>=0&&Number.isFinite(fx)&&fx>0&&Number.isFinite(value)?value:null;
-}
 
 // A single outline icon family; labels stay available to assistive technology and tooltips.
 function actionIcon(name){const paths={chevronLeft:'<path d="m15 6-6 6 6 6"/>',chevronRight:'<path d="m9 6 6 6-6 6"/>',undo:'<path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/>',camera:'<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>',sort:'<path d="M8 3v18m-4-4 4 4 4-4M16 21V3m-4 4 4-4 4 4"/>',check:'<path d="m5 12 4 4L19 6"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.1"/>',folder:'<path d="M3 6h7l2 3h9v11H3Z"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',edit:'<path d="m4 16-1 5 5-1L20 8l-4-4Z M13 7l4 4"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>'};return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]||paths.more}</svg>`;}
@@ -653,16 +638,16 @@ function renderUpdateNotes(manifest,changed){
 }
 const showSettingsPanelBeforeAssets=showSettingsPanel;
 showSettingsPanel=function(id){const r=showSettingsPanelBeforeAssets.apply(this,arguments);if((id==='cloudPanel'||id==='marketPanel')&&typeof tab!=='undefined'&&tab==='settings')ensureSetupAssets().catch(()=>{});return r;};
-/* 資產分析頁上方的提醒句（2026-12-03 家人使用走查）：原本寫死在頁面上，家人的新資料也會看到。
-   改成每台裝置自己的提醒：已有資料的裝置第一次載入時保留原本那句；新裝置不顯示；可按「修改」改掉或清空。 */
+/* 資產分析頁上方的提醒句：每台裝置自己的提醒（portfolio_analysis_note），預設空白（2026-12-08，不再內建句子）。
+   空白時只留「＋ 加上提醒」小按鈕；有內容時按「修改」可改掉或清空。 */
 const ANALYSIS_NOTE_KEY='portfolio_analysis_note';
-const ANALYSIS_NOTE_LEGACY='正常波動區間：大盤回調 −10% 到 −20% 以內皆視為正常，禁止恐慌賣出　·　高股息與債券追蹤殖利率而非漲跌';
 function readAnalysisNote(){try{return localStorage.getItem(ANALYSIS_NOTE_KEY);}catch{return null;}}
 function renderAnalysisNote(){
   const box=document.getElementById('analysisNote');if(!box)return;
-  let v=readAnalysisNote();
-  if(v===null){v=data.length&&!globalThis.demoMode?ANALYSIS_NOTE_LEGACY:'';try{localStorage.setItem(ANALYSIS_NOTE_KEY,v);}catch{}}
-  document.getElementById('analysisNoteText').textContent=v;box.hidden=!v;
+  const v=readAnalysisNote()||'';
+  document.getElementById('analysisNoteText').textContent=v;
+  box.hidden=false;box.classList.toggle('is-empty',!v);
+  const btn=box.querySelector('button');if(btn)btn.textContent=v?'修改':'＋ 加上提醒';
 }
 function editAnalysisNote(){
   const v=prompt('資產分析頁上方的提醒（只存在這台裝置；清空就不顯示）：',readAnalysisNote()||'');

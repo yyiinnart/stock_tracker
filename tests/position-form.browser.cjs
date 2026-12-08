@@ -52,19 +52,21 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   const bad=path.join(os.tmpdir(),'st-not-backup.json');fs.writeFileSync(bad,'{"hello":1}');
   await page.locator('input[type=file][accept*="json"], input[type=file]').first().setInputFiles(bad);
   await page.getByText('這不是 StockTracker 的備份檔',{exact:false}).waitFor();
-  // A new device has no analysis reminder.
-  assert.equal(await page.evaluate(()=>document.getElementById('analysisNote').hidden),true);
+  // A new device has no built-in analysis reminder: only the small add button.
+  assert.deepEqual(await page.evaluate(()=>{const b=document.getElementById('analysisNote');return [b.hidden,b.classList.contains('is-empty'),document.getElementById('analysisNoteText').textContent,b.querySelector('button').textContent];}),[false,true,'','＋ 加上提醒']);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   assert.deepEqual(errors,[]);await context.close();}
- // 2. Device that already had data keeps its analysis reminder, and can change it.
+ // 2. Device that already had data: no built-in sentence (2026-12-08); it can add, keep and clear its own reminder.
  {const context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('https://**/*',r=>r.abort());
   await context.addInitScript(([s,g])=>{if(!localStorage.getItem('portfolioDemo_v3')){localStorage.setItem('portfolioDemo_v3',JSON.stringify(s));localStorage.setItem('portfolio_guide',JSON.stringify(g));}},[withData,seen]);
-  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept(d.type()==='prompt'?'':undefined));await page.goto(url);
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));let answer='測試提醒';page.on('dialog',d=>d.accept(d.type()==='prompt'?answer:undefined));await page.goto(url);
   await page.evaluate(()=>setTab('analy'));await page.getByRole('button',{name:'資產分析'}).click();
-  assert.equal(await page.locator('#analysisNote').isVisible(),true);assert.match(await page.locator('#analysisNoteText').innerText(),/正常波動區間/);
-  await page.locator('#analysisNote').getByRole('button',{name:'修改'}).click();
-  assert.equal(await page.locator('#analysisNote').isVisible(),false,'cleared reminder disappears');
-  await page.reload();await page.evaluate(()=>setTab('analy'));assert.equal(await page.evaluate(()=>document.getElementById('analysisNote').hidden),true,'and stays cleared');
+  assert.equal(await page.locator('#analysisNoteText').innerText(),'','no built-in reminder');
+  await page.locator('#analysisNote').getByRole('button',{name:'＋ 加上提醒'}).click();
+  assert.equal(await page.locator('#analysisNoteText').innerText(),'測試提醒');
+  await page.reload();await page.evaluate(()=>setTab('analy'));assert.equal(await page.evaluate(()=>document.getElementById('analysisNoteText').textContent),'測試提醒','kept on this device');
+  answer='';await page.evaluate(()=>editAnalysisNote());
+  assert.equal(await page.evaluate(()=>document.getElementById('analysisNote').classList.contains('is-empty')),true,'cleared reminder leaves only the add button');
   assert.deepEqual(errors,[]);await context.close();}
  console.log('position form browser checks passed');
 }catch(e){console.error(e);process.exitCode=1;}finally{await browser?.close();server.close();}})();

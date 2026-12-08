@@ -50,3 +50,6 @@ test-results/
 
 # StockTracker exports
 StockTracker_*.xlsx
+
+# Build output: GitHub Actions runs node build-cloud.cjs before publishing
+setup-assets.js

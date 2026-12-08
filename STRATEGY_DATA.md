@@ -6,7 +6,7 @@
 - `dividends.js`、`interface.css`：行事曆層級、分幣別總額、觸控選單及隱藏／刪除行為。
 - `cloud-sync.js`、`portfolio-core.js`：策略同步與匯入驗證。
 - `interface.js`：移除舊筆記編輯器的更新前呼叫；仍先保存資料再更新。
-- `build-cloud.cjs`：將新增模組納入獨立部署頁面、安裝檔及版本指紋。
+- `build-cloud.cjs`：將新增模組納入版本指紋。
 
 ## 資料
 
@@ -38,7 +38,7 @@
 
 視覺檢查於 1440、768、390px 為 0 FAIL；保留現有設計系統。其他區塊在首屏下方的提示保留，讓桌面優先完整顯示十二個月。未更動現有全站視覺樣式以消除來源掃描器的歷史提示。
 
-執行 `node build-cloud.cjs` 產生 `apps-script/Index.html`、`setup-assets.js` 與 `version.json`。策略資料不寫入建置產物。測試資料僅為通用驗證內容。
+執行 `node build-cloud.cjs` 產生 `setup-assets.js` 與 `version.json`。策略資料不寫入建置產物。測試資料僅為通用驗證內容。
 
 推送 GitHub 前仍需檢查 Git 歷史及遠端既有版本；清理目前檔案不會移除過去提交內容。私人備份與工作目錄依 `.gitignore` 排除，請勿強制加入版本控制。
 

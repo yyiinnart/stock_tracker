@@ -24,11 +24,3 @@ test('Drive 同步服務：舊頁面（無 schema）不能覆寫新格式資料'
  assert.equal(call({method:'readPortfolio'}).payload.notes,'new');
  assert.equal(call({method:'savePortfolio',revision:2,payload:{...base,schema:6,notes:'same'}}).revision,3,'同格式照常');
 });
-test('私人版 Apps Script：同樣擋下舊格式寫入',()=>{
- let rows=[];const sheet={getLastRow:()=>rows.length,getMaxRows:()=>1000,getRange:(s,col,n)=>({getValues:()=>rows.slice(s-1,s-1+n),setValues:v=>{rows=v;}})};
- const c={Session:{getActiveUser:()=>({getEmail:()=>'o@example.test'}),getEffectiveUser:()=>({getEmail:()=>'o@example.test'})},PropertiesService:{getScriptProperties:()=>({getProperty:()=>'s'})},SpreadsheetApp:{openById:()=>({getSheetByName:()=>sheet}),flush(){}},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},Utilities:{Charset:{UTF_8:'utf8'},base64Encode:s=>Buffer.from(s).toString('base64'),base64Decode:s=>Buffer.from(s,'base64'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')})}};
- vm.createContext(c);vm.runInContext(fs.readFileSync('apps-script/Code.gs','utf8'),c);
- c.savePortfolio(0,{...base,schema:6,notes:'new'});
- assert.throws(()=>c.savePortfolio(1,{...base,notes:'old'}),/舊版/);
- assert.equal(c.readPortfolio().payload.notes,'new');
-});

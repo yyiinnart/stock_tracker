@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="3f8e6e0b82430e89">
+<meta name="app-version" content="36354ae086beac6e">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -28,21 +28,15 @@
   h1 .sub{display:block;font-size:11px;color:var(--ink3);font-weight:500;letter-spacing:1.5px;margin-top:4px;text-transform:uppercase}
   .meta{font-size:11px;color:var(--ink2);text-align:right;line-height:1.7;font-family:var(--mono)}
   .meta b{color:var(--ink)}
-  .hdr-right{display:flex;flex-direction:column;align-items:flex-end;gap:12px;margin-left:auto}
-  .ctrlbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
-  .ctrl-sep{width:1px;height:18px;background:var(--line)}
   .iobar{display:flex;gap:6px}
   .iobar .mini-btn,.ctrl-btn{height:32px;padding:0 12px;border-radius:8px}
-  .ctrlbar .viewsel+.ctrl-btn{margin-left:-6px}
   .meta{display:flex;gap:18px;justify-content:flex-end;flex-wrap:wrap;align-items:baseline}
   .meta .mi{display:flex;align-items:baseline;gap:6px;color:var(--ink3);font-family:var(--sans);font-size:11px;letter-spacing:.5px}
   .meta .mi b{font-family:var(--mono);font-size:12.5px;color:var(--ink2);font-weight:600;letter-spacing:0}
   .meta .mi.main b{font-size:15px;color:var(--ink);font-weight:700}
-  @media(max-width:880px){.hdr-right{align-items:stretch;width:100%;margin-left:0}
-    .meta,.ctrlbar{justify-content:flex-start} .ctrl-sep{display:none}}
+  @media(max-width:880px){
+    .meta{justify-content:flex-start}}
   .mini-btn.done{border-color:var(--gain);color:var(--gain)}
-
-  .topbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
   .tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;width:fit-content}
   .tabs button{background:transparent;border:none;color:var(--ink2);font-family:var(--sans);font-size:13px;font-weight:600;
     padding:9px 22px;border-radius:9px;cursor:pointer;transition:.15s;letter-spacing:.5px}
@@ -53,7 +47,6 @@
   .viewsel select{height:32px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-family:var(--mono);
     font-size:12px;padding:0 10px;border-radius:8px;cursor:pointer}
   .viewsel select:focus{outline:none;border-color:var(--accent)}
-  .archiving{font-size:11px;color:var(--gold);font-family:var(--mono)}
 
   .page{display:none} .page.on{display:block;animation:fade .3s ease}
   @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -103,15 +96,6 @@
   @media(max-width:880px){.card h2 .rangesel{margin-left:auto}}  /* 窄螢幕時 .hide-sm 會藏起英文標籤，讓按鈕靠右 */
 
   /* compact DCA bar */
-  .dca-head{display:flex;align-items:center;margin-bottom:12px}
-  .dca-head h2{margin:0}
-  .dca-list{display:flex;flex-direction:column;gap:8px}
-  .dca-row{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);
-    border-radius:10px;padding:10px 14px}
-  .dca-row .dr-code{font-family:var(--mono);font-weight:700;font-size:13px;min-width:62px}
-  .dca-row .dr-amt{font-family:var(--mono);font-size:11.5px;color:var(--gold);min-width:130px}
-  .dca-row .dr-hold{font-family:var(--mono);font-size:11px;color:var(--ink2);flex:1}
-  .dca-row .dr-act{display:flex;gap:6px}
   .mini-btn{background:transparent;border:1px solid var(--line);color:var(--ink2);font-size:11px;
     padding:5px 11px;border-radius:7px;cursor:pointer;font-family:var(--sans)}
   .mini-btn:hover{border-color:var(--accent);color:#fff}
@@ -123,8 +107,6 @@
   .btn:hover{border-color:var(--accent);color:#fff}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .btn.primary:hover{filter:brightness(1.1)}
-  .btn.gold{background:rgba(212,175,55,.14);border-color:rgba(212,175,55,.4);color:var(--gold);font-weight:600}
-  .btn.gold:hover{background:rgba(212,175,55,.22)}
   .filt{margin-left:auto;display:flex;gap:6px}
   .filt button{background:transparent;border:1px solid var(--line);color:var(--ink2);font-size:11px;padding:5px 11px;border-radius:20px;cursor:pointer}
   .filt button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
@@ -167,18 +149,6 @@
   .v-warn{background:rgba(255,138,92,.16);color:#ff9d72}
   .v-sell{background:rgba(255,92,92,.16);color:var(--loss)}
   .v-low{background:rgba(107,114,128,.18);color:#9ca3af}
-  .strat-blk{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
-  .strat-blk .sb-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-  .strat-blk .sb-tag{font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px;font-family:var(--sans)}
-  .strat-blk .sb-codes{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink3)}
-  .strat-blk .sb-row{display:flex;gap:10px;padding:6px 0;border-top:1px solid rgba(39,44,56,.5);font-size:12px}
-  .strat-blk .sb-row:first-of-type{border-top:none}
-  .strat-blk .sb-dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex-shrink:0}
-  .strat-blk .sb-act{font-weight:700;min-width:64px;color:var(--ink)}
-  .strat-blk .sb-cond{color:var(--ink);flex:1}
-  .strat-blk .sb-cond .sub{display:block;color:var(--ink3);font-size:10.5px;margin-top:2px}
-  .strat-blk .sb-foot{font-size:10.5px;color:var(--ink2);line-height:1.6;border-left:2px solid var(--gold);
-    padding:8px 10px;margin-top:8px;background:rgba(0,0,0,.18);border-radius:0 6px 6px 0}
 
   /* 拖曳排序模式 */
   #htable.reorder tbody tr{cursor:grab}
@@ -202,8 +172,6 @@
     color:var(--ink);padding:12px 14px;border-radius:9px;font-size:13px;line-height:1.8;font-family:var(--sans)}
   .notepad:focus{outline:none;border-color:var(--accent)}
   .notepad::placeholder{color:var(--ink3)}
-  .note-status{font-size:11px;color:var(--ink3);letter-spacing:.5px}
-  .note-status.saved{color:var(--gain)}
   .modal-actions{display:flex;gap:10px;margin-top:8px}
   .modal-actions .btn{flex:1;justify-content:center;text-align:center;padding:10px}
   .btn.danger{color:var(--loss);border-color:rgba(255,92,92,.3)}
@@ -256,7 +224,6 @@
   @media(max-width:880px){
     .kpis{grid-template-columns:repeat(2,1fr)} .grid2{grid-template-columns:1fr}
     .calmini{grid-template-columns:repeat(2,1fr)} .hide-sm{display:none} .yld-sub{display:block}
-    .dca-row{flex-wrap:wrap} .dca-row .dr-hold{flex-basis:100%;order:5}
   }
   .tscroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
   @media(max-width:560px){
@@ -264,11 +231,9 @@
     tbody td,thead th{padding:8px 7px}
     .verdict{font-size:9.5px;padding:2px 6px}
     .nm{font-size:10px}
-    .strat-blk .sb-head{flex-wrap:wrap} .strat-blk .sb-codes{margin-left:0;flex-basis:100%;order:5}
-    .strat-blk .sb-row{flex-wrap:wrap} .strat-blk .sb-act{min-width:0;flex-basis:100%}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=0f32069995f7f4f8">
+<link rel="stylesheet" href="interface.css?v=ae848c9f9c812f36">
 </head>
 <body>
 <div class="wrap">
@@ -360,7 +325,7 @@
       <div class="card"><h2>幣別配置</h2><div class="chartbox"><canvas id="pieFx"></canvas></div></div>
     </div>
     <div class="card">
-      <h2>個股損益<span class="tag">P&amp;L · TWD</span></h2><div class="chartbox tall"><canvas id="barPnl"></canvas></div>
+      <h2>個股損益</h2><div class="chartbox tall"><canvas id="barPnl"></canvas></div>
     </div>
     <div class="card">
       <h2>交給 AI 分析</h2>
@@ -634,13 +599,10 @@
 </div>
 <script src="strategy-core.js?v=4cc7c2db8ca2e967"></script>
 <script src="market-core.js?v=b91bc2e32bd7ae9d"></script>
-<script src="strategies.js?v=30d8fbcf10c1ab15"></script>
+<script src="strategies.js?v=067da904f01cf09a"></script>
 <script>
-const ARCHIVE_SEED={};  // 歷史快照將從備份還原
 const TREND_SEED=[];  // 淨資產走勢種子，從備份還原（勿寫死真實金額）
 
-const SEED = [];  // 請用「匯入備份」載入你的備份資料
-const DCA_DEFAULT=[];  // 請在 DCA 快捷區自行設定
 let CAL=[];    // 配息行事曆，從備份還原
 let YIELD=[];  // 殖利率追蹤，從備份還原
 
@@ -695,7 +657,7 @@ const upThisMonth=r=>r&&r.lastUp===curMonth();
 
 const MASK='＊＊＊＊',PRIVACY_KEY='portfolio_privacy_mask';let privacyMask=(()=>{try{return localStorage.getItem(PRIVACY_KEY)==='1';}catch{return false;}})();
 // Presentation mode (local only): amounts, share counts and average costs become a fixed-length mask; percentages and market prices stay.
-const money=n=>privacyMask?MASK:(n==null||isNaN(n)?"—":Math.round(n).toLocaleString());const qty=n=>privacyMask?MASK:(n==null||!Number.isFinite(Number(n))?"—":Number(n).toLocaleString(undefined,{maximumFractionDigits:4}));const avgText=n=>privacyMask?MASK:(n?Number(n).toFixed(2):'—');
+const money=n=>privacyMask?MASK:(n==null||isNaN(n)?"—":Math.round(n).toLocaleString());const qty=n=>privacyMask?MASK:(n==null||!Number.isFinite(Number(n))?"—":Number(n).toLocaleString(undefined,{maximumFractionDigits:4}));
   const fmt=n=>privacyMask?MASK:(n==null||isNaN(n)?"—":Math.round(n).toLocaleString());
 const pct=n=>n==null||isNaN(n)?"—":(n*100).toFixed(2)+"%";
 const mv=r=>Math.round((r.shares||0)*(r.fx||1)*(r.price||0));
@@ -882,35 +844,7 @@ function renderMeta(){
     `<span class="mi">持倉<b>${arr.length}</b>檔</span>`+
     `<span class="mi main">淨資產<b>${fmt(t.total)}</b></span>`;
 }
-function renderDCA(){
-  if(!document.getElementById('dca'))return; // R3: replaced by renderPlans in interface.js
-  document.getElementById('dca').innerHTML=dca.map((p,idx)=>{
-    const r=data.find(x=>x.code===p.code);
-    const done=upThisMonth(r);
-    const hold=r?`持有 ${qty(r.shares)} 股 · 均價 ${avgText(r.avg)}`:'尚未持有（代碼需與持倉一致）';
-    const usd=(r&&r.fx>1.5)?` / ≈$${privacyMask?MASK:(p.amt/r.fx).toFixed(0)}`:'';
-    const badge=r?(done
-      ?`<button class="mini-btn" onclick="markDCA('${p.code}')" style="color:var(--gain);font-size:11px;margin-left:6px;padding:1px 6px">✓ 本月已扣</button>`
-      :`<button class="mini-btn" onclick="markDCA('${p.code}')" style="color:var(--loss);font-size:11px;margin-left:6px;padding:1px 6px">● 本月未扣</button>`)
-      :'';
-    let dayTxt='';
-    if(p.day){
-      const now=new Date();
-      const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
-      const eff=Math.min(p.day,dim);                 // 當月沒有該日則視為月底
-      const overdue=!done&&now.getDate()>=eff;
-      dayTxt=`<span style="font-size:11px;margin-left:8px;color:${overdue?'var(--loss)':'var(--ink3)'}">每月${p.day}日${overdue?' · 已到扣款日':''}</span>`;
-    }
-    const autoTxt=p.auto?`<span class="dca-auto-tag">自動記錄${p.applied?.length?` · 已記 ${p.applied.length} 期`:''}</span>`:'';
-    return `<div class="dca-row">
-      <div class="dr-code">${p.code}${badge}</div>
-      <div class="dr-amt">月扣 ${money(p.amt)}${usd}${dayTxt}${autoTxt}</div>
-      <div class="dr-hold">${hold}</div>
-      <div class="dr-act">
-        <button class="mini-btn go" onclick="openDCA('${p.code}')">本月扣款 ＋</button>
-        <button class="mini-btn" onclick="openDCAEdit(${idx})">⚙</button>
-      </div></div>`;}).join('')||'<div style="color:var(--ink3);font-size:12px">尚未設定 DCA 標的，按右上「＋ 設定標的」。</div>';
-}
+function renderDCA(){}   // 已由 interface.js 換成 renderPlans；留著給開頁第一次 render() 呼叫
 function markDCA(code){
   const r=data.find(x=>x.code===code);if(!r)return;
   const fn=()=>{r.lastUp=upThisMonth(r)?null:curMonth();};
@@ -1107,19 +1041,6 @@ function yldSave(){
   // 新標的且沒手填股價 → 立刻向 Sheet 抓一次，抓不到就明確提醒（新掛牌／主動式 ETF 常是 Sheet 端沒報價）
   // Manual income setup does not trigger a price or dividend lookup.
 }
-async function autoPullNewYield(code){
-  try{
-    const j=await fetchQuotes();
-    const q=j.prices[code];
-    const px=q?validNum(q.price):null;
-    if(px==null){
-      openQuoteMiss(code,'yield');
-      return;
-    }
-    const y=YIELD.find(x=>x.c===code);
-    if(y){y.p=px;save();renderYield();}
-  }catch(err){/* 靜默：手動按更新股價時仍會再試 */}
-}
 function yldDel(){if(yldEditIdx>=0&&confirm('刪除這個標的及全部配息設定、月份、備註與實際入帳紀錄？此操作無法復原，庫存不受影響。')){YIELD.splice(yldEditIdx,1);save();closeYld();renderYield();}}
 document.getElementById('ovYld').addEventListener('click',e=>{if(e.target.id==='ovYld')closeYld();});
 
@@ -1219,12 +1140,6 @@ function renderCharts(){
       scales:{x:{ticks:{color:'#b4b4b4',callback:v=>privacyMask?'':(v/1000)+'k'},grid:{color:'#333333'}},y:{ticks:{color:'#b4b4b4',font:{size:12}},grid:{display:false}}}}});
 }
 
-function setTab(t){tab=t;
-  document.querySelectorAll('.tabs button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(t==='hold')));
-  document.getElementById('page-hold').classList.toggle('on',t==='hold');
-  document.getElementById('page-analy').classList.toggle('on',t==='analy');
-  if(t==='analy'){refreshAiPreview();if(typeof Chart!=='undefined')renderCharts();}
-}
 
 /* 點一下就自動全選，免拖曳（用 click 取代 focusin，避免每次鍵盤聚焦/自動完成都排 setTimeout 造成卡頓） */
 document.addEventListener('click',e=>{
@@ -1643,7 +1558,7 @@ function dcaSave(){
     if(!confirm('更換代碼或開始月份，舊期數紀錄會保留以防重複扣款。確定儲存？'))return;
   }
   if(dcaEditIdx<0)dca.push(item);else dca[dcaEditIdx]=item;
-  const autoCount=typeof applyDueDCA==='function'?applyDueDCA():0;
+  const autoCount=applyDueDCA();
   save();closeDca();render();
   if(autoCount)showToast(`已自動記錄 ${autoCount} 筆排程，可在操作紀錄查看`,null);
 }
@@ -1744,7 +1659,7 @@ async function syncPrices(){
     console.groupEnd();
 
     if(hit||yHit)quoteUpdatedAt=new Date().toISOString();
-    const autoDcaCount=typeof applyDueDCA==='function'?applyDueDCA():0;
+    const autoDcaCount=applyDueDCA();
     save();render();
     if(autoDcaCount)showToast(`已自動記錄 ${autoDcaCount} 筆排程，可在操作紀錄查看`,null);
     else if(j.fallback?.length||j.missing?.length)showToast([j.fallback?.length?`${j.fallback.length} 檔用最近收盤價（${j.fallback.join('、')}）`:'',j.missing?.length?`${j.missing.length} 檔抓不到報價（${j.missing.join('、')}），已保留舊價`:''].filter(Boolean).join('；'),null);
@@ -1867,7 +1782,7 @@ function applyImport(){
     if(o.sheetUrl&&!sheetUrl)sheetUrl=o.sheetUrl;   // 手機首次匯入順便帶入 Sheet 網址
     if(typeof o.notes==='string')notes=o.notes;     // 舊備份沒有筆記時保留現有內容
     strategies=nextStrategies;marketSettings=nextMarket;
-    applyDueRecurring();if(typeof applyDueDCA==='function')applyDueDCA();save();
+    applyDueRecurring();applyDueDCA();save();
     markBackedUp(o.exportedAt||new Date().toISOString());   // 剛匯入的檔案本身就是一份備份
     renderNotes();
     switchView('live');
@@ -1914,60 +1829,7 @@ let recurringEdit=-1;
 function monthNext(m){const [y,n]=m.split('-').map(Number);return n===12?`${y+1}-01`:`${y}-${String(n+1).padStart(2,'0')}`;}
 function dueDate(m,day){const [y,n]=m.split('-').map(Number);return `${m}-${String(Math.min(day,new Date(y,n,0).getDate())).padStart(2,'0')}`;}
 function localToday(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
-function recurringDue(r){
-  if(!r.enabled||!r.start||!(r.amount>0))return [];
-  const today=localToday(),out=[];let m=r.start;
-  // 每條規則每次最多處理 240 期，防範損壞資料造成死迴圈。
-  for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){
-    if(dueDate(m,r.day)>today)continue;
-    if(!(r.applied||[]).includes(m))out.push(m);
-  }
-  return out;
-}
-function applyDueRecurring(){
-  if(typeof ensureRowIds==='function')ensureRowIds();
-  let count=0;
-  recurring.forEach(r=>{
-    const target=data.find(x=>x.code===r.code&&x.cls===(r.type==='loan'?'貸款':'現金'));
-    if(!target)return;
-    const pending=recurringDue(r);
-    for(const month of pending){
-      const before=clone(data);
-      const current=Number(target.shares)||0;
-      let next;
-      if(r.type==='loan')next=Math.min(0,current+Number(r.amount));
-      else next=current+(r.type==='income'?1:-1)*Number(r.amount);
-      // loan 已完全清償時也登記為已處理，避免每次載入又觸發。
-      target.shares=next;target.prin=next;target.price=1;target.avg=1;target.fx=1;
-      if(!target.lastUp||month>=target.lastUp)target.lastUp=month;
-      if(typeof ensureRowIds==='function'&&typeof PortfolioCore!=='undefined'&&typeof rowId==='function'){
-        ensureRowIds();
-        const changes=PortfolioCore.changes(before,data);
-        if(changes.length){
-          const kind=r.type==='loan'?'貸款自動還本':r.type==='income'?'固定收入':'固定支出';
-          audit.push({id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label:`${kind}：${r.name||r.code}`,tradeDate:dueDate(month,r.day),changes});
-        }
-      }
-      r.applied=r.applied||[];r.applied.push(month);count++;
-    }
-  });
-  if(count)save();
-  return count;
-}
-function renderRecurring(){
-  const el=document.getElementById('recurringList');if(!el)return;
-  el.replaceChildren();
-  if(!isLive()){el.textContent='歷史快照為唯讀，固定規則只更新即時持倉。';return;}
-  if(!recurring.length){el.innerHTML='<div class="hint">尚未設定固定收支規則。新增後，頁面開啟時會自動補記已到期的月份。</div>';return;}
-  recurring.forEach((r,i)=>{
-    const row=document.createElement('div');row.className='dca-row';row.style.flexWrap='wrap';
-    const name=document.createElement('span');name.className='dr-code';name.style.flex='1';name.textContent=r.name||r.code;
-    const detail=document.createElement('span');detail.className='dr-amt';detail.style.minWidth='220px';detail.textContent=`${r.code} · ${r.type==='loan'?'償還本金':r.type==='income'?'收入':'支出'} ${fmt(r.amount)} /月 · ${r.day}日`;
-    const status=document.createElement('span');status.className='dr-hold';status.textContent=`${r.enabled?'執行中':'已暫停'} · 已記 ${r.applied?.length||0} 期${data.some(x=>x.code===r.code)?'':' · 找不到對應持倉'}`;
-    const btn=document.createElement('button');btn.className='mini-btn';btn.textContent='⚙ 編輯';btn.onclick=()=>openRecurring(i);
-    row.append(name,detail,status,btn);el.appendChild(row);
-  });
-}
+function renderRecurring(){}   // 固定收支已併入投資計畫（interface.js）；留著給 render() 呼叫
 function updateRecHelp(){
   const type=document.getElementById('recType').value;
   document.getElementById('recAmountLabel').textContent=type==='loan'?'每月償還本金 (TWD)':'每月金額 (TWD)';
@@ -2067,7 +1929,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=92e578c6261b22a8"></script><script src="cloud-sync.js?v=5368456f6cd84a6b"></script><script src="interface.js?v=0be9262afe3756ce"></script><script src="dividends.js?v=e116471640f47744"></script><script src="market.js?v=498a27ae82922622"></script>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=cb92b3f9f9497512"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=498a27ae82922622"></script>
 <script src="connect-code.js?v=44f62ca75cddbab2"></script>
 <script src="guide.js?v=a580a308c84dfab6"></script></body>
 </html>

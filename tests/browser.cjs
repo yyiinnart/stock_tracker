@@ -15,7 +15,6 @@ await page.evaluate(()=>{data.push({_id:'usd',code:'USDTEST',name:'美元測試'
 await page.locator('[data-direction=all]').click();await page.locator('#compareSort').selectOption('pnl');
 assert.match(await page.locator('.comparison-pnl').first().innerText(),/20,000 元/);
 await page.locator('#compareSortOrder').click();assert.match(await page.locator('.comparison-pnl').first().innerText(),/-3,200 元/);assert.match(await page.locator('.compare-row').last().innerText(),/缺少快照/);
-assert.equal(await page.evaluate(()=>comparisonPnl({shares:0,fx:32},{delta:10})),0);assert.equal(await page.evaluate(()=>comparisonPnl({shares:10,fx:null},{delta:10})),null);
 await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(root,'work/comparison-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await page.setViewportSize({width:1280,height:900});await page.screenshot({path:path.join(root,'work/comparison-desktop.png'),fullPage:true});
 await page.evaluate(()=>{data=data.filter(r=>!['usd','missing'].includes(r._id));setTab('analy');showAnalysis('income');openIncomeImport();});
@@ -66,13 +65,12 @@ assert.notEqual(await page.locator('#hbody tr').first().locator('td').nth(3).eva
 await page.locator('.sync-entry').click();await page.getByText('第一次設定 Google 同步服務',{exact:true}).waitFor();
 await page.waitForFunction(()=>globalThis.CLOUD_INSTALL_FILES);   // setup-assets.js loads when the settings panel opens (2026-12-03)
 assert.equal(await page.evaluate(()=>setupFile('server').includes('function doGet')),true);
-assert.equal(await page.evaluate(()=>setupFile('page').includes('src="interface.js"')),false);
-const codeDownload=page.waitForEvent('download');await page.evaluate(()=>downloadSetupFile('page'));assert.ok(fs.readFileSync(await (await codeDownload).path(),'utf8').includes('function renderCloudSetup'));
+assert.equal(await page.evaluate(()=>'page' in globalThis.CLOUD_INSTALL_FILES),false);   // the old single-file private page is no longer shipped (2026-12-08)
+const codeDownload=page.waitForEvent('download');await page.evaluate(()=>downloadSetupFile('server'));assert.ok(fs.readFileSync(await (await codeDownload).path(),'utf8').includes('stock-tracker-drive'));
 await page.locator('#syncServiceUrl').fill('https://example.com/exec');await page.evaluate(()=>connectDriveSync());assert.match(await page.locator('#syncConnectionStatus').innerText(),/請填入/);
 await page.evaluate(()=>setTab('hold'));await page.locator('#addPositionBtn').click();await page.keyboard.press('Escape');assert.equal(await page.locator('.ov.show').count(),0);await page.waitForTimeout(30);assert.equal(await page.evaluate(()=>document.activeElement.id),'addPositionBtn');
 await page.evaluate(()=>{switchView('261101');setTab('plans');});assert.equal(await page.evaluate(()=>isLive()),true);
 // The generated Apps Script page must also run without any relative assets.
-const hosted=await context.newPage();hosted.on('pageerror',e=>errors.push(e.message));await hosted.goto(url+'/apps-script/Index.html');await hosted.locator('.position-name').first().waitFor();await hosted.close();
 assert.deepEqual(errors,[]);console.log('PASS: comparison, mobile layout, add preview, audit, quote-safe undo, backup/import/reload');
 // A stale page sees a fresh manifest; reload preserves data and changes the document URL.
 await page.evaluate(()=>{setTab('settings');showSettingsPanel('updatePanel');});
@@ -114,7 +112,7 @@ await h2.evaluate(()=>disconnectDriveSync());assert.equal(await h2.evaluate(()=>
 assert.ok(postCount>5);await h1.context().close();await h2.context().close();console.log('PASS: HTTP token auth, first connection, two-device Drive sync, conflict, credential exclusion and disconnect');
 // Two isolated devices call the real client transport against an in-memory CAS server.
 let remote={revision:0,payload:null,updatedAt:null};
-async function device(seed){const c=await browser.newContext();await c.route('https://**/*',r=>r.abort());await c.exposeBinding('testCloud',(_,method,args)=>{if(method==='readPortfolio')return JSON.parse(JSON.stringify(remote));if(args[0]!==remote.revision)return {...remote,conflict:true};remote={revision:remote.revision+1,payload:args[1],updatedAt:new Date().toISOString()};return {revision:remote.revision,updatedAt:remote.updatedAt};});await c.addInitScript(seed=>{localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));function runner(ok=()=>{},fail=()=>{}){return new Proxy({withSuccessHandler:f=>runner(f,fail),withFailureHandler:f=>runner(ok,f)},{get:(o,k)=>o[k]||((...args)=>window.testCloud(k,args).then(ok,fail))});}window.google={script:{run:runner()}};},seed);const p=await c.newPage();p.on('dialog',d=>d.accept());p.on('pageerror',e=>errors.push(e.message));await p.goto(url);await p.evaluate(()=>syncCloud(true));return p;}
+async function device(seed){const c=await browser.newContext();await c.route('https://**/*',r=>r.abort());await c.route(serviceUrl,async route=>{const body=route.request().postDataJSON();let result;if(body.method==='readPortfolio')result={ok:true,...JSON.parse(JSON.stringify(remote))};else if(body.revision!==remote.revision)result={ok:true,...remote,conflict:true};else {remote={revision:remote.revision+1,payload:body.payload,updatedAt:new Date().toISOString()};result={ok:true,revision:remote.revision,updatedAt:remote.updatedAt};}await route.fulfill({contentType:'application/json',body:JSON.stringify(result)});});await c.addInitScript(([seed,conn])=>{localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));localStorage.setItem('portfolio_sync_connection',JSON.stringify(conn));},[seed,{url:serviceUrl,token:secret}]);const p=await c.newPage();p.on('dialog',d=>d.accept());p.on('pageerror',e=>errors.push(e.message));await p.goto(url);await p.evaluate(()=>syncCloud(true));return p;}
 const a=await device(fixture);await a.getByText('建立我的雲端資料',{exact:true}).waitFor();await a.getByText('建立我的雲端資料',{exact:true}).click();await a.waitForFunction(()=>cloudMeta.revision===1&&!cloudBusy);
 const b=await device({live:[],archives:{}});await b.getByText('載入我的雲端資料',{exact:true}).waitFor();assert.equal(await b.getByText('保留本機，更新雲端',{exact:true}).count(),0);await b.getByText('載入我的雲端資料',{exact:true}).click();await b.waitForFunction(()=>data.length===1&&!cloudBusy);
 await a.evaluate(async()=>{notes='device A';save();await syncCloud(true);});assert.equal(remote.payload.notes,'device A');

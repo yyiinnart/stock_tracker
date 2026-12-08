@@ -3,7 +3,7 @@
 - `market-core.js`：預設門檻、設定驗證、觀察清單推導、位階／乖離／標籤計算。node 與瀏覽器共用。
 - `market.js`：「市場」分頁、設定頁「市場資料」面板、服務連線與本機快取。
 - `market-service/Code.gs`：獨立 Apps Script 服務，排程抓歷史價格，寫入 Drive「StockTracker Market/market.json」。
-- `build-cloud.cjs`：兩個新模組納入版本指紋與私人版；服務程式放進 `setup-assets.js` 供設定頁複製。
+- `build-cloud.cjs`：兩個新模組納入版本指紋；服務程式放進 `setup-assets.js` 供設定頁複製。
 
 ## 資料
 

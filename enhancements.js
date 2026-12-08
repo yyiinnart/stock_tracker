@@ -3,18 +3,13 @@ const safeText=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const validatePortfolio=PortfolioCore.validate;
 const rowId=()=>globalThis.crypto?.randomUUID?.()||`p${Date.now()}${Math.random().toString(36).slice(2)}`;
 // Market prices and FX stay visible in presentation mode; every other number goes through numberText (masked).
-function fieldText(k,v){return ['price','fx'].includes(k)?priceText(v):numberText(v);}
 function ensureRowIds(){data.forEach(r=>{if(!r._id)r._id=rowId();});audit.forEach(a=>{if(!a.id)a.id=rowId();});}
 ensureRowIds();
 function latestBaseline(){return archLabels().filter(k=>/^\d{6}$/.test(k)&&k<=todayLabel()).sort().pop();}
 function priceChange(r,key){const matches=(archives[key]||[]).filter(x=>x.code===r.code&&x.cls===r.cls);const old=matches.length===1?Number(matches[0].price):NaN,now=Number(r.price);return old>0&&now>0&&Number.isFinite(old)&&Number.isFinite(now)?{old,now,delta:now-old,rate:(now-old)/old}:null;}
 function changeLabel(c){return !c?'—':c.delta===0?'— 持平':`${c.delta>0?'▲ +':'▼ '}${(c.rate*100).toFixed(2)}%`;}
 function openExtra(title,html){let d=document.getElementById('extraDialog');if(!d){d=document.createElement('dialog');d.id='extraDialog';d.style.cssText='width:min(720px,94vw);max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:24px;background:var(--bg,#fff);color:var(--ink,#222)';document.body.append(d);}d.innerHTML=`<button class="mini-btn" style="float:right" onclick="document.getElementById('extraDialog').close()">關閉</button><h3 id="extraDialogTitle">${safeText(title)}</h3>${html}`;d.setAttribute('aria-labelledby','extraDialogTitle');if(!d.open)d.showModal();}
-function showCompare(){const key=document.getElementById('compareDate').value,direction=document.getElementById('compareDirection').value;const rows=data.filter(r=>!['現金','貸款'].includes(r.cls)).map(r=>({r,c:priceChange(r,key)})).filter(x=>direction==='all'||x.c&&(direction==='up'?x.c.delta>0:x.c.delta<0)).sort((a,b)=>(b.c?.rate??-Infinity)-(a.c?.rate??-Infinity));document.getElementById('compareResults').innerHTML=rows.map(({r,c})=>`<tr><td>${safeText(r.code)} ${safeText(r.name)}</td><td>${c?c.old:'—'}</td><td>${safeText(r.price)}</td><td>${c?c.delta.toFixed(2):'—'}</td><td style="color:${c?.delta>0?'#d33':c?.delta<0?'#198754':'inherit'}">${changeLabel(c)}</td></tr>`).join('')||'<tr><td colspan="5">無符合資料</td></tr>';}
-function openCompare(){const keys=archLabels().filter(k=>/^\d{6}$/.test(k)).reverse();openExtra('歷史價格比較',`<p>比較日期 <select id="compareDate" onchange="showCompare()">${keys.map(k=>`<option value="${k}">${fmtLabel(k)}</option>`).join('')}</select> <select id="compareDirection" onchange="showCompare()"><option value="all">全部（漲跌幅排序）</option><option value="up">上漲</option><option value="down">下跌</option></select></p><p>原幣價格比較，不含配息或分割調整。最近成功取得報價：${safeText(quoteUpdatedAt?new Date(quoteUpdatedAt).toLocaleString('zh-TW'):'尚無時間紀錄')}（部分標的可能未更新）</p><div style="overflow:auto"><table style="width:100%"><thead><tr><th>股票</th><th>歷史價格</th><th>目前價格</th><th>價差</th><th>漲跌幅</th></tr></thead><tbody id="compareResults"></tbody></table></div>`);showCompare();}
 const fieldNames={code:'代碼',name:'名稱',cls:'類別',shares:'股數／餘額',prin:'本金 TWD',avg:'均價',price:'現價',fx:'匯率',note:'備註',lastUp:'更新月份'};
-function auditDetails(a){const revision=a.revisionOf?`<b>交易內容修正</b><br>${auditInputChanges(a)}<br>`:'';if(!a.changes)return safeText(a.detail||'舊版紀錄');return revision+a.changes.map(c=>{const b=c.before||{},n=c.after||{};return `<b>${safeText(n.code||b.code)} ${safeText(n.name||b.name)}</b><br>`+Object.keys(fieldNames).filter(k=>JSON.stringify(b[k])!==JSON.stringify(n[k])).map(k=>`${fieldNames[k]}：${safeText(typeof b[k]==='number'?fieldText(k,b[k]):b[k]??'—')} → ${safeText(typeof n[k]==='number'?fieldText(k,n[k]):n[k]??'—')}`).join('<br>');}).join('<hr>')+ (a.input?`<br>${a.input.tradeDate?'交易日期：'+safeText(a.input.tradeDate)+'；':''}輸入方式：${safeText(a.input.source)}；股數 ${safeText(numberText(a.input.shares))}；成交價 ${safeText(priceText(a.input.price))}；金額 ${safeText(numberText(a.input.cost))} TWD${a.input.fee!=null?`；手續費 ${safeText(numberText(a.input.fee))} ${safeText(a.input.currency)}（${safeText(numberText(a.input.feeTWD))} TWD）；匯率 ${safeText(priceText(a.input.fx))}；成交金額 ${safeText(numberText(a.input.gross))} TWD`:''}${a.input.total!=null?`；總支出 ${safeText(numberText(a.input.total))} TWD`:''}${a.input.proceeds!=null?`；實收金額 ${safeText(numberText(a.input.proceeds))} TWD`:''}`:'');}
-function openAudit(id){const entries=audit.filter(a=>!id||a.changes?.some(c=>c.id===id));openExtra('操作紀錄',`<button class="mini-btn" onclick="undoLastTrade()">撤銷最近一次操作</button>${entries.slice().reverse().map(a=>`<section style="padding:14px 0;border-bottom:1px solid #aaa"><b>${safeText(a.at)} · ${safeText(a.label)}</b>${a.undone?'（已撤銷）':''}<p>${auditDetails(a)}</p></section>`).join('')||'<p>尚無操作紀錄</p>'}`);}
 const originalSaveRow=saveRow,originalDelRow=delRow;
 function recordAction(fn,label,input){ensureRowIds();const before=clone(data),snapshot=auditSnapshot();fn();ensureRowIds();const changes=PortfolioCore.changes(before,data);if(!changes.length)return;audit=PortfolioCore.mergeAudit(audit,{id:rowId(),createdAt:new Date().toISOString(),at:new Date().toLocaleString('zh-TW'),label,changes,input},a=>auditLocalDay(a.createdAt));save();persistNow();renderTable();showToast('已儲存，可在操作紀錄核對',()=>restoreAuditSnapshot(snapshot));}
 function numberInput(id,optional=false){const el=document.getElementById(id),value=el.value.trim();if(optional&&!value)return null;const n=Number(value);if(!value||!Number.isFinite(n)){const label=(document.querySelector(`label[for="${id}"]`)||el.closest('.fg')?.querySelector('label'))?.textContent.trim();throw Error(label?`請在「${label}」填寫有效的數字`:'請填寫有效的數字');}return n;}
@@ -96,15 +91,6 @@ function commitTrade(row,t,input){
   const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);
   data=plan.rows;audit=plan.audit;if(input.fixed&&input.direction==='buy')linkManualRun(r.code,tradeMonth,entry.id);save();persistNow();closeModal();render();showToast('已儲存，可在操作紀錄核對',()=>restoreAuditSnapshot(snapshot));
 }
-function dcaDue(p){
-  if(!p||!p.auto||!p.start||!(Number(p.amt)>0)||!Number.isInteger(p.day)||p.day<1||p.day>31)return [];
-  const today=localToday(),out=[];let m=p.start;
-  for(let i=0;i<240&&m<=today.slice(0,7);i++,m=monthNext(m)){
-    if(dueDate(m,p.day)>today)continue;
-    if(!(p.applied||[]).includes(m))out.push(m);
-  }
-  return out;
-}
 function dcaSharesForAmount(amt,price,fx,fee=0){
   const net=amt-fee*fx;
   if(!(net>0)||!(price>0)||!(fx>0))return 0;
@@ -180,12 +166,12 @@ function linkManualRun(code,month,auditId){
   for(const p of dca.filter(p=>p.code===code)){const v=getRun(p,month);if(v.status==='upcoming'||v.status==='needsReview')setRun(p,month,{status:'recorded',by:'manual',auditId,recordedAt:new Date().toISOString()});}
 }
 // Both return the number of new records; other state changes are saved silently.
-applyDueRecurring=function(){
+function applyDueRecurring(){
   ensureRowIds();let count=0,dirty=false;
   for(const r of recurring)for(const month of schedulePending(r,r.enabled&&r.amount>0)){const result=runRecurring(r,month);dirty=true;if(result==='recorded')count++;}
   if(dirty)save();
   return count;
-};
+}
 function applyDueDCA(){
   if(!isLive())return 0;
   ensureRowIds();let count=0,dirty=false;
@@ -227,7 +213,6 @@ function undoAuditEntry(index){
 }
 
 const originalRenderTable=renderTable;
-renderTable=function(){originalRenderTable();if(!isLive())return;const key=latestBaseline();document.getElementById('hcount').textContent+=key?` · 較 ${fmtLabel(key)}`:' · 尚無快照';document.querySelectorAll('#hbody tr[data-idx]').forEach(tr=>{const r=data[Number(tr.dataset.idx)];const history=document.createElement('button');history.className='mini-btn';history.textContent='◷';history.title='查看此部位操作紀錄';history.setAttribute('aria-label',r.code+' 操作紀錄');history.onclick=e=>{e.stopPropagation();openAudit(r._id);};tr.cells[0].append(history);if(['現金','貸款'].includes(r.cls))return;const c=priceChange(r,key),b=document.createElement('button');b.className='mini-btn';b.style.cssText='display:block;margin-top:5px';b.style.color=c?.delta>0?'#d33':c?.delta<0?'#198754':'inherit';b.textContent=changeLabel(c);const quoted=`報價取得時間：${r.quoteUpdatedAt?new Date(r.quoteUpdatedAt).toLocaleString('zh-TW'):'尚無紀錄'}`;b.title=c?`${fmtLabel(key)}：${c.old} → ${c.now}，價差 ${c.delta.toFixed(2)}\n${quoted}`:`${key?`${fmtLabel(key)} 的快照沒有這檔的價格，下次拍快照後會顯示漲跌`:'還沒有快照可以比較漲跌'}\n${quoted}`;b.onclick=e=>{e.stopPropagation();alert(b.title);};tr.cells[0].append(b);});};
 
 
 // Preview and save share the same fee-inclusive calculation.
@@ -258,4 +243,3 @@ openEdit=function(i){document.getElementById('a_date').value=localDate();documen
 function openTrade(i,direction='buy'){openEdit(i);document.getElementById('tradeDirection').value=direction;updateTradeDirection();}
 function openPositionEditor(i){if(!isLive()||!data[i])return;openEdit(i);setMode('edit');document.getElementById('mTitle').textContent=data[i].code+' '+data[i].name;document.querySelector('#ov .modal').scrollTop=0;document.getElementById('f_code').focus({preventScroll:true});}
 
-function auditInputChanges(a){const labels={tradeDate:'交易日期',shares:'股數',price:'成交價',fee:'手續費',fx:'匯率',total:'總支出 TWD'},b=a.beforeInput||{},n=a.afterInput||{};return Object.keys(labels).filter(k=>JSON.stringify(b[k])!==JSON.stringify(n[k])).map(k=>`${labels[k]}：${safeText(typeof b[k]==='number'?fieldText(k,b[k]):b[k]??'—')} → ${safeText(typeof n[k]==='number'?fieldText(k,n[k]):n[k]??'—')}`).join('<br>')||'重新計算後續交易';}

@@ -8,8 +8,10 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.goto(url);await page.getByText('▲ +15.00%',{exact:true}).waitFor();
 
 let calls=0,remote={revision:1,payload:null};const sc=await browser.newContext();await sc.route('https://**/*',r=>r.abort());
-await sc.exposeBinding('mockCloud',(_,method,args)=>{calls++;if(method==='readPortfolio')return JSON.parse(JSON.stringify(remote));remote={revision:remote.revision+1,payload:args[1]};return {revision:remote.revision,updatedAt:new Date().toISOString()};});
-await sc.addInitScript(seed=>{localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));function runner(ok=()=>{},fail=()=>{}){return new Proxy({withSuccessHandler:f=>runner(f,fail),withFailureHandler:f=>runner(ok,f)},{get:(o,k)=>o[k]||((...args)=>window.mockCloud(k,args).then(ok,fail))});}window.google={script:{run:runner()}};},fixture);
+const serviceUrl='https://script.google.com/macros/s/TEST/exec',secret='a'.repeat(64);
+// The page talks to a mocked Drive sync service over the real HTTP transport (2026-12-08: the old google.script.run path was retired).
+await sc.route(serviceUrl,async route=>{const body=route.request().postDataJSON();calls++;let result;if(body.method==='readPortfolio')result={ok:true,...JSON.parse(JSON.stringify(remote))};else {remote={revision:remote.revision+1,payload:body.payload};result={ok:true,revision:remote.revision,updatedAt:new Date().toISOString()};}await route.fulfill({contentType:'application/json',body:JSON.stringify(result)});});
+await sc.addInitScript(([seed,conn])=>{localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));localStorage.setItem('portfolio_sync_connection',JSON.stringify(conn));},[fixture,{url:serviceUrl,token:secret}]);
 const sp=await sc.newPage();sp.on('dialog',d=>d.accept());sp.on('pageerror',e=>errors.push(e.message));await sp.clock.install();await sp.goto(url);await sp.clock.fastForward(35000);assert.equal(calls,1,'opening the page pulls once');
 // Empty cloud on first open asks which copy to keep; choosing this device uploads once.
 assert.equal(await sp.evaluate(()=>!!cloudConflict),true);await sp.evaluate(()=>resolveCloud('local'));assert.equal(calls,2);assert.equal(await sp.evaluate(()=>cloudConflict),null);

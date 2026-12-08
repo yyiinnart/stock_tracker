@@ -1,10 +1,9 @@
-/* Hosted by Apps Script: google.script.run stays within the private deployment. */
+/* Cross-device sync through the user's own Drive service (sync-service/Code.gs). */
 let cloudBusy=false,cloudTimer=null,cloudConflict=null,cloudPaused=false,cloudPending=false;
-const legacyCloudAvailable=()=>typeof google!=='undefined'&&!!google.script?.run;
 const SYNC_CONFIG_KEY='portfolio_sync_connection';
 function readSyncConnection(){try{const o=JSON.parse(localStorage.getItem(SYNC_CONFIG_KEY)||'null');return o&&/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(o.url)&&/^[a-f0-9]{64}$/.test(o.token)?o:null;}catch{return null;}}
 let syncConnection=readSyncConnection();
-const cloudAvailable=()=>!!syncConnection||legacyCloudAvailable();
+const cloudAvailable=()=>!!syncConnection;
 async function callDriveService(connection,method,args=[]){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
  try{const response=await fetch(connection.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},credentials:'omit',redirect:'follow',cache:'no-store',signal:controller.signal,body:JSON.stringify({token:connection.token,method,revision:args[0],payload:args[1]})});
@@ -22,10 +21,8 @@ function cloudContent(){const o=portfolioPayload();delete o.modifiedAt;return JS
 let cloudObserved=cloudContent();
 function cloudStatus(message){const el=document.getElementById('cloudState');if(el)el.textContent=message;}
 function persistCloudMeta(){saveDirty=true;persistNow();}
-function callCloud(method,...args){if(syncConnection)return callDriveService(syncConnection,method,args);return new Promise((resolve,reject)=>{if(!cloudAvailable())return reject(Error('請從已部署的私人網頁開啟'));let done=false;const timer=setTimeout(()=>{done=true;reject(Error('連線逾時，資料留在本機；稍後可重試'));},25000);const ok=value=>{if(!done){done=true;clearTimeout(timer);resolve(value);}};const fail=e=>{if(!done){done=true;clearTimeout(timer);reject(Error(e.message||'連線失敗'));}};google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[method](...args);});}
+function callCloud(method,...args){if(!syncConnection)return Promise.reject(Error('尚未連接同步服務'));return callDriveService(syncConnection,method,args);}
 function formOpen(){return !!document.querySelector('.ov.show')||document.getElementById('extraDialog')?.open;}
-function openCloud(){if(!cloudAvailable()){openExtra('啟用跨裝置同步','<p>本機版可正常記錄與比較。跨裝置同步請依專案的 CLOUD_SETUP.md 完成私人 Google 部署，再讓電腦與手機開啟同一網址、登入同一 Google 帳號。</p><p>首次使用：在本機匯出備份，再到私人網頁匯入。持倉資料不會隨程式部署上傳。</p>');return;}
-openExtra('雲端同步',`<p>狀態：${safeText(document.getElementById('cloudState').textContent)}</p><p>最後同步：${safeText(cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未同步')}</p><p><p>開啟頁面或切回分頁時會先檢查雲端版本；有實際編修或更新報價後也會自動同步。</p><button class="btn" onclick="document.getElementById('extraDialog').close();syncCloud(true)">立即同步／檢查版本</button>`);}
 function showCloudConflict(remote){
 cloudConflict=remote;
 const localHas=portfolioHasData(portfolioPayload()),remoteHas=portfolioHasData(remote.payload);
