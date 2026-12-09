@@ -11,11 +11,12 @@
  const clamp=v=>Math.max(0,Math.min(100,v));
  const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
  // Fixed readings default to the app's readings of 2026-12-09 14:05 (散戶 30.8、外資 51.1、社交 23.8).
- function defaultParams(){return {posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1};}
+ // 外資／散戶 use the risk temperature's foreign-flow and margin percentiles (0–100) once a, b are fitted: a + b × 原始值.
+ function defaultParams(){return {posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1,retailA:null,retailB:null,foreignA:null,foreignB:null};}
  function defaults(){return {version:1,params:defaultParams(),log:[]};}
  // [min, max, integer?, nullable?]
- const PARAM_RULES={posDays:[2,250,true],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100]};
- const PARAM_NAMES={posDays:'位階天數',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值'};
+ const PARAM_RULES={posDays:[2,250,true],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
+ const PARAM_NAMES={posDays:'位階天數',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
  function validateParams(p){
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('持股溫度參數格式不正確');
   for(const [k,[lo,hi,int,nullable]] of Object.entries(PARAM_RULES)){
@@ -23,7 +24,7 @@
    if(v===null&&nullable)continue;
    if(!num(v)||v<lo||v>hi||(int&&!Number.isInteger(v)))throw Error(`${PARAM_NAMES[k]}需為 ${lo}–${hi} 的${int?'整數':'數字'}`);
   }
-  if((p.socialA===null)!==(p.socialB===null))throw Error('社交 a、b 需同時填寫或同時留空');
+  for(const [k,n] of [['social','社交'],['retail','散戶'],['foreign','外資']])if((p[k+'A']===null)!==(p[k+'B']===null))throw Error(n+' a、b 需同時填寫或同時留空');
  }
  const VALUE_KEYS=[...KEYS,'holding'];
  function validateRecord(r){
@@ -139,7 +140,13 @@
    if(num(inputs.vix))set('social',p.socialA-p.socialB*inputs.vix,'vix');
    else set('social',p.socialFixed,'fixed','缺 VIX，用固定值');
   }else set('social',p.socialFixed,'fixed');
-  set('retail',p.retail,'fixed');set('foreign',p.foreign,'fixed');
+  // 散戶 ← 融資 20 日變化百分位, 外資 ← 外資現貨＋期貨百分位 (opts.raw, from the risk temperature).
+  const raw=o.raw||{};inputs.retailRaw=num(raw.retail)?raw.retail:null;inputs.foreignRaw=num(raw.foreign)?raw.foreign:null;
+  for(const k of ['retail','foreign']){
+   const a=p[k+'A'],b=p[k+'B'],x=inputs[k+'Raw'];
+   if(num(a)&&num(b)&&num(x))set(k,a+b*x,'data');
+   else set(k,p[k],'fixed',num(a)&&num(b)?'缺資料，用固定值':'');
+  }
   for(const k of KEYS)if(num(ot[k]))temps[k]={value:clamp(ot[k]),source:'manual'};
   for(const k of KEYS)if(!temps[k])missing.push(k);
   const values=Object.fromEntries(KEYS.map(k=>[k,temps[k]?temps[k].value:null]));
@@ -151,7 +158,7 @@
  function makeRecord({at,date,app,result,note}){
   const tool=Object.fromEntries(KEYS.map(k=>[k,r2(result&&result.values[k])]));tool.holding=r2(result&&result.holding);
   const i=result&&result.inputs||{},inputs={};
-  for(const k of ['close','hi','lo','amount','avg','vix'])inputs[k]=num(i[k])?i[k]:null;
+  for(const k of ['close','hi','lo','amount','avg','vix','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
   const out={at:String(at),...(date?{date}:{}),app:Object.fromEntries(VALUE_KEYS.map(k=>[k,Number(app[k])])),tool,inputs};
   if(note)out.note=String(note).slice(0,60);
   validateRecord(out);return out;
@@ -166,17 +173,26 @@
   const max=h.length?h.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a,0):null;
   return {n:list.length,holdingMae:h.length?h.reduce((a,b)=>a+Math.abs(b),0)/h.length:null,holdingMax:max,over:h.filter(v=>Math.abs(v)>TOLERANCE).length,per,worst};
  }
- // Least squares on (VIX, app 社交): social = a − b × VIX. Needs MIN_FIT records with a VIX value.
- function fitSocial(log){
-  const pts=(Array.isArray(log)?log:[]).filter(r=>num(r.inputs&&r.inputs.vix)&&num(r.app&&r.app.social)).map(r=>[r.inputs.vix,r.app.social]);
+ // Least squares per item, in the parameter's own sign: 社交 = a − b × VIX; 散戶／外資 = a + b × 原始百分位.
+ // Needs MIN_FIT records that carry the item's input.
+ const FIT_INPUT={social:'vix',retail:'retailRaw',foreign:'foreignRaw'};
+ function fit(log,key){
+  const xk=FIT_INPUT[key];if(!xk)return null;
+  const pts=(Array.isArray(log)?log:[]).filter(r=>num(r.inputs&&r.inputs[xk])&&num(r.app&&r.app[key])).map(r=>[r.inputs[xk],r.app[key]]);
   if(pts.length<MIN_FIT)return null;
   const n=pts.length,mx=pts.reduce((a,p)=>a+p[0],0)/n,my=pts.reduce((a,p)=>a+p[1],0)/n;
   const sxx=pts.reduce((a,p)=>a+(p[0]-mx)**2,0),sxy=pts.reduce((a,p)=>a+(p[0]-mx)*(p[1]-my),0),syy=pts.reduce((a,p)=>a+(p[1]-my)**2,0);
   if(sxx<=0)return null;
-  const slope=sxy/sxx,a=my-slope*mx,b=-slope;
-  const mae=pts.reduce((s,p)=>s+Math.abs(clamp(a-b*p[0])-p[1]),0)/n;
-  return {a,b,n,r2:syy>0?sxy*sxy/(sxx*syy):1,mae};
+  const slope=sxy/sxx,a=my-slope*mx,b=key==='social'?-slope:slope;
+  const predict=x=>clamp(key==='social'?a-b*x:a+b*x);
+  const mae=pts.reduce((s,p)=>s+Math.abs(predict(p[0])-p[1]),0)/n;
+  return {key,a,b,n,r2:syy>0?sxy*sxy/(sxx*syy):1,mae};
  }
- root.AllocCore={KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial};
+ const fitSocial=log=>fit(log,'social');
+ const fitCount=(log,key)=>(Array.isArray(log)?log:[]).filter(r=>num(r.inputs&&r.inputs[FIT_INPUT[key]])&&num(r.app&&r.app[key])).length;
+ // Smoothed temperature for rebalancing: mean of the daily five-item averages that exist.
+ function smooth(temps){const v=(temps||[]).filter(num);return v.length?{value:v.reduce((a,b)=>a+b,0)/v.length,n:v.length}:null;}
+ const tempOf=holding=>num(holding)?(100-holding)*2:null;
+ root.AllocCore={KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
  if(typeof module!=='undefined')module.exports=root.AllocCore;
 })(globalThis);

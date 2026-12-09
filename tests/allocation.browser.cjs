@@ -72,17 +72,33 @@ assert.match(await card.locator('.alloc-chip.is-worst').innerText(),/位階.*優
 assert.match(await card.locator('#allocCalib summary').innerText(),/2 筆・1 筆超過 ±4/);
 assert.match(await card.locator('.alloc-stats').innerText(),/平均絕對誤差\s*3\.5/);
 // Fit needs 5 records with VIX; social = a − b × VIX is recovered and applied.
-assert.equal(await card.getByRole('button',{name:'用紀錄擬合社交',exact:true}).isDisabled(),true);
+assert.equal(await card.getByRole('button',{name:/^擬合社交/}).isDisabled(),true);
+assert.equal(await card.getByRole('button',{name:/^擬合外資/}).isDisabled(),true,'no foreign-flow data in this fixture');
 for(const [i,v] of [16,18,20,22,24].entries())await addRec({...tool,social:lineSocial(v)},`2026-02-1${i}T10:00`,v);
 assert.equal(await page.evaluate(()=>marketSettings.alloc.log.length),7);
-await card.getByRole('button',{name:'用紀錄擬合社交',exact:true}).click();
+await card.getByRole('button',{name:/^擬合社交/}).click();
 assert.match(await card.locator('.alloc-fit-result').innerText(),/社交 ＝ 100\.00 − 3\.000 × VIX/);
 await card.locator('.alloc-fit-result').getByRole('button',{name:'套用',exact:true}).click();
 assert.deepEqual(await page.evaluate(()=>[marketSettings.alloc.params.socialA,marketSettings.alloc.params.socialB]),[100,3]);
 assert.equal(await card.locator('.alloc-gauge[data-key="social"] small').innerText(),'VIX');
+// Rebalance: smoothed 持股溫度 and the style switch (new data defaults to 再平衡).
+const rebal=page.locator('.temp-rebal');
+assert.match(await rebal.innerText(),/依持股溫度近 5 日平均 \d+\.\d・目標 \d+\.\d%，上下各 5%/);
+assert.equal(await rebal.locator('.rebal-style button.on').innerText(),'再平衡');
+const smooth=await page.evaluate(()=>allocSmoothed());assert.equal(smooth.n,5);
+assert.deepEqual(await page.evaluate(()=>MarketCore.rebalanceBand(allocSmoothed().value,marketSettings).equity),await page.evaluate(()=>{const t=100-allocSmoothed().value/2;return [Math.round((t-5)*10)/10,Math.round((t+5)*10)/10];}));
+await rebal.getByRole('button',{name:'長期投入',exact:true}).click();
+assert.equal(await page.evaluate(()=>marketSettings.rebalance.style),'long');
+assert.match(await page.locator('.temp-rebal').innerText(),/套用自己的級距表/);assert.match(await page.locator('.temp-rebal').innerText(),/長期投入區間/);
+await page.evaluate(()=>setRebalanceStyle('balance'));
 // Delete one record.
 await card.locator('.alloc-table tbody tr').first().getByRole('button',{name:'刪除這筆校準紀錄'}).click();
 assert.equal(await page.evaluate(()=>marketSettings.alloc.log.length),6);
+// Smoothing days and tolerance are adjustable in the temperature settings.
+await page.evaluate(()=>openMarketSettings('marketTempBlock'));await page.locator('#ts_smooth').fill('3');await page.locator('#ts_tol').fill('2.5');
+await page.getByRole('button',{name:'儲存溫度設定',exact:true}).click();
+assert.deepEqual(await page.evaluate(()=>[marketSettings.rebalance.smoothDays,marketSettings.rebalance.tolerance]),[3,2.5]);
+await page.evaluate(()=>setTab('market'));assert.match(await page.locator('.temp-rebal').innerText(),/近 3 日平均.*上下各 2\.5%/);
 // Settings block: save, validation, reset keeps the log.
 await page.evaluate(()=>openMarketSettings('allocBlock'));
 const block=page.locator('#allocBlock');assert.equal(await block.count(),1);

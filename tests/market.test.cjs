@@ -244,3 +244,15 @@ test('new data gets neutral defaults; saved settings never change (2026-12-03)',
  const before=JSON.stringify(mine);
  assert.equal(JSON.stringify(M.normalize(JSON.parse(before))),before,'existing full settings are unchanged');
 });
+
+test('rebalance band: 長期投入 uses the step table, 再平衡 uses 100 − T÷2 ± tolerance (2026-12-09)',()=>{
+ const d=M.defaults();assert.equal(d.rebalance.style,'balance');assert.equal(d.rebalance.smoothDays,5);
+ assert.deepEqual(M.rebalanceBand(40,d).equity,[75,85]);assert.equal(M.rebalanceBand(40,d).target,80);
+ assert.deepEqual(M.rebalanceBand(40,{...d,rebalance:{...d.rebalance,tolerance:2.5}}).equity,[77.5,82.5]);
+ assert.deepEqual(M.rebalanceBand(10,{...d,rebalance:{...d.rebalance,tolerance:10}}).equity,[85,100],'clamped to 100');
+ const long=M.rebalanceBand(40,d,'long');assert.equal(long.style,'long');assert.deepEqual(long.equity,[80,90]);
+ assert.equal(M.rebalanceBand(95,d,'long').mode,'pause');assert.equal(M.rebalanceBand(null,d),null);
+ const saved=M.normalize({version:1,indexCode:'',extraWatch:[],rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:[]}});
+ assert.equal(saved.rebalance.style,undefined,'settings saved before the style existed pick it at runtime');
+ for(const bad of [{style:'x'},{smoothDays:0},{smoothDays:2.5},{tolerance:-1},{tolerance:30}])assert.throws(()=>M.validate({...d,rebalance:{...d.rebalance,...bad}}));
+});

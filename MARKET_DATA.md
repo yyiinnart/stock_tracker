@@ -165,6 +165,19 @@
 - 持倉頁的位階小點會切到「標的」清單並標示該列。
 - 測試：`tests/market.browser.cjs`（兩個檢視、預設持股溫度）、`tests/heatmap.browser.cjs`（指數不列為標的、美股格子、記住檢視）、`tests/market-guest.browser.cjs`（家人沒有切換）。
 
+## 再平衡改看持股溫度（2026-12-09 晚）
+
+- 再平衡不再看風控溫度；風控溫度格子保留「只供對照」（分級顯示低溫／偏冷／中性／偏熱／過熱），等校準穩定（持股誤差 ±4 內）再拿掉。
+- **平滑**：取持股溫度（五項平均）近 `rebalance.smoothDays` 個交易日的平均（預設 5，1–20）；每天各自用當天資料計算，手動值只算在它的日期。網頁函式 `allocSmoothed()`。
+- **風格** `rebalance.style`：
+  - `long` 長期投入：用自己的級距表（`temperature.steps`）查平滑後的溫度，提示模式（可加碼／正常／暫停加碼）照級距表。
+  - `balance` 再平衡：目標＝100 − 平滑溫度 ÷ 2，上下各 `rebalance.tolerance`%（預設 5，0–25）。
+  - 新資料預設 `balance`；12/09 前存的設定沒有 `style`，主人用 `long`、家人連線碼的裝置用 `balance`（`rebalanceStyle()`）。舊設定也不會被補上 `smoothDays`／`tolerance`，執行時用預設值。
+- 再平衡試算標題右側切換兩種風格（存進設定、跟著同步）；設定頁「再平衡與溫度」可調風格、平滑天數、容忍度、禁買令與長期投入的級距表；風控權重與回看天數改列為「只供對照」。
+- 持股溫度資料不足時，仍顯示目前持股比例與現金，但沒有建議區間。
+- 純函式：`MarketCore.rebalanceBand(temp, settings, style)`、`AllocCore.smooth`、`AllocCore.tempOf`。
+- 獵殺協議（未實作）之後要接的是持股溫度，冷端門檻屆時重新定。
+
 ## 持股溫度（2026-12-09）
 
 依外部 app 的持股建議讀數反推的近似公式（逆向工程版 v1，目標持股誤差 ±4 個百分點）。規劃見專案文件 `claude/allocation-temperature-plan.md`。
@@ -175,7 +188,7 @@
   - 位階＝（今日收盤 − 近 `posDays` 日最低收盤）÷（最高 − 最低）× 100，含今日，預設 14；高低相同為 50。
   - 量能＝`volK` ×（當日成交金額 ÷ 近 `volDays` 日平均，含今日）＋`volC`，預設 76、20、−3.5。成交金額用證交所 FMTQIK（含 ETF 等）。
   - 社交＝`socialA` − `socialB` × VIX；a、b 都留空＝未校準，用 `socialFixed`。VIX 取計算日期之前最近一個美股收盤（美股 D 日在台灣 D+1 清晨才收盤）。
-  - 散戶 `retail`、外資 `foreign`：固定值。
+  - 散戶、外資：校準後＝a ＋ b × 風控溫度的子分數百分位（散戶用融資 20 日變化，外資用外資現貨＋期貨），參數 `retailA/B`、`foreignA/B`；沒校準或缺資料時用固定值 `retail`、`foreign`。原始百分位由網頁 `allocRawAt(date)` 依當天以前的大盤資料計算，存進校準紀錄的 `inputs.retailRaw`、`foreignRaw`。
   - 預設固定值取 app 2026-12-09 14:05 的讀數：散戶 30.8、外資 51.1、社交 23.8。
 - **資料來源**（優先順序：手動 → 貼上 → 服務）：加權指數＝`history[indexCode]`；成交金額＝`market.volume`（服務本來就從 FMTQIK 抓）；VIX＝`history[us.vixCode]`。服務不需要修改。家人連線碼讀得到這三種資料。
 - **貼上證交所資料**：卡片「計算資料」可貼一或多份 FMTQIK 回應（`AllocCore.parseFmtqik`，民國日期、千分位），最多保留 80 天。
@@ -183,6 +196,6 @@
   - 參數與校準紀錄存在 `market.alloc`（`{version:1, params, log}`），跟著本機儲存、JSON 備份／還原與同步；舊資料沒有 `alloc` 時用預設；不需要升 `SCHEMA`。
   - 貼上的資料、計算日期、手動值只存在這台裝置的 `portfolio_alloc_local`（手動值依資料日期分開，保留最近 10 天）。
 - **校準紀錄**（最多 200 筆）：`{at, date, app:{五項, holding}, tool:{五項, holding}, inputs:{close,hi,lo,amount,avg,vix}, note?}`。誤差＝工具 − app。統計：持股平均絕對誤差、最大誤差、超過 ±4 的筆數、各項平均誤差；平均絕對誤差最大的一項標「優先改這項」；持股誤差超過 ±4 的紀錄整列標紅。
-- **擬合**：含 VIX 的紀錄 ≥5 筆時，可用最小平方法擬合社交 a、b（`AllocCore.fitSocial`），顯示 R² 與擬合後誤差，按「套用」才寫入。
+- **擬合**：社交、外資、散戶各自在含對應原始值的紀錄 ≥5 筆時，可用最小平方法擬合 a、b（`AllocCore.fit(log, key)`），顯示 R² 與擬合後誤差，按「套用」才寫入。
 - 展示模式：新增／刪除紀錄、擬合套用、參數儲存會被擋下（`PRIVACY_GUARDED`）。
 - 測試：`tests/allocation.test.cjs`、`tests/allocation.browser.cjs`；`tests/market.browser.cjs` 的頁面順序加入這張卡。

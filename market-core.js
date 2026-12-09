@@ -15,7 +15,9 @@
   position:{lookback:250,bands:[20,40,60,80]},
   labels:{valueMaxPosition:30,valueMaxPremium:0.3,heatMinPosition:70,heatMinReturn20:15,heatMinVolRatio:1.5,premiumWarn:1},
   // cashIds: null = every cash row counts; an array lists the cash rows (by _id) that may be invested.
-  rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null},
+  // style (2026-12-09): 'long' = own step table on the smoothed 持股溫度, 'balance' = 100 − T÷2 ± tolerance.
+  // Settings saved before then have no style; the page falls back to 'long' (family devices: 'balance').
+  rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null,style:'balance',smoothDays:5,tolerance:5},
   temperature:defaultTemperature(),
   // US zone: an index-like code (e.g. a broad ETF) and a volatility index; both user-set, empty = off.
   us:{indexCode:'',vixCode:''},
@@ -23,6 +25,7 @@
   alloc:allocCore().defaults()
  };}
  function allocCore(){const a=root.AllocCore||(typeof require==='function'?require('./allocation-core.js'):null);if(!a)throw Error('缺少 allocation-core.js');return a;}
+ const REBAL_STYLES=['long','balance'];
  const TEMP_KEYS=['index','foreign','margin','volume'];
  const TEMP_NAMES={index:'大盤位階',foreign:'外資動向',margin:'融資變化',volume:'成交量能'};
  function defaultTemperature(){return {
@@ -54,6 +57,9 @@
   if(l.valueMaxPosition<0||l.valueMaxPosition>100||l.heatMinPosition<0||l.heatMinPosition>100||l.heatMinVolRatio<=0)throw Error('標籤門檻超出範圍');
   const r=value.rebalance;
   if(!r||r.base!=='total'||!num(r.cashFloor)||r.cashFloor<0||!['TWD','USD'].includes(r.cashFloorCurrency))throw Error('再平衡設定不正確');
+  if(r.style!==undefined&&!REBAL_STYLES.includes(r.style))throw Error('再平衡風格不正確');
+  if(r.smoothDays!==undefined&&(!Number.isInteger(r.smoothDays)||r.smoothDays<1||r.smoothDays>20))throw Error('平滑天數需為 1–20 的整數');
+  if(r.tolerance!==undefined&&(!num(r.tolerance)||r.tolerance<0||r.tolerance>25))throw Error('容忍度需為 0–25');
   if(r.cashIds!==undefined&&r.cashIds!==null&&(!Array.isArray(r.cashIds)||r.cashIds.length>50||r.cashIds.some(id=>typeof id!=='string'||!id||id.length>80)))throw Error('再平衡現金帳戶設定不正確');
   // P1 backups have no temperature section; normalize() fills it in.
   if(value.temperature!==undefined)validateTemperature(value.temperature);
@@ -100,7 +106,7 @@
   if(value==null)return defaults();
   // Existing settings fill gaps from the values that applied when they were saved.
   const d=defaults(),v=JSON.parse(JSON.stringify(value));
-  d.rebalance.cashFloor=SAVED_CASH_FLOOR;d.temperature.steps=JSON.parse(JSON.stringify(SAVED_STEPS));
+  d.rebalance.cashFloor=SAVED_CASH_FLOOR;d.temperature.steps=JSON.parse(JSON.stringify(SAVED_STEPS));delete d.rebalance.style;delete d.rebalance.smoothDays;delete d.rebalance.tolerance;
   const t=v.temperature||{};
   // Before the P2 screen existed nobody could set the floor, so a stored 0 is the old default.
   if(v.rebalance&&!('cashIds' in v.rebalance)&&v.rebalance.cashFloor===0)v.rebalance.cashFloor=SAVED_CASH_FLOOR;
@@ -308,6 +314,17 @@
   const i=st.findIndex(x=>value<=x.max);const idx=i<0?st.length-1:i;
   return {index:idx,max:st[idx].max,equity:[...st[idx].equity],mode:st[idx].mode||'normal'};
  }
+ // Rebalance range from the smoothed 持股溫度 (0–100). 'long': the user's step table; 'balance': 100 − T÷2 ± tolerance.
+ function rebalanceBand(temp,settings,style){
+  if(!num(temp))return null;
+  const s=settings||defaults(),r=s.rebalance||{},st=style||r.style||'long';
+  if(st==='balance'){
+   const target=100-temp/2,tol=num(r.tolerance)?r.tolerance:5,lo=Math.max(0,Math.round((target-tol)*10)/10),hi=Math.min(100,Math.round((target+tol)*10)/10);
+   return {style:st,temp,target,equity:[lo,hi],mode:'normal'};
+  }
+  const step=tempStep(temp,s.temperature&&s.temperature.steps);
+  return {style:'long',temp,equity:step.equity,mode:step.mode,step};
+ }
  // All money in the same currency (TWD). The base is total assets = stocks + cash.
  // cashFloor only caps how much may be added; trimming is never limited.
  // mode 'pause' (hot step): adding is suggested as 0 and flagged as paused; trimming unchanged.
@@ -377,7 +394,7 @@
   return {value,parts,missing,level:{index:i,name:US_TEMP_NAMES[i]},short:!!parts.vix?.short};
  }
  root.MarketCore={heatmap,usTemperature,US_GROUP,defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
-  defaultTemperature,validateTemperature,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
+  defaultTemperature,validateTemperature,rebalanceBand,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
   EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
 })(globalThis);

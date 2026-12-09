@@ -857,3 +857,9 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
   .market-list .market-bias{order:4;gap:12px}
   .market-list .market-tags{order:5;justify-content:flex-end}
 }
+/* 再平衡風格（2026-12-09） */
+.rebal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.rebal-head h3{margin:0}
+.rebal-style button{white-space:nowrap;padding:6px 14px;font-size:13px;min-height:36px}
+.rebal-basis{font-size:12.5px;margin:6px 0 4px}.rebal-basis b{color:var(--ink)}
+.alloc-fit{flex-wrap:wrap;gap:8px}.alloc-fit .btn small{margin-left:6px;opacity:.65;font-variant-numeric:tabular-nums}

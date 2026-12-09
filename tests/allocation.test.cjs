@@ -6,7 +6,7 @@ const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} ≈ ${b}`);
 
 test('defaults validate, carry the agreed parameters and no codes',()=>{
  const d=A.defaults();A.validate(d);
- assert.deepEqual(d.params,{posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1});
+ assert.deepEqual(d.params,{posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1,retailA:null,retailB:null,foreignA:null,foreignB:null});
  assert.deepEqual(d.log,[]);
  assert.doesNotThrow(()=>A.validate(undefined));
 });
@@ -116,4 +116,23 @@ test('market settings carry alloc through defaults, validate and normalize',()=>
  assert.deepEqual(old.alloc,A.defaults(),'settings saved before the module get the defaults');
  assert.deepEqual(M.normalize({version:1,indexCode:'',extraWatch:[],alloc:{version:9}}).alloc,A.defaults(),'a broken section falls back without losing the rest');
  assert.throws(()=>M.validate({...M.defaults(),alloc:{version:1,params:{},log:[]}}),/參數|需為/);
+});
+
+test('外資／散戶 use a + b × the risk percentiles once fitted; otherwise the fixed values',()=>{
+ const fixed=A.compute({date:day(0),raw:{foreign:80,retail:20}});
+ assert.deepEqual([fixed.temps.foreign.source,fixed.temps.retail.source],['fixed','fixed']);assert.equal(fixed.inputs.foreignRaw,80);
+ const fitted=A.compute({date:day(0),raw:{foreign:80,retail:20},params:{foreignA:10,foreignB:0.5,retailA:40,retailB:-1}});
+ near(fitted.temps.foreign.value,50);near(fitted.temps.retail.value,20);assert.equal(fitted.temps.foreign.source,'data');
+ const missing=A.compute({date:day(0),params:{foreignA:10,foreignB:0.5}});
+ assert.equal(missing.temps.foreign.source,'fixed');assert.ok(missing.temps.foreign.note);
+ assert.throws(()=>A.validateParams({...A.defaultParams(),retailA:1}),/散戶 a、b/);
+ const rec=A.makeRecord({at:'t',app:{retail:1,foreign:2,position:3,social:4,volume:5,holding:90},result:fitted});
+ assert.equal(rec.inputs.foreignRaw,80);assert.equal(rec.inputs.retailRaw,20);
+});
+test('fit works per item with its own sign; smoothing averages the days that exist',()=>{
+ const rec=(x,y)=>({at:'t',app:{retail:0,foreign:y,position:0,social:0,volume:0,holding:100},tool:{retail:0,foreign:0,position:0,social:0,volume:0,holding:100},inputs:{foreignRaw:x}});
+ const f=A.fit([10,20,30,40,50].map(x=>rec(x,5+0.8*x)),'foreign');near(f.a,5,1e-9);near(f.b,0.8,1e-9);assert.equal(f.key,'foreign');
+ assert.equal(A.fitCount([rec(1,1),rec(2,2)],'foreign'),2);assert.equal(A.fit([rec(1,1)],'nope'),null);
+ assert.deepEqual(A.smooth([40,null,50]),{value:45,n:2});assert.equal(A.smooth([null]),null);
+ assert.equal(A.tempOf(80),40);assert.equal(A.tempOf(null),null);
 });
