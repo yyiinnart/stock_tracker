@@ -40,7 +40,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  {const context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('https://**/*',r=>r.abort());await context.route(serviceUrl,service);
   await context.addInitScript(([d,g,u,t])=>{if(!localStorage.getItem('portfolioDemo_v3')){localStorage.setItem('portfolioDemo_v3',JSON.stringify(d));localStorage.setItem('portfolio_guide',JSON.stringify(g));localStorage.setItem('portfolio_market_connection',JSON.stringify({url:u,token:t}));}},[ownerData,seen,serviceUrl,owner]);
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.goto(url);
-  await page.evaluate(()=>setTab('market'));await page.locator('.market-list-card').waitFor();
+  await page.evaluate(()=>{setTab('market');setMarketItemsView('list');setMarketView('items');});await page.locator('.market-list-card').waitFor();
   assert.deepEqual(watch.filter(i=>i.role),[{code:'^TWII',market:'RAW',role:'tw'},{code:'USIDX',market:'US',role:'us'},{code:'^VIX',market:'RAW',role:'vix'}]);
   assert.ok(watch.find(i=>i.code==='AAA')&&!watch.find(i=>i.code==='AAA').role,'holdings are never shared');
   await page.evaluate(()=>{setTab('settings');showSettingsPanel('marketPanel');});
@@ -61,6 +61,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.match(dialogs[0],/家人連線碼/);assert.match(dialogs[0],/不會送出去/);assert.doesNotMatch(dialogs[0],/自己的另一台裝置/);
   assert.equal(await page.evaluate(()=>quoteFromMarket()),true,'quotes switched on for a device with no quote service');
   await page.evaluate(()=>setTab('market'));await page.locator('.market-temp-card .temp-value').first().waitFor();
+  assert.equal(await page.locator('.market-views').count(),0,'family devices have no 溫度｜標的 switch');await page.evaluate(()=>setMarketOverview('risk'));
   const body=await page.locator('#marketBody').innerText();
   assert.match(body,/風控溫度/);assert.doesNotMatch(body,/缺 大盤位階/,'index history arrived through the shared code');
   assert.match(body,/家人連線碼只提供大盤溫度與建議持股比例/);

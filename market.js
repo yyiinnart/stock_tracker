@@ -133,46 +133,55 @@ function watchGroupsHtml(){
   <form class="watch-group-add" onsubmit="event.preventDefault();groupAdd()"><input id="newGroupName" maxlength="20" placeholder="新分組名稱" aria-label="新分組名稱"><button class="btn" type="submit">新增分組</button><button class="text-btn" type="button" onclick="toggleWatchGroups()">完成</button></form>
  </div>`;
 }
-function watchListHtml(){
- const all=marketRows(),visible=all.filter(r=>!r.hidden),hiddenN=all.length-visible.length;
- const order=MarketCore.groupOrder(all.map(r=>r.item),marketSettings,data);
+function watchListHtml(rowsIn){
+ const all=rowsIn||itemRows(),visible=all.filter(r=>!r.hidden),hiddenN=all.length-visible.length;
+ const order=MarketCore.groupOrder(all.map(r=>r.item),marketSettings,data).filter(g=>all.some(r=>r.group===g));
  if(marketGroup!=='all'&&!order.includes(marketGroup))marketGroup='all';
  const count=g=>visible.filter(r=>r.group===g).length;
  const chips=[['all','全部',visible.length],...order.map(g=>[g,g,count(g)])].filter(([k,,n])=>k==='all'||n||marketGroup===k);
  const shown=sortMarketRows(all.filter(r=>(marketShowHidden||!r.hidden)&&(marketGroup==='all'||r.group===marketGroup)));
- const rowsHtml=r=>marketRowHtml(r);
+ // Most rows share one data date; a row only shows its own date when it differs.
+ const dates=shown.map(r=>r.m?.date).filter(Boolean),common=dates.sort((a,b)=>dates.filter(x=>x===b).length-dates.filter(x=>x===a).length)[0];
+ const rowsHtml=r=>marketRowHtml(r,common);
  let list;
  if(marketGroup==='all'&&order.length>1)list=order.map(g=>{const rs=shown.filter(r=>r.group===g);return rs.length?`<h3 class="watch-group-title">${safeText(g)}<span>${rs.filter(r=>!r.hidden).length}</span></h3>${rs.map(rowsHtml).join('')}`:'';}).join('');
  else list=shown.map(rowsHtml).join('');
- return `<div class="card market-list-card"><div class="section-heading"><h2>觀察標的<span class="tag">${visible.length} 檔</span><details class="term-tip"><summary aria-label="位階是什麼">ⓘ</summary><p>位階＝現價在近一年最高價與最低價之間的位置：0 是最低、100 是最高。乖離＝現價離長期均線多遠。</p></details></h2>
-  <div class="watch-actions"><button class="btn" onclick="toggleWatchAdd()" aria-expanded="${marketAddOpen}">＋ 新增標的</button><label class="market-sort">排序 <select id="marketSort" onchange="marketSort=this.value;renderMarketPage()"><option value="position">位階低→高</option><option value="bias200">MA200 乖離低→高</option><option value="code">代號</option></select></label><button class="btn" onclick="toggleWatchGroups()" aria-expanded="${marketGroupsOpen}">管理分組</button></div></div>
+ return `<div class="card market-items-card market-list-card"><div class="section-heading"><h2>觀察標的<span class="tag">${visible.length} 檔</span>${watchTipHtml()}</h2>
+  <div class="watch-actions">${itemsViewHtml('list')}<button class="btn" onclick="toggleWatchAdd()" aria-expanded="${marketAddOpen}">＋ 新增標的</button><label class="market-sort">排序 <select id="marketSort" onchange="marketSort=this.value;renderMarketPage()"><option value="position">位階低→高</option><option value="bias200">MA200 乖離低→高</option><option value="code">代號</option></select></label><button class="btn" onclick="toggleWatchGroups()" aria-expanded="${marketGroupsOpen}">管理分組</button></div></div>
   ${order.length>1?`<div class="seg watch-chips" role="tablist" aria-label="分組">${chips.map(([k,label,n])=>`<button role="tab" class="${marketGroup===k?'on':''}" aria-selected="${marketGroup===k}" data-group="${safeText(k)}" onclick="setMarketGroup(this.dataset.group)">${safeText(label)} <span>${n}</span></button>`).join('')}</div>`:''}
   ${marketAddOpen?watchAddHtml(order):''}${marketGroupsOpen?watchGroupsHtml():''}
   ${marketWatchNote?`<p class="status-note" role="status">${safeText(marketWatchNote)}</p>`:''}
   <div class="market-list">${list||'<p class="muted">沒有可觀察的標的。現金與貸款不列入；按「＋ 新增標的」加入想觀察的代號。</p>'}</div>
-  ${hiddenN?`<button class="text-btn watch-hidden-toggle" onclick="marketShowHidden=!marketShowHidden;renderMarketPage()">${marketShowHidden?'收起已隱藏':'顯示已隱藏'}（${hiddenN}）</button>`:''}
-  <p class="muted market-legend">位階＝收盤價在近 ${marketSettings.position.lookback} 日高低區間的位置（0 最低、100 最高），使用收盤價與還原權值價，會和看盤軟體的盤中高低點不同。分級門檻 ${marketSettings.position.bands.join('／')}。隱藏的標的仍會抓資料，只是不顯示、不計入上方檔數。標籤僅供參考，不修改持倉或策略。</p></div>`;
+  ${hiddenN?`<button class="text-btn watch-hidden-toggle" onclick="marketShowHidden=!marketShowHidden;renderMarketPage()">${marketShowHidden?'收起已隱藏':'顯示已隱藏'}（${hiddenN}）</button>`:''}</div>`;
+}
+// One ⓘ for both views; the long legend used to sit under the list and the heatmap.
+function watchTipHtml(){
+ const s=marketSettings;
+ return `<details class="term-tip"><summary aria-label="位階是什麼">ⓘ</summary><p>位階＝收盤價在近 ${s.position.lookback} 日高低區間的位置：0 是最低、100 是最高（用收盤價與還原權值價，會和看盤軟體的盤中高低點不同）；分級門檻 ${s.position.bands.join('／')}。乖離＝現價離長期均線多遠。熱力圖顏色＝位階；分組位階以持有市值加權（沒有持有就取平均）；權重＝占股票市值比例。隱藏的標的仍會抓資料。大盤、美股指數與 VIX 只用在溫度，不列在這裡。標籤僅供參考，不修改持倉或策略。</p></details>`;
 }
 function sortMarketRows(rows){
  const code=(a,b)=>a.item.code.localeCompare(b.item.code,'zh-TW',{numeric:true});
  const val=r=>marketSort==='bias200'?r.m?.bias200:marketSort==='code'?0:r.m?.position;
  return rows.sort((a,b)=>{const av=val(a),bv=val(b);if(av==null||bv==null)return av==null?(bv==null?code(a,b):1):-1;return marketSort==='code'?code(a,b):(av-bv)||code(a,b);});
 }
-function marketRowHtml(r){
+// Price with sensible digits: data from Yahoo often carries long float tails.
+const closeText=v=>!Number.isFinite(v)?'—':Math.abs(v)>=100?v.toLocaleString('zh-TW',{maximumFractionDigits:1}):v.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+function marketRowHtml(r,commonDate){
  const {item,h,m,labels,error}=r,menu=rowMenuHtml(r),hid=r.hidden?' is-hidden':'';
- const sourceName={holding:'持倉',index:item.code===marketSettings.indexCode?'大盤':'指數',extra:'自選'}[item.source];
- const name=`<div class="market-name"><b>${safeText(item.code)}</b><span>${safeText(item.name||'')}</span><small>${sourceName}${r.hidden?' · 已隱藏':''}${h?.source==='twse'?' · 證交所':''}</small></div>`;
+ const marks=[item.source==='extra'?'自選':'',r.hidden?'已隱藏':'',h?.source==='twse'?'證交所':''].filter(Boolean).map(t=>`<small>${t}</small>`).join('');
+ const name=`<div class="market-name"><b>${safeText(item.code)}</b><span>${safeText(item.name||'')}</span>${marks}</div>`;
  if(!m||m.position==null){
   const why=!h?(error||'尚無資料'):(m?`資料不足（${m.days}／${MarketCore.MIN_HISTORY} 日）`:'尚無有效價格')+(error?`；本次更新失敗：${error}`:'');
   return `<div class="market-row is-empty${hid}" data-code="${safeText(item.code)}">${name}<div class="market-missing">${safeText(why)}</div>${menu}</div>`;
  }
  const pos=Math.max(0,Math.min(100,m.position));
  const tags=labels.map(l=>`<span class="market-label is-${l.key}">${l.name}</span>`).join('');
+ const note=[m.date&&m.date!==commonDate?marketDate(m.date):'',error?'本次更新失敗':''].filter(Boolean).join(' · ');
  return `<div class="market-row${hid}" data-code="${safeText(item.code)}">${name}
   <div class="market-pos"><div class="pos-bar" role="img" aria-label="位階 ${pos.toFixed(0)}，${m.band.name}"><i style="left:${pos}%"></i></div><div class="pos-value"><b>${pos.toFixed(0)}</b><span class="band-${m.band.index}">${m.band.name}</span></div></div>
   <div class="market-bias"><span>MA100 <b>${signed(m.bias100)}</b></span><span>MA200 <b>${signed(m.bias200)}</b></span></div>
-  <div class="market-tags">${tags||'<span class="market-label">—</span>'}</div>
-  <div class="market-close">收盤 ${safeText(String(m.close))}<small>${marketDate(m.date)}${error?' · 本次更新失敗':''}</small></div>${menu}
+  <div class="market-tags">${tags}</div>
+  <div class="market-close" title="收盤 ${safeText(String(m.close))}・${marketDate(m.date)}">${closeText(m.close)}${note?`<small>${safeText(note)}</small>`:''}</div>${menu}
  </div>`;
 }
 /* ---------- P3: group heatmap and US zone ---------- */
@@ -184,29 +193,42 @@ function heatmapHtml(rows){
  const order=MarketCore.groupOrder(rows.map(r=>r.item),marketSettings,data);
  const groups=MarketCore.heatmap(rows.map(r=>({code:r.item.code,name:r.item.name,group:r.group,position:r.m?.position??null,hidden:r.hidden})),data,order);
  if(!groups.length||!rows.some(r=>r.m?.position!=null))return '';
+ const visible=rows.filter(r=>!r.hidden).length;
  const pct=n=>n>=0.05?n.toFixed(1)+'%':'';
  const tile=i=>{const g=marketHeatSize==='weight'?Math.max(i.weight,1.5):1,c=safeText(i.code),pos=i.position==null?'—':Math.round(Math.max(0,Math.min(100,i.position)));
   return `<button class="heat-tile heat-${heatBand(i.position)}" style="flex-grow:${g.toFixed(2)}" data-code="${c}" onclick="focusMarketRow(this.dataset.code)" title="${c}${i.name?' '+safeText(i.name):''}・位階 ${pos}${i.weight?'・權重 '+i.weight.toFixed(1)+'%':''}"><b>${c}</b><span>${pos}</span></button>`;};
  const body=groups.map(g=>`<section class="heat-group"><h3><span>${safeText(g.name)}</span><small>${g.count} 檔${g.position!=null?`・位階 <b class="band-${heatBand(g.position)}">${Math.round(g.position)}</b>`:''}${g.weight>=0.05?`・權重 ${pct(g.weight)}`:''}</small></h3><div class="heat-tiles">${g.items.map(tile).join('')}</div></section>`).join('');
- return `<div class="card market-heat-card"><div class="section-heading"><h2>分組熱力圖</h2><div class="seg heat-size" role="group" aria-label="格子大小"><button class="${marketHeatSize==='weight'?'on':''}" aria-pressed="${marketHeatSize==='weight'}" onclick="setHeatSize('weight')">依權重</button><button class="${marketHeatSize==='equal'?'on':''}" aria-pressed="${marketHeatSize==='equal'}" onclick="setHeatSize('equal')">等大</button></div></div>
+ return `<div class="card market-items-card market-heat-card"><div class="section-heading"><h2>觀察標的<span class="tag">${visible} 檔</span>${watchTipHtml()}</h2><div class="watch-actions">${itemsViewHtml('heat')}<div class="seg heat-size" role="group" aria-label="格子大小"><button class="${marketHeatSize==='weight'?'on':''}" aria-pressed="${marketHeatSize==='weight'}" onclick="setHeatSize('weight')">依權重</button><button class="${marketHeatSize==='equal'?'on':''}" aria-pressed="${marketHeatSize==='equal'}" onclick="setHeatSize('equal')">等大</button></div><button class="btn" onclick="toggleWatchAdd()">＋ 新增標的</button></div></div>
   <div class="heat-groups">${body}</div>
-  <p class="muted heat-legend"><span class="heat-keys"><span><i class="heat-key heat-0"></i>低檔</span><span><i class="heat-key heat-2"></i>中性</span><span><i class="heat-key heat-4"></i>過熱</span></span><span>顏色＝位階；分組位階以持有市值加權（沒有持有就取平均）；權重＝占股票市值比例。點格子跳到下方該檔。</span></p></div>`;
+  <p class="muted heat-legend"><span class="heat-keys"><span><i class="heat-key heat-0"></i>低檔</span><span><i class="heat-key heat-2"></i>中性</span><span><i class="heat-key heat-4"></i>過熱</span></span><span>點格子看該檔</span></p></div>`;
 }
 function focusMarketRow(code){
- marketGroup='all';renderMarketPage();
+ marketGroup='all';setMarketPref(MARKET_ITEMS_KEY,marketItemsView='list');renderMarketPage();
  const el=[...document.querySelectorAll('.market-list-card .market-row')].find(x=>x.dataset.code===code);
  if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('is-flash');setTimeout(()=>el.classList.remove('is-flash'),1600);}
 }
-// US zone: temperature only. The US rows already appear under the 美股 group below, so no second list.
-function usZoneHtml(){
- const u=marketSettings.us||{};if(!u.indexCode&&!u.vixCode)return '';
- const t=MarketCore.usTemperature(marketCache,marketSettings);
+/* ---------- Views (2026-12-09): 溫度｜標的, overview tiles, heatmap｜list ----------
+   Remembered per device. Indices (大盤、美股指數、VIX) feed the temperatures only, so they are not listed as items. */
+const MARKET_VIEW_KEY='portfolio_market_view',MARKET_OVERVIEW_KEY='portfolio_market_overview',MARKET_ITEMS_KEY='portfolio_market_items_view';
+function readMarketPref(key,allowed,fallback){try{const v=localStorage.getItem(key);return allowed.includes(v)?v:fallback;}catch{return fallback;}}
+function setMarketPref(key,value){try{localStorage.setItem(key,value);}catch{}}
+let marketView=readMarketPref(MARKET_VIEW_KEY,['temp','items'],'temp'),marketOverview=readMarketPref(MARKET_OVERVIEW_KEY,['risk','alloc','us'],'alloc'),marketItemsView=readMarketPref(MARKET_ITEMS_KEY,['heat','list'],'heat');
+function setMarketView(v){setMarketPref(MARKET_VIEW_KEY,marketView=v==='items'?'items':'temp');renderMarketPage();}
+function setMarketOverview(k){setMarketPref(MARKET_OVERVIEW_KEY,marketOverview=k);renderMarketPage();}
+function setMarketItemsView(v){setMarketPref(MARKET_ITEMS_KEY,marketItemsView=v==='list'?'list':'heat');renderMarketPage();}
+function itemRows(){return marketRows().filter(r=>r.item.source!=='index');}
+function itemsViewHtml(v){return `<div class="seg items-view" role="group" aria-label="標的檢視"><button class="${v==='heat'?'on':''}" aria-pressed="${v==='heat'}" onclick="setMarketItemsView('heat')">熱力圖</button><button class="${v==='list'?'on':''}" aria-pressed="${v==='list'}" onclick="setMarketItemsView('list')">清單</button></div>`;}
+function itemsCardHtml(){
+ const rows=itemRows();
+ return (marketItemsView==='heat'&&!marketAddOpen&&!marketGroupsOpen&&heatmapHtml(rows))||watchListHtml(rows);
+}
+function usDetailHtml(t){
+ const u=marketSettings.us||{};
  const part=(name,p,extra)=>`<div class="temp-part${p?'':' is-missing'}"><span>${name}</span><div class="temp-part-bar"><i style="width:${p?Math.max(2,p.value):0}%"></i></div><b>${p?p.value.toFixed(0):'—'}</b><small>${p?'權重 '+p.weight+'%'+(extra||''):'未計入'}</small></div>`;
- const head=`<div class="section-heading"><h2>美股溫度</h2><button class="icon-action" title="美股溫度設定" aria-label="美股溫度設定" onclick="openMarketSettings('marketWatchBlock')">${SLIDERS_ICON}</button></div>`;
- const body=t.value==null?`<p class="muted">指數或 VIX 的資料還不夠（需要約 ${MarketCore.MIN_HISTORY} 個交易日）。按「讀取最新資料」後再看。</p>`
-  :`<div class="temp-main us-temp"><div class="temp-value us-level-${t.level.index}"><b>${t.value.toFixed(0)}</b><span>${t.level.name}</span></div><div class="us-parts">${part('指數位階 '+safeText(u.indexCode||''),t.parts.index)}${part('VIX（反向）',t.parts.vix,t.parts.vix?`・VIX 百分位 ${t.parts.vix.raw.toFixed(0)}`:'')}</div></div>
-  ${t.missing.length||t.short?`<p class="temp-notes">${[t.missing.length?'缺 '+t.missing.map(k=>k==='index'?'指數位階':'VIX').join('、'):'',t.short?'VIX 資料未滿一年，以較短期間計算':''].filter(Boolean).join('・')}</p>`:''}`;
- return `<div class="card market-us-card">${head}${body}<p class="muted">指數位階 60%＋VIX 百分位反向 40%（VIX 越高越冷）。只供參考，不影響上方台股溫度與再平衡${isMarketGuest()?'。':'；美股標的請看下方觀察標的的分組。'}</p></div>`;
+ const head=`<div class="ov-detail-head"><h3>美股溫度・兩項</h3><button class="icon-action" title="美股溫度設定" aria-label="美股溫度設定" onclick="openMarketSettings('marketWatchBlock')">${SLIDERS_ICON}</button></div>`;
+ if(t.value==null)return `${head}<p class="muted">指數或 VIX 的資料還不夠（需要約 ${MarketCore.MIN_HISTORY} 個交易日）。按「讀取最新資料」後再看。</p>`;
+ const notes=[t.missing.length?'缺 '+t.missing.map(k=>k==='index'?'指數位階':'VIX').join('、'):'',t.short?'VIX 資料未滿一年，以較短期間計算':''].filter(Boolean);
+ return `${head}<div class="us-parts">${part('指數位階 '+safeText(u.indexCode||''),t.parts.index)}${part('VIX（反向）',t.parts.vix,t.parts.vix?`・VIX 百分位 ${t.parts.vix.raw.toFixed(0)}`:'')}</div>${notes.length?`<p class="temp-notes">${notes.join('・')}</p>`:''}<p class="muted ov-line">指數位階 60%＋VIX 百分位反向 40%（VIX 越高越冷）；只供參考，不影響風控溫度與再平衡。</p>`;
 }
 /* ---------- Risk temperature and rebalance (P2) ---------- */
 const SLIDERS_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>';
@@ -246,21 +268,35 @@ function rebalanceHtml(t){
   <details class="temp-cash-list"><summary>計入的現金帳戶（${picked}／${split.cashRows.length}）・禁買令 ${ntd(floor)}</summary>${cashList||'<p class="muted">持倉中沒有現金類別。</p>'}<p class="muted">只勾選願意拿來投資的帳戶。禁買令金額在設定頁修改。</p></details>
  </div>`;
 }
-function temperatureCardHtml(){
- const s=marketSettings,t=MarketCore.marketTemperature(marketCache,s),steps=s.temperature.steps;
+// 風控溫度 details inside the overview card: scale, notes, four parts and the explanation.
+function riskDetailHtml(t,ok){
+ const s=marketSettings,steps=s.temperature.steps;
  const help=`<p class="muted temp-help" id="tempHelp" ${marketHelpOpen?'':'hidden'}>四項指標各自換算成「在自己近 ${s.temperature.window} 個交易日中的百分位」，再依權重加權平均：大盤位階、外資動向（現貨 20 日累計＋期貨未平倉）、融資 20 日變化、成交量比。缺資料的項目權重會分給其他項。回測顯示偏冷（低溫）多出現在回檔低點附近；過熱常持續很久，所以預設只暫停加碼、不大幅減碼。持股比例以「股票市值 ÷（股票＋計入現金）」計算；這裡的「持股」包含債券類持倉，貸款不計。禁買令＝加碼後至少要保留的現金，用來保護緊急預備金，在設定頁修改。區間與門檻都依你的設定計算，僅供參考，不是投資建議，也不會修改持倉。</p>`;
- const head=`<div class="section-heading"><h2>風控溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${marketHelpOpen}" aria-controls="tempHelp" onclick="toggleMarketHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h2><button class="icon-action" title="溫度與再平衡設定" aria-label="溫度與再平衡設定" onclick="openMarketSettings('marketTempBlock')">${SLIDERS_ICON}</button></div>`;
- if(!marketCache?.market||t.value==null)return `<div class="card market-temp-card">${head}${help}<p class="muted">${marketCache?.market?'大盤資料不足，暫時無法計算溫度。':'尚未取得大盤資料。按「讀取最新資料」，或等服務排程更新。'}</p></div>`;
+ const head=`<div class="ov-detail-head"><h3>風控溫度・四項指標<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${marketHelpOpen}" aria-controls="tempHelp" onclick="toggleMarketHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h3></div>`;
+ if(!ok)return `${head}${help}<p class="muted">${marketCache?.market?'大盤資料不足，暫時無法計算溫度。':'尚未取得大盤資料。按「讀取最新資料」，或等服務排程更新。'}</p>`;
  const notes=[];
  if(t.missing.length)notes.push('缺 '+t.missing.map(k=>MarketCore.TEMP_NAMES[k]).join('、')+(t.missing.includes('index')&&!s.indexCode?'（設定頁填大盤代號）':''));
  if(t.short)notes.push(`資料未滿 ${s.temperature.window} 日，以較短期間計算`);
  if(t.pending>0)notes.push(`服務回補中，尚缺 ${t.pending} 天`);
  const parts=MarketCore.TEMP_KEYS.map(k=>{const p=t.parts[k],u=t.used.find(x=>x.key===k);return `<div class="temp-part${p?'':' is-missing'}"><span>${MarketCore.TEMP_NAMES[k]}</span><div class="temp-part-bar"><i style="width:${p?Math.max(2,p.value):0}%"></i></div><b>${p?p.value.toFixed(0):'—'}</b><small>${u?'權重 '+u.weight.toFixed(0)+'%':'未計入'}${p?.partial?'・僅一項':''}</small></div>`;}).join('');
- return `<div class="card market-temp-card">${head}${help}
-  <div class="temp-main"><div class="temp-value is-${t.step.mode}"><b>${t.value.toFixed(0)}</b><span>${MODE_TEXT[t.step.mode]}</span></div><div class="temp-gauge">${tempScaleHtml(t,steps)}</div></div>
-  ${notes.length?`<p class="temp-notes">${notes.map(safeText).join('・')}</p>`:''}
-  <details class="temp-parts"><summary>四項指標</summary>${parts}</details>
-  ${rebalanceHtml(t)}
+ return `${head}${help}<div class="temp-gauge">${tempScaleHtml(t,steps)}</div>${notes.length?`<p class="temp-notes">${notes.map(safeText).join('・')}</p>`:''}<div class="temp-parts">${parts}</div>`;
+}
+// One card for the three temperatures: tiles on top, the open tile's details, then the rebalance (driven by 風控溫度 only).
+function overviewCardHtml(){
+ const s=marketSettings,t=MarketCore.marketTemperature(marketCache,s),u=s.us||{},hasUs=!!(u.indexCode||u.vixCode);
+ const us=hasUs?MarketCore.usTemperature(marketCache,s):null,ar=typeof allocResult==='function'?allocResult():null;
+ const ok=!!(marketCache?.market&&t.value!=null);
+ let open=marketOverview;if(open==='us'&&!hasUs)open='alloc';if(open==='alloc'&&!ar)open='risk';
+ const tile=(k,label,value,sub,cls,pos)=>`<button type="button" class="ov-tile${open===k?' is-on':''}" data-tile="${k}" aria-pressed="${open===k}" onclick="setMarketOverview('${k}')"><small>${label}</small><b class="${k==='risk'?'temp-value':''}">${value}</b><span class="${cls}">${sub}</span><span class="ov-mini" aria-hidden="true">${pos==null?'':`<i style="left:${Math.max(0,Math.min(100,pos))}%"></i>`}</span></button>`;
+ const avg=ar&&!ar.missing.length?(100-ar.holding)*2:null;
+ const tiles=tile('risk','風控溫度',ok?t.value.toFixed(0):'—',ok?MODE_TEXT[t.step.mode]:'資料不足','is-'+(ok?t.step.mode:'none'),ok?t.value:null)
+  +(ar?tile('alloc','持股溫度',ar.holding==null?'—':ar.holding.toFixed(1)+'<i>%</i>',ar.band?`級距 ${ar.band.equity[0]}–${ar.band.equity[1]}%`:'資料不足','is-gold',avg):'')
+  +(hasUs?tile('us','美股溫度',us.value==null?'—':us.value.toFixed(0),us.value==null?'資料不足':us.level.name,'us-level-'+(us.level?.index??'none'),us.value):'');
+ const detail=open==='risk'?riskDetailHtml(t,ok):open==='alloc'?allocDetailHtml():usDetailHtml(us);
+ return `<div class="card market-temp-card market-overview"><div class="section-heading"><h2>溫度總覽</h2><button class="icon-action" title="溫度與再平衡設定" aria-label="溫度與再平衡設定" onclick="openMarketSettings('marketTempBlock')">${SLIDERS_ICON}</button></div>
+  <div class="ov-tiles" style="--ov-n:${1+(ar?1:0)+(hasUs?1:0)}">${tiles}</div>
+  <div class="ov-detail" data-open="${open}">${detail}</div>
+  ${ok?rebalanceHtml(t):''}
  </div>`;
 }
 function toggleMarketCash(id,on){
@@ -275,15 +311,16 @@ function toggleMarketCash(id,on){
 function renderMarketPage(){
  const el=document.getElementById('marketBody');if(!el)return;
  if(!marketConnection&&!marketCache){
-  el.innerHTML=`<div class="card market-empty"><h2>市場觀測</h2><p>依持倉自動建立觀察清單，顯示近 250 日位階、均線乖離與價值區／升溫區標籤。需要連上市場資料服務：自己部署一個，或用家人給你的連線碼（只看大盤溫度與建議持股比例）。</p><button class="btn primary" onclick="focusSetting('marketPanel')">設定市場資料來源</button></div>`+(typeof allocCardHtml==='function'?allocCardHtml():'');return;
+  el.innerHTML=`<div class="card market-empty"><h2>市場觀測</h2><p>依持倉自動建立觀察清單，顯示近 250 日位階、均線乖離與價值區／升溫區標籤。需要連上市場資料服務：自己部署一個，或用家人給你的連線碼（只看大盤溫度與建議持股比例）。</p><button class="btn primary" onclick="focusSetting('marketPanel')">設定市場資料來源</button></div>`+overviewCardHtml();return;
  }
+ const guest=isMarketGuest(),view=guest?'temp':marketView;
  const stale=MarketCore.isStale(marketCache?.updatedAt),failed=(marketCache?.errors||[]).length;
  const status=marketCache?.updatedAt?`價格更新 ${new Date(marketCache.updatedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}`:'尚未取得資料';
  const mdate=MarketCore.marketTemperature(marketCache,marketSettings).dataDate;
- el.innerHTML=`<div class="market-toolbar"><p class="market-status">${safeText(status)}${mdate?`<span class="market-sep">・</span>大盤資料至 ${marketDate(mdate)}`:''}${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}</p>
-  <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button>${isMarketGuest()?`<button class="btn" onclick="openMarketSettings()">設定</button>`:`<details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details>`}</div>
-  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+(typeof allocCardHtml==='function'?allocCardHtml():'')+(isMarketGuest()?usZoneHtml()+guestNoteHtml():heatmapHtml(marketRows())+usZoneHtml()+`
- `+watchListHtml());
+ const views=guest?'':`<div class="seg market-views" role="tablist" aria-label="市場檢視"><button role="tab" class="${view==='temp'?'on':''}" aria-selected="${view==='temp'}" onclick="setMarketView('temp')">溫度</button><button role="tab" class="${view==='items'?'on':''}" aria-selected="${view==='items'}" onclick="setMarketView('items')">標的</button></div>`;
+ el.innerHTML=`<div class="market-toolbar">${views}<p class="market-status">${safeText(status)}${mdate?`<span class="market-sep">・</span>大盤資料至 ${marketDate(mdate)}`:''}${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}</p>
+  <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button>${guest?`<button class="btn" onclick="openMarketSettings()">設定</button>`:`<details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details>`}</div>
+  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+(view==='items'?itemsCardHtml():overviewCardHtml()+(guest?guestNoteHtml():''));
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
 }
 /* ---------- Settings panel ---------- */
@@ -391,7 +428,7 @@ function marketDotHtml(code){
  const b=MarketCore.band(m.position,marketSettings.position.bands),p=Math.round(m.position),c=safeText(code);
  return `<span class="pos-dot heat-${b.index}" title="位階 ${p}・${b.name}（點一下看市場）" aria-label="位階 ${p}，${b.name}" data-code="${c}" onclick="event.stopPropagation();openMarketRow(this.dataset.code)"></span>`;
 }
-function openMarketRow(code){setTab('market');focusMarketRow(code);}
+function openMarketRow(code){setMarketPref(MARKET_VIEW_KEY,marketView='items');setTab('market');focusMarketRow(code);}
 function refreshHoldingDots(){if(typeof renderTable==='function'&&typeof isLive==='function'&&isLive())renderTable();}
 renderMarketSettings();renderMarketPage();refreshHoldingDots();
 

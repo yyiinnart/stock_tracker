@@ -19,10 +19,10 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
 const context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('https://**/*',r=>r.abort());
 await context.addInitScript(([seed,c])=>{if(!localStorage.getItem('portfolioDemo_v3')){localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));localStorage.setItem('portfolio_market_cache',JSON.stringify(c));}},[fixture,cache]);
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());await page.goto(url);
-await page.evaluate(()=>setTab('market'));await page.waitForTimeout(300);
+await page.evaluate(()=>{setTab('market');setMarketItemsView('heat');setMarketView('items');});await page.waitForTimeout(300);
 // Heatmap: groups in watchlist order, weights from holdings (cash excluded), colours by position band.
 const heat=page.locator('.market-heat-card');assert.equal(await heat.count(),1);
-assert.deepEqual(await heat.locator('.heat-group h3 > span').allInnerTexts(),['台股','美股','大盤','自選']);
+assert.deepEqual(await heat.locator('.heat-group h3 > span').allInnerTexts(),['台股','美股','自選'],'indices feed the temperatures and are not listed as items');
 assert.match(await heat.locator('.heat-group').first().innerText(),/2 檔・位階 \d+・權重 \d+\.\d%/);
 assert.match(await heat.locator('.heat-tile[data-code="AAA"]').getAttribute('class'),/heat-4/);
 assert.match(await heat.locator('.heat-tile[data-code="1234"]').getAttribute('class'),/heat-0/);
@@ -34,18 +34,19 @@ assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_market_heat
 await page.evaluate(()=>setMarketGroup('美股'));
 await page.locator('.market-heat-card .heat-tile[data-code="1234"]').click();
 assert.equal(await page.evaluate(()=>marketGroup),'all');assert.equal(await page.locator('.market-list-card .market-row.is-flash[data-code="1234"]').count(),1);
-// US temperature: hidden until codes are set; never repeats the US rows (they stay in the watchlist).
-let us=page.locator('.market-us-card');assert.equal(await us.count(),0);
+// US temperature: a tile in the overview, only once codes are set; VIX never shows up as an item.
+await page.evaluate(()=>setMarketView('temp'));let us=page.locator('.ov-tile[data-tile=us]');assert.equal(await us.count(),0);
 await page.evaluate(()=>openMarketSettings('marketWatchBlock'));
 await page.locator('#ms_us_index').fill('usx');await page.locator('#ms_us_vix').fill('^vix');
 await page.locator('#marketWatchBlock').getByRole('button',{name:'儲存門檻',exact:true}).click();
 assert.deepEqual(await page.evaluate(()=>marketSettings.us),{indexCode:'USX',vixCode:'^VIX'});
 assert.equal(await page.evaluate(()=>MarketCore.watchlist(data,marketSettings).some(i=>i.code==='^VIX')),true,'VIX joins the service watchlist');
-await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);us=page.locator('.market-us-card');
-assert.match(await us.locator('.temp-value').innerText(),/\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);assert.match(await us.innerText(),/VIX 百分位/);assert.equal(await us.locator('.market-row').count(),0,'no duplicate rows');
-assert.equal(await heat.locator('.heat-group h3 > span',{hasText:'美股大盤'}).count(),1,'VIX appears under 美股大盤');
+await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);us=page.locator('.ov-tile[data-tile=us]');
+assert.match(await us.innerText(),/美股溫度\s*\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);await us.click();assert.match(await page.locator('.ov-detail').innerText(),/VIX 百分位/);assert.equal(await page.locator('.market-overview .market-row').count(),0,'no rows in the overview');
+await page.evaluate(()=>setMarketView('items'));assert.equal(await page.locator('.heat-tile[data-code="^VIX"]').count(),0,'VIX is not an item');assert.equal(await page.locator('.heat-group h3 > span',{hasText:'美股大盤'}).count(),0);
 // Settings and heat size survive reload; no overflow on a phone.
-await page.reload();await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);
+await page.reload();await page.evaluate(()=>{setTab('market');setMarketItemsView('heat');});await page.waitForTimeout(200);
+assert.equal(await page.locator('.market-views button.on').innerText(),'標的','the last view is remembered');
 assert.deepEqual(await page.evaluate(()=>marketSettings.us),{indexCode:'USX',vixCode:'^VIX'});assert.equal(await page.locator('.heat-size button.on').innerText(),'等大');
 await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no horizontal overflow at 390');

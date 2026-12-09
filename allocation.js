@@ -1,4 +1,4 @@
-/* 持股溫度 (market tab card + settings block), 2026-12-09.
+/* 持股溫度 (details in the market overview card + settings block), 2026-12-09.
    Parameters and the calibration log live in market.alloc, so they follow local save, JSON backup and sync.
    Pasted TWSE data, the chosen date and manual overrides stay in this browser only. */
 const ALLOC_LOCAL_KEY='portfolio_alloc_local';
@@ -62,18 +62,18 @@ function allocGaugesHtml(r){
 function allocHelpHtml(p){
  return `<div class="muted alloc-help" id="allocHelp" ${allocHelpOpen?'':'hidden'}><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：加權指數今日收盤在近 ${p.posDays} 個交易日（含今日）收盤高低之間的位置。量能：${p.volK} ×（當日成交金額 ÷ 近 ${p.volDays} 日平均，含今日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'尚未校準，用固定值'}。散戶、外資目前是固定值。</p><p>這是依外部 app 讀數反推的近似值；盤中讀數和收盤資料比對會有落差。只供參考，不是投資建議。</p></div>`;
 }
-function allocCardHtml(){
+// The 持股溫度 details shown inside the market overview card (2026-12-09 layout).
+function allocDetailHtml(){
  const r=allocResult(),p=r.params,alloc=allocSettings(),st=AllocCore.stats(alloc.log);
- const head=`<div class="section-heading"><h2>持股溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${allocHelpOpen}" aria-controls="allocHelp" onclick="allocToggleHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h2><button class="icon-action" title="持股溫度參數" aria-label="持股溫度參數" onclick="openMarketSettings('allocBlock')">${typeof SLIDERS_ICON==='string'?SLIDERS_ICON:'⚙'}</button></div>`;
+ const head=`<div class="ov-detail-head"><h3>持股溫度・五項<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${allocHelpOpen}" aria-controls="allocHelp" onclick="allocToggleHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h3><button class="icon-action" title="持股溫度參數" aria-label="持股溫度參數" onclick="openMarketSettings('allocBlock')">${typeof SLIDERS_ICON==='string'?SLIDERS_ICON:'⚙'}</button></div>`;
  const notes=[];
  if(r.missing.length)notes.push('缺 '+r.missing.map(k=>AllocCore.NAMES[k]).join('、')+'：讀取市場資料，或在「計算資料」貼上證交所資料');
  if(r.date&&r.latest&&r.date!==r.latest)notes.push(`使用指定日期 ${allocMD(r.date)}`);
  if(r.date&&allocLocal.ov[r.date])notes.push('含手動值');
  const avg=r.missing.length?null:AllocCore.KEYS.reduce((a,k)=>a+r.values[k],0)/5;
- return `<div class="card alloc-card" id="allocCard">${head}${allocHelpHtml(p)}
+ return `<div class="alloc-detail" id="allocCard">${head}${allocHelpHtml(p)}
   <div class="alloc-main"><div class="alloc-dial">${allocRingSvg(r.holding)}<div class="alloc-dial-text"><small>建議持股</small><b>${allocF1(r.holding)}<i>%</i></b><span>${r.band?`級距 ${r.band.equity[0]}–${r.band.equity[1]}%`:'資料不足'}</span></div></div>
-   <dl class="alloc-facts"><div><dt>資料日期</dt><dd>${allocMD(r.date)}</dd></div><div><dt>溫度平均</dt><dd>${allocF1(avg)}</dd></div><div><dt>校準紀錄</dt><dd>${st.n?`${st.n} 筆・平均誤差 ${allocF1(st.holdingMae)}`:'尚無'}</dd></div></dl></div>
-  ${allocGaugesHtml(r)}
+   <div class="alloc-side"><dl class="alloc-facts"><div><dt>資料日期</dt><dd>${allocMD(r.date)}</dd></div><div><dt>溫度平均</dt><dd>${allocF1(avg)}</dd></div><div><dt>校準紀錄</dt><dd>${st.n?`${st.n} 筆・平均誤差 ${allocF1(st.holdingMae)}`:'尚無'}</dd></div></dl>${allocGaugesHtml(r)}</div></div>
   ${notes.length?`<p class="temp-notes">${notes.map(safeText).join('・')}</p>`:''}
   ${allocMessage?`<p class="status-note alloc-message" role="status">${safeText(allocMessage)}</p>`:''}
   ${allocDataHtml(r)}
