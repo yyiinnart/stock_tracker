@@ -85,15 +85,15 @@ function allocHelpHtml(p){
 // The 持股溫度 details shown inside the market overview card (2026-12-09 layout).
 function allocDetailHtml(){
  const r=allocResult(),p=r.params,alloc=allocSettings(),st=AllocCore.stats(alloc.log);
- const head=`<div class="ov-detail-head"><h3>持股溫度・五項<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${allocHelpOpen}" aria-controls="allocHelp" onclick="allocToggleHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h3><button class="icon-action" title="持股溫度參數" aria-label="持股溫度參數" onclick="openMarketSettings('allocBlock')">${typeof SLIDERS_ICON==='string'?SLIDERS_ICON:'⚙'}</button></div>`;
+ const head=`<div class="ov-detail-head"><h3>五項溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${allocHelpOpen}" aria-controls="allocHelp" onclick="allocToggleHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h3></div>`;
  const notes=[];
  if(r.missing.length)notes.push('缺 '+r.missing.map(k=>AllocCore.NAMES[k]).join('、')+'：讀取市場資料，或在「計算資料」貼上證交所資料');
  if(r.date&&r.latest&&r.date!==r.latest)notes.push(`使用指定日期 ${allocMD(r.date)}`);
  if(r.date&&allocLocal.ov[r.date])notes.push('含手動值');
  const avg=r.missing.length?null:AllocCore.KEYS.reduce((a,k)=>a+r.values[k],0)/5;
  return `<div class="alloc-detail" id="allocCard">${head}${allocHelpHtml(p)}
-  <div class="alloc-main"><div class="alloc-dial">${allocRingSvg(r.holding)}<div class="alloc-dial-text"><small>建議持股</small><b>${allocF1(r.holding)}<i>%</i></b><span>${r.band?`級距 ${r.band.equity[0]}–${r.band.equity[1]}%`:'資料不足'}</span></div></div>
-   <div class="alloc-side"><dl class="alloc-facts"><div><dt>資料日期</dt><dd>${allocMD(r.date)}</dd></div><div><dt>溫度平均</dt><dd>${allocF1(avg)}</dd></div><div><dt>校準紀錄</dt><dd>${st.n?`${st.n} 筆・平均誤差 ${allocF1(st.holdingMae)}`:'尚無'}</dd></div></dl>${allocGaugesHtml(r)}</div></div>
+  <div class="alloc-main"><div class="alloc-dial">${allocRingSvg(r.holding)}<div class="alloc-dial-text"><small>建議持股</small><b>${allocF1(r.holding)}<i>%</i></b><span>${avg==null?'資料不足':'溫度平均 '+allocF1(avg)}</span></div></div>
+   <div class="alloc-side"><dl class="alloc-facts"><div><dt>資料日期</dt><dd>${allocMD(r.date)}</dd></div><div><dt>校準紀錄</dt><dd>${st.n?`${st.n} 筆・平均誤差 ${allocF1(st.holdingMae)}`:'尚無'}</dd></div></dl>${allocGaugesHtml(r)}</div></div>
   ${notes.length?`<p class="temp-notes">${notes.map(safeText).join('・')}</p>`:''}
   ${allocMessage?`<p class="status-note alloc-message" role="status">${safeText(allocMessage)}</p>`:''}
   ${allocDataHtml(r)}

@@ -115,7 +115,7 @@ test('market settings carry alloc through defaults, validate and normalize',()=>
  const old=M.normalize({version:1,indexCode:'',extraWatch:[]});
  assert.deepEqual(old.alloc,A.defaults(),'settings saved before the module get the defaults');
  assert.deepEqual(M.normalize({version:1,indexCode:'',extraWatch:[],alloc:{version:9}}).alloc,A.defaults(),'a broken section falls back without losing the rest');
- assert.throws(()=>M.validate({...M.defaults(),alloc:{version:1,params:{},log:[]}}),/參數|需為/);
+ assert.throws(()=>M.validate({...M.defaults(),alloc:{version:1,params:{posDays:0},log:[]}}),/位階天數/);
 });
 
 test('外資／散戶 use a + b × the risk percentiles once fitted; otherwise the fixed values',()=>{
@@ -135,4 +135,13 @@ test('fit works per item with its own sign; smoothing averages the days that exi
  assert.equal(A.fitCount([rec(1,1),rec(2,2)],'foreign'),2);assert.equal(A.fit([rec(1,1)],'nope'),null);
  assert.deepEqual(A.smooth([40,null,50]),{value:45,n:2});assert.equal(A.smooth([null]),null);
  assert.equal(A.tempOf(80),40);assert.equal(A.tempOf(null),null);
+});
+
+test('settings saved by an older version (no 外資／散戶 a, b yet) still validate, sync and normalize',()=>{
+ const old={version:1,params:{posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1},log:[]};
+ assert.doesNotThrow(()=>A.validate(old));
+ assert.deepEqual(A.normalize(old).params,A.defaultParams());
+ assert.doesNotThrow(()=>M.validate({...M.defaults(),alloc:old}),'market settings from the cloud copy');
+ assert.throws(()=>A.validate({...old,params:{...old.params,retailA:5}}),/散戶 a、b/,'half a pair is still refused');
+ assert.throws(()=>A.validate({...old,params:{...old.params,posDays:'x'}}),/位階天數/);
 });

@@ -794,17 +794,7 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
 /* 市場分頁版面（2026-12-09）：溫度｜標的、溫度總覽、精簡清單 */
 .market-views{flex:0 0 auto}.market-views button{min-width:72px;padding:8px 18px;font-size:14px;white-space:nowrap}
 .market-toolbar .market-status{margin-right:auto}
-.ov-tiles{display:grid;grid-template-columns:repeat(var(--ov-n,3),minmax(0,1fr));gap:10px}
-.ov-tile{display:grid;gap:3px;align-content:start;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--ink);font:inherit;cursor:pointer;min-width:0}
-.ov-tile:hover{background:var(--panel2)}
-.ov-tile.is-on{border-color:var(--gold);background:rgba(237,205,140,.06)}
-.ov-tile small{font-size:13px;color:var(--ink2)}
-.ov-tile b{font-size:32px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}
-.ov-tile b i{font-style:normal;font-size:15px;color:var(--ink2);margin-left:2px}
-.ov-tile>span:not(.ov-mini){font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ov-tile .is-add,.ov-tile .us-level-0{color:var(--loss)!important}.ov-tile .is-pause,.ov-tile .us-level-4{color:var(--gain)!important}.ov-tile .us-level-3{color:color-mix(in srgb,var(--gain) 70%,var(--ink))!important}.ov-tile .is-gold{color:var(--gold)!important}
-.ov-mini{position:relative;display:block;height:4px;border-radius:2px;background:var(--line);margin-top:6px}
-.ov-mini i{position:absolute;top:50%;width:9px;height:9px;border-radius:50%;background:var(--ink);transform:translate(-50%,-50%)}
 .ov-detail{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:5px;background:rgba(255,255,255,.02)}
 .ov-detail-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
 .ov-detail-head h3{display:flex;align-items:center;gap:6px;margin:0;font-size:14px;font-weight:600;color:var(--ink2)}
@@ -841,8 +831,6 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
 @media(min-width:641px) and (max-width:1000px){.market-list .market-row{grid-template-columns:minmax(100px,1fr) minmax(140px,1.5fr) 104px 76px 72px 36px;gap:10px}.market-list .market-bias{flex-direction:column;gap:2px}.market-list .market-name{flex-direction:column;gap:0}.market-list .market-row :is(.market-pos,.market-bias,.market-tags){grid-column:auto;order:0}.market-list .market-row .market-bias{flex-direction:column}.market-list .market-row.is-empty{grid-template-columns:minmax(100px,1fr) 4fr 36px}}
 @media(max-width:640px){
   .market-toolbar .market-views{width:100%;display:grid;grid-template-columns:1fr 1fr}
-  .ov-tiles{gap:6px}
-  .ov-tile{padding:8px 9px}.ov-tile b{font-size:23px}.ov-tile b i{font-size:12px}.ov-tile small,.ov-tile>span:not(.ov-mini){font-size:11.5px}
   .ov-detail{padding:10px}
   .alloc-main{grid-template-columns:1fr;justify-items:center;gap:8px}
   .alloc-dial{width:150px}.alloc-dial-text b{font-size:30px}
@@ -863,3 +851,33 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
 .rebal-style button{white-space:nowrap;padding:6px 14px;font-size:13px;min-height:36px}
 .rebal-basis{font-size:12.5px;margin:6px 0 4px}.rebal-basis b{color:var(--ink)}
 .alloc-fit{flex-wrap:wrap;gap:8px}.alloc-fit .btn small{margin-left:6px;opacity:.65;font-variant-numeric:tabular-nums}
+/* 市場溫度／再平衡分成兩張卡（2026-12-09，A＋B） */
+.market-temp-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}.market-temp-grid>.card{min-width:0}
+@media(min-width:1200px){.market-temp-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+.market-overview .section-heading,.market-rebal-card .section-heading{margin-bottom:6px}
+.ov-tiles{display:grid;grid-template-columns:repeat(var(--ov-n,3),max-content);gap:28px;border-bottom:1px solid var(--line);margin:4px 0 14px}
+.ov-tile{display:block;text-align:left;padding:6px 0 10px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none!important;margin-bottom:-1px;min-width:0}
+.ov-tile.is-on{border-color:transparent;border-bottom-color:var(--gold);background:none}
+.ov-tile{cursor:pointer;color:var(--ink);font:inherit}.ov-tile b{font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.ov-tile b i{font-style:normal;color:var(--ink2);margin-left:2px}.ov-tile small{color:var(--ink2)}.ov-tile b.temp-value{display:inline;min-width:0}
+.ov-tile .ov-label{white-space:nowrap;overflow:visible;font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.ov-tile b{font-size:24px}.ov-tile b i{font-size:13px}
+.ov-tile .ov-val{display:flex;align-items:baseline;gap:8px;white-space:nowrap;margin-top:2px}.ov-tile .ov-val small{font-size:12.5px}
+.ov-tile:not(.is-on) b{color:var(--ink2)}
+.ov-ref{font-style:normal;font-size:11px;color:var(--ink3);border:1px solid var(--line);border-radius:8px;padding:0 6px;line-height:16px}
+.ov-mini{display:none}
+.ov-detail{margin-top:0;padding:0;border:0;background:none}
+.ov-detail-head{margin-bottom:6px}.ov-detail-head h3{font-size:13px;font-weight:500}
+.market-rebal-card .temp-rebal{margin-top:0;padding-top:0;border-top:0}
+.rebal-head{align-items:flex-start}
+.rebal-head small{display:block;font-size:12.5px;color:var(--ink2);margin-bottom:2px}
+.rebal-head .temp-action{margin:0;font-size:21px;font-weight:600;line-height:1.35}.rebal-head .temp-action b{font-size:21px}
+.rebal-head .temp-note{display:block;font-size:13px;font-weight:400;margin-top:2px}
+.rebal-basis{margin:8px 0 6px}
+@media(min-width:1200px){.market-temp-grid .alloc-main{grid-template-columns:150px minmax(0,1fr);gap:16px}.market-temp-grid .alloc-dial{width:150px}.market-temp-grid .alloc-dial-text b{font-size:30px}.market-temp-grid .alloc-gauges{gap:2px}.market-temp-grid .alloc-gauge b{font-size:17px}
+ .market-rebal-card .temp-ratio{grid-template-columns:1fr 1fr;row-gap:10px}}
+@media(max-width:640px){
+  .ov-tiles{grid-template-columns:repeat(var(--ov-n,3),minmax(0,1fr));gap:8px}
+  .ov-tile .ov-val{flex-direction:column;align-items:flex-start;gap:0}
+  .ov-tile b{font-size:20px}.ov-tile .ov-label{font-size:12px}.ov-tile .ov-val small{font-size:11.5px}
+  .rebal-head .temp-action,.rebal-head .temp-action b{font-size:17px}
+}

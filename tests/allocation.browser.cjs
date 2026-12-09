@@ -113,7 +113,7 @@ assert.equal(await page.evaluate(()=>marketSettings.alloc.log.length),6);
 await page.reload();await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);
 assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolioDemo_v3')).market.alloc.log.length),6);
 assert.equal(await page.evaluate(()=>portfolioPayload().market.alloc.log.length),6);
-assert.equal(await page.evaluate(()=>{try{PortfolioCore.validate({...portfolioPayload(),market:{...marketSettings,alloc:{version:1,params:{},log:[]}}});return 'accepted';}catch(e){return 'rejected';}}),'rejected');
+assert.equal(await page.evaluate(()=>{try{PortfolioCore.validate({...portfolioPayload(),market:{...marketSettings,alloc:{version:1,params:{posDays:0},log:[]}}});return 'accepted';}catch(e){return 'rejected';}}),'rejected');
 // Demo mode blocks editing the log.
 await page.evaluate(()=>togglePrivacy(true));await page.evaluate(()=>setTab('market'));
 await page.evaluate(()=>allocAddRecord());

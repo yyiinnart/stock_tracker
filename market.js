@@ -225,7 +225,7 @@ function itemsCardHtml(){
 function usDetailHtml(t){
  const u=marketSettings.us||{};
  const part=(name,p,extra)=>`<div class="temp-part${p?'':' is-missing'}"><span>${name}</span><div class="temp-part-bar"><i style="width:${p?Math.max(2,p.value):0}%"></i></div><b>${p?p.value.toFixed(0):'—'}</b><small>${p?'權重 '+p.weight+'%'+(extra||''):'未計入'}</small></div>`;
- const head=`<div class="ov-detail-head"><h3>美股溫度・兩項</h3><button class="icon-action" title="美股溫度設定" aria-label="美股溫度設定" onclick="openMarketSettings('marketWatchBlock')">${SLIDERS_ICON}</button></div>`;
+ const head=`<div class="ov-detail-head"><h3>美股溫度・兩項</h3></div>`;
  if(t.value==null)return `${head}<p class="muted">指數或 VIX 的資料還不夠（需要約 ${MarketCore.MIN_HISTORY} 個交易日）。按「讀取最新資料」後再看。</p>`;
  const notes=[t.missing.length?'缺 '+t.missing.map(k=>k==='index'?'指數位階':'VIX').join('、'):'',t.short?'VIX 資料未滿一年，以較短期間計算':''].filter(Boolean);
  return `${head}<div class="us-parts">${part('指數位階 '+safeText(u.indexCode||''),t.parts.index)}${part('VIX（反向）',t.parts.vix,t.parts.vix?`・VIX 百分位 ${t.parts.vix.raw.toFixed(0)}`:'')}</div>${notes.length?`<p class="temp-notes">${notes.join('・')}</p>`:''}<p class="muted ov-line">指數位階 60%＋VIX 百分位反向 40%（VIX 越高越冷）；只供參考，不影響風控溫度與再平衡。</p>`;
@@ -261,16 +261,16 @@ function rebalanceHtml(){
  const tol=Number.isFinite(s.rebalance.tolerance)?s.rebalance.tolerance:5,floor=s.rebalance.cashFloor;
  const seg=`<div class="seg rebal-style" role="group" aria-label="再平衡風格">${MarketCore.REBAL_STYLES.map(k=>`<button class="${style===k?'on':''}" aria-pressed="${style===k}" onclick="setRebalanceStyle('${k}')">${STYLE_TEXT[k]}</button>`).join('')}</div>`;
  const basis=sm?`依持股溫度近 ${sm.n} 日平均 <b>${sm.value.toFixed(1)}</b>${sm.n<sm.want?`（只有 ${sm.n} 天資料）`:''}・${style==='balance'?`目標 ${band.target.toFixed(1)}%，上下各 ${tol}%`:'套用自己的級距表'}`:'持股溫度資料不足，暫時沒有建議區間';
- const head=`<div class="rebal-head"><h3>再平衡試算</h3>${seg}</div><p class="muted rebal-basis">${basis}</p>`;
+ const head=(action,cls='hold')=>`<div class="rebal-head"><div><small>${STYLE_TEXT[style]}風格的建議</small><p class="temp-action is-${cls}">${action}</p></div>${seg}</div><p class="muted rebal-basis">${basis}</p>`;
  const cashList=split.cashRows.map(c=>`<label class="temp-cash"><input type="checkbox" ${c.included?'checked':''} onchange="toggleMarketCash('${safeText(c.id)}',this.checked)"><span>${safeText(c.name||c.code)}</span><b>${ntd(c.value)}</b></label>`).join('');
  const picked=split.cashRows.filter(c=>c.included).length;
  const cashBlock=`<details class="temp-cash-list"><summary>計入的現金帳戶（${picked}／${split.cashRows.length}）・禁買令 ${ntd(floor)}</summary>${cashList||'<p class="muted">持倉中沒有現金類別。</p>'}<p class="muted">只勾選願意拿來投資的帳戶。禁買令金額在設定頁修改。</p></details>`;
  const total=split.stockValue+split.cash;
- if(!(total>0))return `<div class="temp-rebal">${head}<p class="muted">沒有股票或計入的現金，無法試算。</p>${cashList?cashBlock:''}</div>`;
+ if(!(total>0))return `<div class="temp-rebal">${head('沒有股票或計入的現金，無法試算')}${cashList?cashBlock:''}</div>`;
  const pctText=v=>Number.isInteger(v)?String(v):v.toFixed(1);
  const range=band?`${pctText(band.equity[0])}–${pctText(band.equity[1])}%`:'—';
  const grid=current=>`<div class="temp-ratio"><div><small>目前持股比例</small><b>${current.toFixed(1)}%</b></div><div><small>${STYLE_TEXT[style]}區間</small><b>${range}</b></div><div><small>股票市值</small><b>${ntd(split.stockValue)}</b></div><div><small>計入現金</small><b>${ntd(split.cash)}</b></div></div>`;
- if(!band)return `<div class="temp-rebal">${head}${grid(split.stockValue/total*100)}${cashBlock}</div>`;
+ if(!band)return `<div class="temp-rebal">${head('等持股溫度有資料後再給建議')}${grid(split.stockValue/total*100)}${cashBlock}</div>`;
  const r=MarketCore.rebalance({stockValue:split.stockValue,cash:split.cash,equity:band.equity,cashFloor:floor,mode:band.mode});
  let action;
  if(r.action==='add')action=`低於區間下緣，可加碼約 <b>${ntd(r.amount)}</b>`+(r.limited?`<span class="temp-note">受禁買令限制：保留 ${ntd(floor)} 現金，還差 ${ntd(r.shortfall)} 才到下緣</span>`:'');
@@ -279,8 +279,7 @@ function rebalanceHtml(){
  else action='在區間內，維持即可';
  if(r.action==='add'&&r.floorHit)action=`低於區間下緣，但現金已不高於禁買令 ${ntd(floor)}，暫不加碼`;
  const cur=Math.max(0,Math.min(100,r.current));
- return `<div class="temp-rebal">${head}
-  <p class="temp-action is-${r.action}">${action}</p>
+ return `<div class="temp-rebal">${head(action,r.action)}
   <div class="ratio-bar" role="img" aria-label="目前持股 ${r.current.toFixed(1)}%，${STYLE_TEXT[style]}區間 ${range}"><span class="ratio-range" style="left:${band.equity[0]}%;width:${band.equity[1]-band.equity[0]}%"></span><i style="left:${cur}%"></i></div>
   <div class="ratio-ticks"><span style="left:${Math.min(85,Math.max(15,(band.equity[0]+band.equity[1])/2))}%">${STYLE_TEXT[style]} ${range}</span></div>
   ${grid(r.current)}${cashBlock}
@@ -302,23 +301,24 @@ function riskDetailHtml(t,ok){
 // One card for the three temperatures: tiles on top, the open tile's details, then the rebalance (driven by 風控溫度 only).
 const RISK_LEVELS=['低溫','偏冷','中性','偏熱','過熱'];
 function riskLevel(v){const i=Math.min(4,Math.max(0,Math.floor((v>=100?99.9:v)/20)));return {index:i,name:RISK_LEVELS[i]};}
+// 2026-12-09 (A＋B): monitoring card (tabs: 持股溫度｜風控 對照｜美股) and the rebalance card; side by side on wide screens.
 function overviewCardHtml(){
  const s=marketSettings,t=MarketCore.marketTemperature(marketCache,s),u=s.us||{},hasUs=!!(u.indexCode||u.vixCode);
  const us=hasUs?MarketCore.usTemperature(marketCache,s):null,ar=typeof allocResult==='function'?allocResult():null;
  const ok=!!(marketCache?.market&&t.value!=null);
  let open=marketOverview;if(open==='us'&&!hasUs)open='alloc';if(open==='alloc'&&!ar)open='risk';
- const tile=(k,label,value,sub,cls,pos)=>`<button type="button" class="ov-tile${open===k?' is-on':''}" data-tile="${k}" aria-pressed="${open===k}" onclick="setMarketOverview('${k}')"><small>${label}</small><b class="${k==='risk'?'temp-value':''}">${value}</b><span class="${cls}">${sub}</span><span class="ov-mini" aria-hidden="true">${pos==null?'':`<i style="left:${Math.max(0,Math.min(100,pos))}%"></i>`}</span></button>`;
- const avg=ar&&!ar.missing.length?(100-ar.holding)*2:null;
- const lv=ok?riskLevel(t.value):null;
- const tiles=tile('risk','風控溫度',ok?t.value.toFixed(0):'—',ok?lv.name+'・只供對照':'資料不足','us-level-'+(ok?lv.index:'none'),ok?t.value:null)
-  +(ar?tile('alloc','持股溫度',ar.holding==null?'—':ar.holding.toFixed(1)+'<i>%</i>',ar.band?`級距 ${ar.band.equity[0]}–${ar.band.equity[1]}%`:'資料不足','is-gold',avg):'')
-  +(hasUs?tile('us','美股溫度',us.value==null?'—':us.value.toFixed(0),us.value==null?'資料不足':us.level.name,'us-level-'+(us.level?.index??'none'),us.value):'');
+ const tab=(k,label,value,sub,cls,extra='')=>`<button type="button" role="tab" class="ov-tile${open===k?' is-on':''}" data-tile="${k}" aria-selected="${open===k}" aria-pressed="${open===k}" onclick="setMarketOverview('${k}')"><span class="ov-label">${label}${extra}</span><span class="ov-val"><b class="${k==='risk'?'temp-value':''}">${value}</b><small class="${cls}">${sub}</small></span></button>`;
+ const avg=ar&&!ar.missing.length?(100-ar.holding)*2:null,lv=ok?riskLevel(t.value):null;
+ const tabs=(ar?tab('alloc','持股溫度',ar.holding==null?'—':ar.holding.toFixed(1)+'<i>%</i>',avg==null?'資料不足':'溫度 '+avg.toFixed(1),'is-gold'):'')
+  +tab('risk','風控溫度',ok?t.value.toFixed(0):'—',ok?lv.name:'資料不足','us-level-'+(ok?lv.index:'none'),'<em class="ov-ref">對照</em>')
+  +(hasUs?tab('us','美股溫度',us.value==null?'—':us.value.toFixed(0),us.value==null?'資料不足':us.level.name,'us-level-'+(us.level?.index??'none')):'');
  const detail=open==='risk'?riskDetailHtml(t,ok):open==='alloc'?allocDetailHtml():usDetailHtml(us);
- return `<div class="card market-temp-card market-overview"><div class="section-heading"><h2>溫度總覽</h2><button class="icon-action" title="溫度與再平衡設定" aria-label="溫度與再平衡設定" onclick="openMarketSettings('marketTempBlock')">${SLIDERS_ICON}</button></div>
-  <div class="ov-tiles" style="--ov-n:${1+(ar?1:0)+(hasUs?1:0)}">${tiles}</div>
+ const gearTo={alloc:'allocBlock',risk:'marketTempBlock',us:'marketWatchBlock'}[open];
+ return `<div class="market-temp-grid"><div class="card market-temp-card market-overview"><div class="section-heading"><h2>市場溫度</h2><button class="icon-action" title="溫度設定" aria-label="溫度設定" onclick="openMarketSettings('${gearTo}')">${SLIDERS_ICON}</button></div>
+  <div class="ov-tiles" role="tablist" aria-label="溫度" style="--ov-n:${1+(ar?1:0)+(hasUs?1:0)}">${tabs}</div>
   <div class="ov-detail" data-open="${open}">${detail}</div>
-  ${rebalanceHtml()}
- </div>`;
+ </div>
+ <div class="card market-rebal-card"><div class="section-heading"><h2>再平衡</h2><button class="icon-action" title="再平衡設定" aria-label="再平衡設定" onclick="openMarketSettings('marketTempBlock')">${SLIDERS_ICON}</button></div>${rebalanceHtml()}</div></div>`;
 }
 function toggleMarketCash(id,on){
  const next=JSON.parse(JSON.stringify(marketSettings)),all=data.filter(r=>r.cls==='現金').map(r=>r._id);

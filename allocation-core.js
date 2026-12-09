@@ -21,10 +21,12 @@
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('持股溫度參數格式不正確');
   for(const [k,[lo,hi,int,nullable]] of Object.entries(PARAM_RULES)){
    const v=p[k];
-   if(v===null&&nullable)continue;
+   // Missing keys come from data saved by an older version (another device, the cloud copy, a backup);
+   // normalize() fills them with defaults, so they must not fail validation or sync stops.
+   if(v===undefined||(v===null&&nullable))continue;
    if(!num(v)||v<lo||v>hi||(int&&!Number.isInteger(v)))throw Error(`${PARAM_NAMES[k]}需為 ${lo}–${hi} 的${int?'整數':'數字'}`);
   }
-  for(const [k,n] of [['social','社交'],['retail','散戶'],['foreign','外資']])if((p[k+'A']===null)!==(p[k+'B']===null))throw Error(n+' a、b 需同時填寫或同時留空');
+  for(const [k,n] of [['social','社交'],['retail','散戶'],['foreign','外資']])if((p[k+'A']==null)!==(p[k+'B']==null))throw Error(n+' a、b 需同時填寫或同時留空');
  }
  const VALUE_KEYS=[...KEYS,'holding'];
  function validateRecord(r){
