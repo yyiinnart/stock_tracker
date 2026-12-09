@@ -1,0 +1,182 @@
+/* 持股溫度（逆向工程版 v1）: pure calculations shared by the page and node tests.
+   持股% = 100 − 五項溫度平均 ÷ 2. No tickers here: the index and VIX series come from the user's own
+   market settings, and market amounts from the TWSE FMTQIK monthly report (元). */
+(function(root){
+ const KEYS=['retail','foreign','position','social','volume'];
+ const NAMES={retail:'散戶',foreign:'外資',position:'位階',social:'社交',volume:'量能'};
+ // Equals the formula's own edges (100 − 溫度÷2 at 30/60/80/100); only used to name the band.
+ const BANDS=[{max:30,equity:[85,100]},{max:60,equity:[70,85]},{max:80,equity:[60,70]},{max:100,equity:[50,60]}];
+ const TOLERANCE=4,LOG_MAX=200,MIN_FIT=5;
+ const num=v=>typeof v==='number'&&Number.isFinite(v);
+ const clamp=v=>Math.max(0,Math.min(100,v));
+ const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
+ // Fixed readings default to the app's readings of 2026-12-09 14:05 (散戶 30.8、外資 51.1、社交 23.8).
+ function defaultParams(){return {posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1};}
+ function defaults(){return {version:1,params:defaultParams(),log:[]};}
+ // [min, max, integer?, nullable?]
+ const PARAM_RULES={posDays:[2,250,true],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100]};
+ const PARAM_NAMES={posDays:'位階天數',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值'};
+ function validateParams(p){
+  if(!p||typeof p!=='object'||Array.isArray(p))throw Error('持股溫度參數格式不正確');
+  for(const [k,[lo,hi,int,nullable]] of Object.entries(PARAM_RULES)){
+   const v=p[k];
+   if(v===null&&nullable)continue;
+   if(!num(v)||v<lo||v>hi||(int&&!Number.isInteger(v)))throw Error(`${PARAM_NAMES[k]}需為 ${lo}–${hi} 的${int?'整數':'數字'}`);
+  }
+  if((p.socialA===null)!==(p.socialB===null))throw Error('社交 a、b 需同時填寫或同時留空');
+ }
+ const VALUE_KEYS=[...KEYS,'holding'];
+ function validateRecord(r){
+  if(!r||typeof r!=='object'||Array.isArray(r))throw Error('校準紀錄格式不正確');
+  if(typeof r.at!=='string'||!r.at||r.at.length>30)throw Error('校準紀錄的時間格式不正確');
+  if(r.date!==undefined&&r.date!==null&&!DATE_RE.test(r.date))throw Error('校準紀錄的資料日期格式不正確');
+  if(!r.app||VALUE_KEYS.some(k=>!num(r.app[k])||r.app[k]<0||r.app[k]>100))throw Error('校準紀錄的 app 讀數需為 0–100');
+  if(!r.tool||VALUE_KEYS.some(k=>r.tool[k]!==null&&!num(r.tool[k])))throw Error('校準紀錄的工具數值格式不正確');
+  if(r.inputs!==undefined&&(!r.inputs||typeof r.inputs!=='object'||Array.isArray(r.inputs)||Object.values(r.inputs).some(v=>v!==null&&!num(v))))throw Error('校準紀錄的計算資料格式不正確');
+  if(r.note!==undefined&&(typeof r.note!=='string'||r.note.length>60))throw Error('校準紀錄備註最多 60 字');
+ }
+ function validate(v){
+  if(v==null)return;
+  if(typeof v!=='object'||Array.isArray(v)||v.version!==1)throw Error('持股溫度設定格式不正確');
+  validateParams(v.params);
+  if(!Array.isArray(v.log)||v.log.length>LOG_MAX)throw Error(`校準紀錄最多 ${LOG_MAX} 筆`);
+  v.log.forEach(validateRecord);
+ }
+ function normalize(v){
+  if(v==null||typeof v!=='object'||Array.isArray(v))return defaults();
+  const out={version:1,params:{...defaultParams(),...(v.params&&typeof v.params==='object'?v.params:{})},log:Array.isArray(v.log)?JSON.parse(JSON.stringify(v.log)):[]};
+  validate(out);return out;
+ }
+ /* ---------- series ---------- */
+ // rows: [[YYYY-MM-DD, value, ...]] → sorted unique [[date, value]] with value > 0.
+ function cleanRows(rows,col=1){
+  const map=new Map();
+  if(Array.isArray(rows))for(const r of rows)if(Array.isArray(r)&&typeof r[0]==='string'&&DATE_RE.test(r[0])&&num(r[col])&&r[col]>0)map.set(r[0],r[col]);
+  return [...map.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+ }
+ // Later lists win on the same date (pasted data over the service cache).
+ function mergeRows(...lists){
+  const map=new Map();
+  for(const l of lists)for(const [d,v] of cleanRows(l))map.set(d,v);
+  return [...map.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+ }
+ const rocDate=s=>{const m=/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/.exec(String(s).trim());return m?`${+m[1]+1911}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:null;};
+ const toNum=s=>{const v=Number(String(s).replace(/,/g,'').trim());return Number.isFinite(v)?v:null;};
+ // Pulls every top-level JSON value out of text, so two pasted months (back to back) both parse.
+ function jsonValues(text){
+  const out=[];let depth=0,start=-1,inStr=false,esc=false;
+  for(let i=0;i<text.length;i++){
+   const c=text[i];
+   if(inStr){if(esc)esc=false;else if(c==='\\')esc=true;else if(c==='"')inStr=false;continue;}
+   if(c==='"'){inStr=true;continue;}
+   if(c==='{'||c==='['){if(!depth)start=i;depth++;}
+   else if((c==='}'||c===']')&&depth){depth--;if(!depth){try{out.push(JSON.parse(text.slice(start,i+1)));}catch{}}}
+  }
+  return out;
+ }
+ // FMTQIK (市場成交資訊) → {rows:[[date, 成交金額, 加權指數]], months}
+ function parseFmtqik(input){
+  const values=typeof input==='string'?jsonValues(input):[input];
+  const reports=values.flatMap(v=>Array.isArray(v)?v:[v]).filter(o=>o&&typeof o==='object'&&Array.isArray(o.data));
+  const map=new Map(),months=new Set();
+  for(const o of reports){
+   const f=Array.isArray(o.fields)?o.fields:[],ai=f.indexOf('成交金額')>=0?f.indexOf('成交金額'):2,ii=f.indexOf('發行量加權股價指數')>=0?f.indexOf('發行量加權股價指數'):4;
+   for(const r of o.data){
+    if(!Array.isArray(r))continue;
+    const d=rocDate(r[0]),a=toNum(r[ai]),x=toNum(r[ii]);
+    if(d&&a>0&&x>0){map.set(d,[d,a,x]);months.add(d.slice(0,7));}
+   }
+  }
+  if(!map.size)throw Error('找不到證交所「市場成交資訊」資料，請貼上 FMTQIK 的完整回應');
+  return {rows:[...map.values()].sort((a,b)=>a[0].localeCompare(b[0])),months:[...months].sort()};
+ }
+ /* ---------- temperatures ---------- */
+ function band(holding){
+  if(!num(holding))return null;
+  const avg=(100-holding)*2,i=BANDS.findIndex(b=>avg<=b.max+1e-9);
+  return {index:i<0?BANDS.length-1:i,...BANDS[i<0?BANDS.length-1:i]};
+ }
+ function holdingOf(temps){
+  const v=KEYS.map(k=>temps&&temps[k]);
+  if(!v.every(num))return null;
+  return 100-v.reduce((a,b)=>a+b,0)/KEYS.length/2;
+ }
+ const lastBefore=(rows,date,n)=>rows.filter(r=>r[0]<date).slice(-n).map(r=>r[1]);
+ const onDate=(rows,date)=>{const r=rows.find(x=>x[0]===date);return r?r[1]:null;};
+ /* opts: {index, amount, vix: [[date,value]], date, params, overrides:{inputs:{close,hi,lo,amount,avg,vix}, temps:{key:value}}}
+    date defaults to the latest index or amount date. Inputs default to the series; any input or temperature can be
+    overridden by hand. Returns temps {key:{value,source,note}} with source data|manual|fixed|vix. */
+ function compute(opts){
+  const o=opts||{},p={...defaultParams(),...(o.params||{})},ov=o.overrides||{},oi=ov.inputs||{},ot=ov.temps||{};
+  const index=cleanRows(o.index),amount=cleanRows(o.amount),vixRows=cleanRows(o.vix);
+  const latest=[index.at(-1)?.[0],amount.at(-1)?.[0]].filter(Boolean).sort().at(-1)||null;
+  const date=o.date&&DATE_RE.test(o.date)?o.date:latest;
+  const inputs={},src={},temps={},missing=[];
+  const pick=(key,auto)=>{if(num(oi[key])){src[key]='manual';return oi[key];}src[key]=auto==null?null:'data';return auto;};
+  // 位階: today's close within the last posDays closes (today included).
+  if(date){
+   const prev=lastBefore(index,date,p.posDays-1);
+   inputs.close=pick('close',onDate(index,date));
+   const enough=prev.length>=p.posDays-1;
+   inputs.hi=pick('hi',enough&&num(inputs.close)?Math.max(inputs.close,...prev):null);
+   inputs.lo=pick('lo',enough&&num(inputs.close)?Math.min(inputs.close,...prev):null);
+   inputs.posCount=prev.length+(num(inputs.close)?1:0);
+   const prevA=lastBefore(amount,date,p.volDays-1);
+   inputs.amount=pick('amount',onDate(amount,date));
+   inputs.avg=pick('avg',prevA.length>=p.volDays-1&&num(inputs.amount)?(prevA.reduce((a,b)=>a+b,0)+inputs.amount)/p.volDays:null);
+   // US day D closes at 05:00 Taiwan time on D+1, so a Taiwan date D uses the last US close before D.
+   const v=vixRows.filter(r=>r[0]<date).at(-1);
+   inputs.vix=pick('vix',v?v[1]:null);inputs.vixDate=src.vix==='data'?v[0]:null;
+  }
+  const set=(k,value,source,note)=>{temps[k]=num(value)?{value:clamp(value),source,...(note?{note}:{})}:null;};
+  if(num(inputs.close)&&num(inputs.hi)&&num(inputs.lo)){
+   const span=inputs.hi-inputs.lo;
+   set('position',span>0?(inputs.close-inputs.lo)/span*100:50,'data');
+  }else set('position',null);
+  if(num(inputs.amount)&&num(inputs.avg)&&inputs.avg>0){inputs.ratio=inputs.amount/inputs.avg;set('volume',p.volK*inputs.ratio+p.volC,'data');}
+  else set('volume',null);
+  if(num(p.socialA)&&num(p.socialB)){
+   if(num(inputs.vix))set('social',p.socialA-p.socialB*inputs.vix,'vix');
+   else set('social',p.socialFixed,'fixed','缺 VIX，用固定值');
+  }else set('social',p.socialFixed,'fixed');
+  set('retail',p.retail,'fixed');set('foreign',p.foreign,'fixed');
+  for(const k of KEYS)if(num(ot[k]))temps[k]={value:clamp(ot[k]),source:'manual'};
+  for(const k of KEYS)if(!temps[k])missing.push(k);
+  const values=Object.fromEntries(KEYS.map(k=>[k,temps[k]?temps[k].value:null]));
+  const holding=holdingOf(values);
+  return {date,latest,inputs,sources:src,temps,values,holding,band:band(holding),missing,params:p};
+ }
+ /* ---------- calibration ---------- */
+ const r2=v=>num(v)?Math.round(v*100)/100:null;
+ function makeRecord({at,date,app,result,note}){
+  const tool=Object.fromEntries(KEYS.map(k=>[k,r2(result&&result.values[k])]));tool.holding=r2(result&&result.holding);
+  const i=result&&result.inputs||{},inputs={};
+  for(const k of ['close','hi','lo','amount','avg','vix'])inputs[k]=num(i[k])?i[k]:null;
+  const out={at:String(at),...(date?{date}:{}),app:Object.fromEntries(VALUE_KEYS.map(k=>[k,Number(app[k])])),tool,inputs};
+  if(note)out.note=String(note).slice(0,60);
+  validateRecord(out);return out;
+ }
+ // tool − app, per item and for 持股%.
+ function errors(r){return Object.fromEntries(VALUE_KEYS.map(k=>[k,num(r.tool&&r.tool[k])&&num(r.app&&r.app[k])?r.tool[k]-r.app[k]:null]));}
+ function stats(log){
+  const list=Array.isArray(log)?log:[],errs=list.map(errors),h=errs.map(e=>e.holding).filter(num);
+  const per={};
+  for(const k of KEYS){const v=errs.map(e=>e[k]).filter(num);per[k]=v.length?{n:v.length,mean:v.reduce((a,b)=>a+b,0)/v.length,mae:v.reduce((a,b)=>a+Math.abs(b),0)/v.length}:null;}
+  const worst=KEYS.filter(k=>per[k]).sort((a,b)=>per[b].mae-per[a].mae)[0]||null;
+  const max=h.length?h.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a,0):null;
+  return {n:list.length,holdingMae:h.length?h.reduce((a,b)=>a+Math.abs(b),0)/h.length:null,holdingMax:max,over:h.filter(v=>Math.abs(v)>TOLERANCE).length,per,worst};
+ }
+ // Least squares on (VIX, app 社交): social = a − b × VIX. Needs MIN_FIT records with a VIX value.
+ function fitSocial(log){
+  const pts=(Array.isArray(log)?log:[]).filter(r=>num(r.inputs&&r.inputs.vix)&&num(r.app&&r.app.social)).map(r=>[r.inputs.vix,r.app.social]);
+  if(pts.length<MIN_FIT)return null;
+  const n=pts.length,mx=pts.reduce((a,p)=>a+p[0],0)/n,my=pts.reduce((a,p)=>a+p[1],0)/n;
+  const sxx=pts.reduce((a,p)=>a+(p[0]-mx)**2,0),sxy=pts.reduce((a,p)=>a+(p[0]-mx)*(p[1]-my),0),syy=pts.reduce((a,p)=>a+(p[1]-my)**2,0);
+  if(sxx<=0)return null;
+  const slope=sxy/sxx,a=my-slope*mx,b=-slope;
+  const mae=pts.reduce((s,p)=>s+Math.abs(clamp(a-b*p[0])-p[1]),0)/n;
+  return {a,b,n,r2:syy>0?sxy*sxy/(sxx*syy):1,mae};
+ }
+ root.AllocCore={KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial};
+ if(typeof module!=='undefined')module.exports=root.AllocCore;
+})(globalThis);

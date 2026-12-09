@@ -18,8 +18,11 @@
   rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null},
   temperature:defaultTemperature(),
   // US zone: an index-like code (e.g. a broad ETF) and a volatility index; both user-set, empty = off.
-  us:{indexCode:'',vixCode:''}
+  us:{indexCode:'',vixCode:''},
+  // 持股溫度（2026-12-09）: parameters and calibration log; rules live in allocation-core.js.
+  alloc:allocCore().defaults()
  };}
+ function allocCore(){const a=root.AllocCore||(typeof require==='function'?require('./allocation-core.js'):null);if(!a)throw Error('缺少 allocation-core.js');return a;}
  const TEMP_KEYS=['index','foreign','margin','volume'];
  const TEMP_NAMES={index:'大盤位階',foreign:'外資動向',margin:'融資變化',volume:'成交量能'};
  function defaultTemperature(){return {
@@ -54,6 +57,7 @@
   if(r.cashIds!==undefined&&r.cashIds!==null&&(!Array.isArray(r.cashIds)||r.cashIds.length>50||r.cashIds.some(id=>typeof id!=='string'||!id||id.length>80)))throw Error('再平衡現金帳戶設定不正確');
   // P1 backups have no temperature section; normalize() fills it in.
   if(value.temperature!==undefined)validateTemperature(value.temperature);
+  if(value.alloc!==undefined)allocCore().validate(value.alloc);
   if(value.us!==undefined){const u=value.us;if(!u||typeof u!=='object'||Array.isArray(u)||['indexCode','vixCode'].some(k=>typeof u[k]!=='string'||(u[k]&&!CODE_RE.test(u[k]))))throw Error('美股溫度代號格式不正確');}
  }
  function validateTemperature(t){
@@ -109,6 +113,8 @@
   out.extraWatch=out.watch.map(w=>w.code);
   out.holdingView=v.holdingView&&typeof v.holdingView==='object'&&!Array.isArray(v.holdingView)?v.holdingView:{};
   out.groups=Array.isArray(v.groups)?v.groups:[];
+  // A broken alloc section must not take the rest of the market settings down with it.
+  try{out.alloc=allocCore().normalize(v.alloc);}catch{out.alloc=allocCore().defaults();}
   validate(out);return out;
  }
  function marketOf(code,fx){if(/[\^=.]/.test(code))return 'RAW';if(fx!=null)return fx>1.5?'US':'TW';return /^\d/.test(code)?'TW':'US';}

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="36354ae086beac6e">
+<meta name="app-version" content="67c1a02c57faea2a">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -233,7 +233,7 @@
     .nm{font-size:10px}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=ae848c9f9c812f36">
+<link rel="stylesheet" href="interface.css?v=9340c9cc56800194">
 </head>
 <body>
 <div class="wrap">
@@ -598,7 +598,7 @@
   </div>
 </div>
 <script src="strategy-core.js?v=4cc7c2db8ca2e967"></script>
-<script src="market-core.js?v=b91bc2e32bd7ae9d"></script>
+<script src="market-core.js?v=f991d6f89a76ca15"></script><script src="allocation-core.js?v=495632944915dada"></script>
 <script src="strategies.js?v=067da904f01cf09a"></script>
 <script>
 const TREND_SEED=[];  // 淨資產走勢種子，從備份還原（勿寫死真實金額）
@@ -1929,7 +1929,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=cb92b3f9f9497512"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=498a27ae82922622"></script>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=cb92b3f9f9497512"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=d3ce63baefccd57d"></script><script src="allocation.js?v=3ca6da364e787ece"></script>
 <script src="connect-code.js?v=44f62ca75cddbab2"></script>
 <script src="guide.js?v=a580a308c84dfab6"></script></body>
 </html>

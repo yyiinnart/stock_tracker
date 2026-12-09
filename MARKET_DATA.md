@@ -150,3 +150,25 @@
   - 設定 → 市場資料：家人看到「已用家人連線碼連接」與風控溫度設定（含禁買令說明）；主人多一塊「給家人的連線碼」（`openFamilyShare`）。
   - 連線碼格式 `STG1.<市場部署 ID>.<家人碼 base64url>`；`ConnectCode.decode` 回傳 `family:true`，確認視窗改用家人文字。家人裝置沒有其他報價來源時，自動改用「市場資料服務的報價」（`enableMarketQuotesIfNone`）。
 - **測試**：`tests/market-guest.test.cjs`（服務端權限與過濾）、`tests/market-guest.browser.cjs`（主人產碼與換碼、家人掃碼後的畫面與請求）、`tests/connect-code.test.cjs`（STG1）。
+
+## 持股溫度（2026-12-09）
+
+依外部 app 的持股建議讀數反推的近似公式（逆向工程版 v1，目標持股誤差 ±4 個百分點）。規劃見專案文件 `claude/allocation-temperature-plan.md`。
+
+- `allocation-core.js`：純函式（node 與瀏覽器共用）；`allocation.js`：市場分頁卡片與設定頁區塊。載入順序：`market-core` → `alloc-core`；`market` → `alloc`。
+- **第一層**：持股% ＝ 100 − 五項溫度平均 ÷ 2（等權重，溫度 0–100，持股 50–100%）。級距（溫度 ≤30｜85–100、≤60｜70–85、≤80｜60–70、≤100｜50–60）就是公式的邊界，只用來顯示所在區段（`AllocCore.BANDS`）。
+- **第二層**（每項結果限制在 0–100）：
+  - 位階＝（今日收盤 − 近 `posDays` 日最低收盤）÷（最高 − 最低）× 100，含今日，預設 14；高低相同為 50。
+  - 量能＝`volK` ×（當日成交金額 ÷ 近 `volDays` 日平均，含今日）＋`volC`，預設 76、20、−3.5。成交金額用證交所 FMTQIK（含 ETF 等）。
+  - 社交＝`socialA` − `socialB` × VIX；a、b 都留空＝未校準，用 `socialFixed`。VIX 取計算日期之前最近一個美股收盤（美股 D 日在台灣 D+1 清晨才收盤）。
+  - 散戶 `retail`、外資 `foreign`：固定值。
+  - 預設固定值取 app 2026-12-09 14:05 的讀數：散戶 30.8、外資 51.1、社交 23.8。
+- **資料來源**（優先順序：手動 → 貼上 → 服務）：加權指數＝`history[indexCode]`；成交金額＝`market.volume`（服務本來就從 FMTQIK 抓）；VIX＝`history[us.vixCode]`。服務不需要修改。家人連線碼讀得到這三種資料。
+- **貼上證交所資料**：卡片「計算資料」可貼一或多份 FMTQIK 回應（`AllocCore.parseFmtqik`，民國日期、千分位），最多保留 80 天。
+- **儲存**：
+  - 參數與校準紀錄存在 `market.alloc`（`{version:1, params, log}`），跟著本機儲存、JSON 備份／還原與同步；舊資料沒有 `alloc` 時用預設；不需要升 `SCHEMA`。
+  - 貼上的資料、計算日期、手動值只存在這台裝置的 `portfolio_alloc_local`（手動值依資料日期分開，保留最近 10 天）。
+- **校準紀錄**（最多 200 筆）：`{at, date, app:{五項, holding}, tool:{五項, holding}, inputs:{close,hi,lo,amount,avg,vix}, note?}`。誤差＝工具 − app。統計：持股平均絕對誤差、最大誤差、超過 ±4 的筆數、各項平均誤差；平均絕對誤差最大的一項標「優先改這項」；持股誤差超過 ±4 的紀錄整列標紅。
+- **擬合**：含 VIX 的紀錄 ≥5 筆時，可用最小平方法擬合社交 a、b（`AllocCore.fitSocial`），顯示 R² 與擬合後誤差，按「套用」才寫入。
+- 展示模式：新增／刪除紀錄、擬合套用、參數儲存會被擋下（`PRIVACY_GUARDED`）。
+- 測試：`tests/allocation.test.cjs`、`tests/allocation.browser.cjs`；`tests/market.browser.cjs` 的頁面順序加入這張卡。

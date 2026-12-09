@@ -51,8 +51,8 @@ await card.locator('.market-row[data-code=AAA] .row-more > summary').click();awa
 assert.equal(await page.evaluate(()=>marketSettings.holdingView.AAA.group),'核心');assert.deepEqual(await card.locator('.watch-group-title').evaluateAll(e=>e.map(x=>x.firstChild.textContent)),['美股','核心']);
 await card.locator('.market-row[data-code=AAA] .row-more > summary').click();await card.locator('.market-row[data-code=AAA] .row-more select').selectOption('__auto');assert.deepEqual(await page.evaluate(()=>marketSettings.holdingView),{});
 assert.equal(await card.locator('.watch-groups-panel').isVisible(),true,'panel stays open while editing');await card.locator('.watch-groups-panel').getByRole('button',{name:'刪除'}).click();assert.deepEqual(await page.evaluate(()=>marketSettings.groups),[]);
-// Page order: toolbar (status + actions), temperature card, list. No separate status card.
-assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.map(e=>e.className).filter(c=>!/market-(heat|us)-card/.test(c))),['market-toolbar','card market-temp-card','card market-list-card'],'order: toolbar → temperature → (P3 heatmap / US zone) → list');
+// Page order: toolbar (status + actions), temperature card, alloc card (2026-12-09), list. No separate status card.
+assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.map(e=>e.className).filter(c=>!/market-(heat|us)-card/.test(c))),['market-toolbar','card market-temp-card','card alloc-card','card market-list-card'],'order: toolbar → temperature → alloc → (P3 heatmap / US zone) → list');
 assert.equal(await page.locator('.market-status-card').count(),0);assert.match(await page.locator('.market-toolbar').innerText(),/大盤資料至/);
 await page.locator('.market-toolbar .market-more > summary').click();assert.equal(await page.getByRole('button',{name:/請服務重新抓取/}).isVisible(),true);await page.locator('.market-toolbar .market-more > summary').click();
 // Temperature card sits above the list; without an index code the index part is reported missing.

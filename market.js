@@ -275,14 +275,14 @@ function toggleMarketCash(id,on){
 function renderMarketPage(){
  const el=document.getElementById('marketBody');if(!el)return;
  if(!marketConnection&&!marketCache){
-  el.innerHTML=`<div class="card market-empty"><h2>市場觀測</h2><p>依持倉自動建立觀察清單，顯示近 250 日位階、均線乖離與價值區／升溫區標籤。需要連上市場資料服務：自己部署一個，或用家人給你的連線碼（只看大盤溫度與建議持股比例）。</p><button class="btn primary" onclick="focusSetting('marketPanel')">設定市場資料來源</button></div>`;return;
+  el.innerHTML=`<div class="card market-empty"><h2>市場觀測</h2><p>依持倉自動建立觀察清單，顯示近 250 日位階、均線乖離與價值區／升溫區標籤。需要連上市場資料服務：自己部署一個，或用家人給你的連線碼（只看大盤溫度與建議持股比例）。</p><button class="btn primary" onclick="focusSetting('marketPanel')">設定市場資料來源</button></div>`+(typeof allocCardHtml==='function'?allocCardHtml():'');return;
  }
  const stale=MarketCore.isStale(marketCache?.updatedAt),failed=(marketCache?.errors||[]).length;
  const status=marketCache?.updatedAt?`價格更新 ${new Date(marketCache.updatedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}`:'尚未取得資料';
  const mdate=MarketCore.marketTemperature(marketCache,marketSettings).dataDate;
  el.innerHTML=`<div class="market-toolbar"><p class="market-status">${safeText(status)}${mdate?`<span class="market-sep">・</span>大盤資料至 ${marketDate(mdate)}`:''}${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}</p>
   <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button>${isMarketGuest()?`<button class="btn" onclick="openMarketSettings()">設定</button>`:`<details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details>`}</div>
-  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+(isMarketGuest()?usZoneHtml()+guestNoteHtml():heatmapHtml(marketRows())+usZoneHtml()+`
+  ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+temperatureCardHtml()+(typeof allocCardHtml==='function'?allocCardHtml():'')+(isMarketGuest()?usZoneHtml()+guestNoteHtml():heatmapHtml(marketRows())+usZoneHtml()+`
  `+watchListHtml());
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
 }
@@ -312,7 +312,7 @@ function renderMarketSettings(){
   <label>升溫區：20 日漲幅高於（%）<input id="ms_ret" type="number" step="any" value="${l.heatMinReturn20}"></label>
   <label>升溫區：量比高於<input id="ms_vol" type="number" step="any" value="${l.heatMinVolRatio}"></label>
   <div class="setup-actions"><button class="btn primary" type="submit">儲存門檻</button><button class="text-btn" type="button" onclick="resetMarketSettings()">恢復預設</button></div><p id="marketSettingsStatus" class="status-note" role="status"></p></form></section>
- <section class="setting-block" id="marketTempBlock"><h3>風控溫度與再平衡</h3>${temperatureSettingsForm()}</section>`+(connected?familyBlockHtml():'');
+ <section class="setting-block" id="marketTempBlock"><h3>風控溫度與再平衡</h3>${temperatureSettingsForm()}</section>`+(typeof allocSettingsHtml==='function'?allocSettingsHtml():'')+(connected?familyBlockHtml():'');
  el.innerHTML=`<div class="setup-status"><strong>${connected?'已連接市場資料服務':'尚未連接市場資料服務'}</strong><p>觀察清單自動包含 ${held} 檔持倉${s.indexCode?'、大盤 1 檔':''}${s.extraWatch.length?`、自選 ${s.extraWatch.length} 檔`:''}。代號只傳給你自己的 Google 服務。</p>${connected?`<div class="setup-actions"><button class="btn" type="button" onclick="marketFormOpen=!marketFormOpen;renderMarketSettings()">${marketFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>`:''}${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>`+(connected?connection+blocks+tutorial:connection+tutorial+blocks);
 }
 function temperatureSettingsForm(){
@@ -411,7 +411,7 @@ function applyGuestShared(shared){
 }
 function guestSettingsHtml(){
  return `<div class="setup-status"><strong>已用家人連線碼連接</strong><p>只讀取大盤資料，算出風控溫度與建議持股比例；你的持倉只在這台裝置計算，不會送出去。資料每天 07:00、21:30 自動更新。</p><div class="setup-actions"><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>
- <section class="setting-block" id="marketTempBlock"><h3>風控溫度與再平衡</h3><p class="muted">「禁買令」是一定要保留、不拿去投資的現金（例如緊急預備金）。建議先設定，加碼建議會扣掉這筆。</p>${temperatureSettingsForm()}</section>`;
+ <section class="setting-block" id="marketTempBlock"><h3>風控溫度與再平衡</h3><p class="muted">「禁買令」是一定要保留、不拿去投資的現金（例如緊急預備金）。建議先設定，加碼建議會扣掉這筆。</p>${temperatureSettingsForm()}</section>`+(typeof allocSettingsHtml==='function'?allocSettingsHtml():'');
 }
 function familyBlockHtml(){
  return `<section class="setting-block" id="marketFamilyBlock"><h3>給家人的連線碼</h3><p class="muted">家人用這組碼連上你的市場服務，只能讀大盤資料，看到風控溫度與依他自己持倉算的建議持股比例；看不到你的持倉、觀察清單與熱力圖，也不能修改任何東西。家人不用自己部署。</p><div class="setup-actions"><button class="btn" type="button" onclick="openFamilyShare()">產生家人用 QR</button></div></section>`;
