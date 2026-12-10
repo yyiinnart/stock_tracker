@@ -45,10 +45,10 @@ function allocResult(){
  const series=allocSeries(),base=AllocCore.compute({...series,params:AllocCore.defaultParams(),date:allocLocal.date});
  return base.date?allocComputeAt(base.date,series):base;
 }
-// Rebalancing looks at the average temperature of the last smoothDays trading days (up to the computed date).
+// Rebalancing looks at the 台股溫度 of the computed date (single day since 2026-12-11; the name allocSmoothed is kept for callers).
 function allocSmoothed(){
  const r=allocResult();if(!r.date)return null;
- const want=marketSettings.rebalance?.smoothDays||5,series=allocSeries();
+ const want=1,series=allocSeries();   // 2026-12-11: today's temperature only (rebalance.smoothDays is kept in the data, not used)
  const dates=[...new Set([...series.index,...series.amount].map(x=>x[0]))].filter(d=>d<=r.date).sort().slice(-want);
  if(!dates.includes(r.date))dates.push(r.date);
  const days=dates.slice(-want).map(d=>({date:d,temp:AllocCore.tempOf(d===r.date?r.holding:allocComputeAt(d,series).holding)}));
@@ -69,21 +69,21 @@ function allocModelNote(){
  const a=AllocCore.ACCURACY||{};
  return allocNum(a.holdingMae)?`公式版本 ${allocMD(a.version)}・回測 ${a.n} 筆，換算持股平均差 ${a.holdingMae.toFixed(1)} 個百分點${a.inSample?'（樣本內，實際可能較大）':''}`:`公式版本 ${allocMD(a.version)}・還沒有回測資料`;
 }
-// Smoothed 台股溫度 for the last n trading days (oldest → newest, last = today's value); feeds the 長期投入 hysteresis (2026-12-10).
+// 台股溫度 for the last n trading days (oldest → newest, last = today's value); feeds the 長期投入 hysteresis. Daily values since 2026-12-11.
 function allocSmoothedHistory(n=20){
  const r=allocResult();if(!r.date)return [];
- const want=marketSettings.rebalance?.smoothDays||5,series=allocSeries();
+ const want=1,series=allocSeries();
  const before=[...new Set([...series.index,...series.amount].map(x=>x[0]))].filter(d=>d<r.date).sort().slice(-(n+want-2));
  const temps=[...before,r.date].map(d=>AllocCore.tempOf(d===r.date?r.holding:allocComputeAt(d,series).holding));
  const out=[];for(let i=0;i<temps.length;i++){if(i<want-1&&temps.length>=want)continue;const sm=AllocCore.smooth(temps.slice(Math.max(0,i-want+1),i+1));if(sm)out.push(sm.value);}
  return out;
 }
 /* ---------- gauges ---------- */
-function allocRingSvg(holding){
- const on=allocNum(holding)?Math.round(holding):0;
- const ticks=Array.from({length:100},(_,i)=>{const a=(i*3.6-90)*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
-  return `<line x1="${(120+97*c).toFixed(1)}" y1="${(120+97*s).toFixed(1)}" x2="${(120+111*c).toFixed(1)}" y2="${(120+111*s).toFixed(1)}"${i<on?' class="is-on"':''}/>`;}).join('');
- return `<svg class="alloc-ring" viewBox="0 0 240 240" aria-hidden="true">${ticks}</svg>`;
+// 2026-12-11: a thin 0–100 scale with the five levels; the marker is today's 台股溫度 (the ring moved to 持股建議).
+function allocScaleHtml(t){
+ const names=typeof RISK_LEVELS!=='undefined'?RISK_LEVELS:['低溫','偏冷','中性','偏熱','過熱'];
+ const i=allocNum(t)?Math.min(4,Math.max(0,Math.floor((t>=100?99.9:t)/20))):-1;
+ return `<div class="alloc-scale" role="img" aria-label="${i<0?'台股溫度資料不足':`台股溫度 ${t.toFixed(1)}，${names[i]}`}"><div class="alloc-scale-track">${names.map((n,k)=>`<span class="lv-${k}${k===i?' is-on':''}"></span>`).join('')}${i<0?'':`<b style="left:${Math.max(0,Math.min(100,t))}%"></b>`}</div><div class="alloc-scale-labels">${names.map((n,k)=>`<span class="${k===i?'is-on lv-'+k:''}">${n}</span>`).join('')}</div></div>`;
 }
 function allocGaugeSvg(v){
  const pt=(val,r)=>{const a=Math.PI*(1-val/100);return [(60+r*Math.cos(a)).toFixed(1),(58-r*Math.sin(a)).toFixed(1)];};
@@ -100,12 +100,12 @@ function allocHelpHtml(p){
  // 2026-12-10 第 1 批：plain words first (shared with the glossary), the formulas under 「進階：怎麼算」.
  const g=typeof GLOSSARY!=='undefined'?GLOSSARY:{};
  const line=k=>g[k]?`<li><b>${g[k].term.replace(/（.*）/,'')}</b>：${g[k].short}</li>`:'';
- return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="disclosure-row"><span>這怎麼算</span></summary><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：${p.posA} ＋ ${p.posB} × z，z ＝（今日收盤 − 近 ${p.posDays} 日收盤平均）÷ 近 ${p.posDays} 日收盤標準差（母體，含今日）。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。兩項都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'用固定值'}（百分位來自風控溫度的資料）。持股建議看的是近幾日的平均溫度，在設定頁調整。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div></details>`;
+ return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="disclosure-row"><span>這怎麼算</span></summary><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：${p.posA} ＋ ${p.posB} × z，z ＝（今日收盤 − 近 ${p.posDays} 日收盤平均）÷ 近 ${p.posDays} 日收盤標準差（母體，含今日）。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。兩項都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'用固定值'}（百分位來自風控溫度的資料）。持股建議看的是當天的台股溫度。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div></details>`;
 }
 // The 台股溫度 details shown inside the market overview card (2026-12-09 layout).
 function allocDetailHtml(){
  const r=allocResult(),p=r.params,owner=!(typeof isMarketGuest==='function'&&isMarketGuest());
- const head=`<div class="ov-detail-head"><h3>台股溫度・五項</h3></div>`;
+ const head=`<div class="ov-detail-head"><h3>台股溫度・五項（${r.date?allocMD(r.date):'今天'}）</h3></div>`;
  const notes=[];
  if(r.missing.length){const names=r.missing.map(k=>AllocCore.NAMES[k]).join('、');
   notes.push(typeof isMarketGuest==='function'&&isMarketGuest()?`${names}暫時沒有資料：分享者的市場服務還在補，通常 1–2 天內會好，不用另外做什麼`
@@ -114,8 +114,8 @@ function allocDetailHtml(){
  if(r.date&&allocLocal.ov[r.date])notes.push('含手動值');
  const avg=r.missing.length?null:AllocCore.KEYS.reduce((a,k)=>a+r.values[k],0)/5;
  return `<div class="alloc-detail" id="allocCard">${head}
-  <div class="alloc-main"><div class="alloc-dial">${allocRingSvg(r.holding)}<div class="alloc-dial-text"><small>溫度換算持股</small><b>${allocF1(r.holding)}<i>%</i></b><span>${avg==null?'資料不足':'溫度 '+allocF1(avg)+(typeof riskLevel==='function'?'・'+riskLevel(avg).name:'')}</span></div></div>
-   <div class="alloc-side"><dl class="alloc-facts"><div><dt>資料日期</dt><dd>${allocMD(r.date)}</dd></div><div><dt>準確度</dt><dd>${allocNum(AllocCore.ACCURACY?.holdingMae)?`平均差約 ${AllocCore.ACCURACY.holdingMae.toFixed(1)}`:'尚無回測'}</dd></div></dl>${allocGaugesHtml(r)}</div></div>
+  ${allocScaleHtml(avg)}
+  ${allocGaugesHtml(r)}
   ${notes.length?`<div class="ov-alert" role="note"><p class="temp-notes">${notes.map(safeText).join('・')}</p></div>`:''}
   ${allocMessage?`<p class="status-note alloc-message" role="status">${safeText(allocMessage)}</p>`:''}
   ${allocHelpHtml(p)}

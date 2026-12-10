@@ -20,17 +20,19 @@ await context.addInitScript(([seed,c])=>{if(!localStorage.getItem('portfolioDemo
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.goto(url);
 await page.evaluate(()=>setTab('market'));await page.waitForTimeout(300);
 const card=page.locator('#allocCard');
-// Card: ring + five gauges with numbers and their sources; gauges are not buttons any more (2026-12-10).
+// Card: temperature scale + five gauges with numbers and their sources; gauges are not buttons (2026-12-10); the ring moved to 持股建議 (2026-12-11).
 assert.equal(await card.count(),1);
-assert.equal(await card.locator('.alloc-dial-text b').innerText(),expected.holding.toFixed(1)+'%');
+const temp=(100-expected.holding)*2;
+assert.equal(await card.locator('.alloc-dial').count(),0);assert.equal(await card.locator('.alloc-ring').count(),0);
+assert.match(await card.locator('.alloc-scale').getAttribute('aria-label'),new RegExp(`^台股溫度 ${temp.toFixed(1)}，(低溫|偏冷|中性|偏熱|過熱)$`));
+assert.equal(await page.locator('.ov-tile[data-tile=alloc] b').innerText(),temp.toFixed(1),'one temperature: the tile and the scale agree');
 assert.equal(await card.locator('.alloc-gauge').count(),5);assert.equal(await card.locator('button.alloc-gauge').count(),0);
 assert.deepEqual(await card.locator('.alloc-gauge span').allInnerTexts(),['散戶','外資','位階','社交','量能']);
 assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),expected.temps.position.value.toFixed(1));
 assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'36.0');
 assert.equal(await card.locator('.alloc-gauge[data-key="retail"] small').innerText(),'固定');
 assert.equal(await card.locator('.alloc-gauge[data-key="volume"] small').innerText(),'資料');
-assert.equal(await card.locator('.alloc-ring line.is-on').count(),Math.round(expected.holding));
-assert.match(await card.locator('.alloc-facts').innerText(),/準確度\s*平均差約 1\.8/);
+assert.match(await card.locator('.ov-detail-head h3').innerText(),new RegExp(`台股溫度・五項（${days.at(-1).slice(5).replace('-','\\/')}）`));
 assert.equal(await card.locator('#allocCalib').count(),0,'2026-12-10: calibration left the page');
 // 進階：計算資料 (owner only): overrides stay on this device only.
 await page.evaluate(()=>{allocOpen.data=true;renderMarketPage();});
@@ -49,27 +51,29 @@ assert.equal(await card.locator('.alloc-gauge[data-key="position"] small').inner
 const paste=fmt(2026,'02',[['12','90,000,000,000','1,100.00'],['13','70,000,000,000','900.00']])+'\n'+fmt(2026,'01',[['30','85,000,000,000','1,020.00']]);
 await page.locator('#allocPaste').fill(paste);await card.getByRole('button',{name:'讀取',exact:true}).click();
 assert.match(await card.locator('.alloc-paste').innerText(),/已貼上 2026-01、2026-02，共 3 天/);
-assert.equal(await card.locator('.alloc-facts dd').first().innerText(),'02/13');
+assert.match(await card.locator('.ov-detail-head h3').innerText(),/（02\/13）/);
 // Picking a date recomputes for that day.
 await page.locator('#allocDate').fill(days.at(-1));await page.locator('#allocDate').dispatchEvent('change');
-assert.equal(await card.locator('.alloc-facts dd').first().innerText(),days.at(-1).slice(5).replace('-','/'));
+assert.match(await card.locator('.ov-detail-head h3').innerText(),new RegExp(`（${days.at(-1).slice(5).replace('-','\\/')}）`));
 await card.getByRole('button',{name:'清除貼上的資料',exact:true}).click();
 await page.locator('#allocDate').fill('');await page.locator('#allocDate').dispatchEvent('change');
-// Rebalance: smoothed 台股溫度 in the three boxes (2026-12-10 layout); new data defaults to 溫度調節.
+// Rebalance (2026-12-11): today's 台股溫度 (no smoothing) in one basis line; the ring shows the holding vs the band; new data defaults to 溫度調節.
 const rebal=page.locator('.temp-rebal');
-assert.match(await rebal.locator('.rebal-stats').innerText(),/近 5 日平均・(低溫|偏冷|中性|偏熱|過熱)[\s\S]*目標 \d+\.\d%，上下各 6%/);
-assert.match(await rebal.locator('.rebal-style-line').innerText(),/溫度調節風格的建議/);assert.equal(await rebal.locator('.rebal-style').count(),0,'2026-12-10 第 2 批: style switch moved out of the card');
-const smooth=await page.evaluate(()=>allocSmoothed());assert.equal(smooth.n,5);
+assert.match(await rebal.locator('.rebal-basis').innerText(),new RegExp(`^依台股溫度 ${temp.toFixed(1)}（(低溫|偏冷|中性|偏熱|過熱)）→ 建議 [\\d.]+–[\\d.]+%`));
+assert.equal(await rebal.locator('.rebal-ring').count(),1);assert.match(await rebal.locator('.rebal-ring').getAttribute('aria-label'),/^目前持股 \d+\.\d%，建議區間 /);
+assert.match(await rebal.locator('.rebal-style-line').innerText(),/溫度調節/);assert.equal(await rebal.locator('.rebal-style').count(),0,'2026-12-10 第 2 批: style switch moved out of the card');
+const smooth=await page.evaluate(()=>allocSmoothed());assert.equal(smooth.n,1);assert.ok(Math.abs(smooth.value-temp)<1e-9);
 assert.deepEqual(await page.evaluate(()=>MarketCore.rebalanceBand(allocSmoothed().value,marketSettings).equity),await page.evaluate(()=>{const t=100-allocSmoothed().value/2;return [Math.round((t-6)*10)/10,Math.round((t+6)*10)/10];}));
+await page.evaluate(()=>{rebalOpen.calc=true;renderMarketPage();});assert.match(await rebal.locator('.rebal-calc').innerText(),/目標持股 ＝ 100 − [\d.]+ ÷ 2 ＝ [\d.]+%；建議區間 ＝ [\d.]+ ± 6/);
 await page.evaluate(()=>setRebalanceStyle('long'));
 assert.equal(await page.evaluate(()=>marketSettings.rebalance.style),'long');
-assert.match(await page.locator('.temp-rebal .rebal-stats').innerText(),/套用級距表/);assert.match(await page.locator('.temp-rebal').innerText(),/建議區間/);
+assert.match(await page.locator('.temp-rebal .rebal-calc').innerText(),/級距表/);assert.match(await page.locator('.temp-rebal').innerText(),/建議 \d+–\d+%/);
 await page.evaluate(()=>setRebalanceStyle('balance'));
-// Smoothing days and tolerance are adjustable in the temperature settings.
-await page.evaluate(()=>openMarketSettings('marketTempBlock',true));await page.locator('#ts_smooth').fill('3');await page.locator('#ts_tol').fill('2.5');
+// Tolerance stays adjustable; the smoothing setting is gone (2026-12-11).
+await page.evaluate(()=>openMarketSettings('marketTempBlock',true));assert.equal(await page.locator('#ts_smooth').count(),0);await page.locator('#ts_tol').fill('2.5');
 await page.getByRole('button',{name:'儲存溫度設定',exact:true}).click();
-assert.deepEqual(await page.evaluate(()=>[marketSettings.rebalance.smoothDays,marketSettings.rebalance.tolerance]),[3,2.5]);
-await page.evaluate(()=>setTab('market'));assert.match(await page.locator('.temp-rebal .rebal-stats').innerText(),/近 3 日平均[\s\S]*上下各 2\.5%/);
+assert.equal(await page.evaluate(()=>marketSettings.rebalance.tolerance),2.5);
+await page.evaluate(()=>setTab('market'));assert.match(await page.locator('.temp-rebal .rebal-calc').innerText(),/± 2\.5/);
 // Settings: a read-only note about the formula; no parameter inputs (2026-12-10).
 await page.evaluate(()=>openMarketSettings('allocBlock'));
 const block=page.locator('#allocBlock');assert.equal(await block.count(),1);

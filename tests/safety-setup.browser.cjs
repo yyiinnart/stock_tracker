@@ -48,10 +48,10 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await card.getByRole('button',{name:'完成設定'}).click();
   const r=await page.evaluate(()=>marketSettings.rebalance);
   assert.deepEqual([r.cashIds,r.cashFloor,r.style],[['c'],120000,'long']);assert.match(r.setupAt,/^\d{4}-\d{2}-\d{2}$/);
-  text=await card.innerText();assert.match(text,/已保留安全金 12 萬/);assert.match(text,/(每月|定期定額|在區間內|高於區間|暫停加碼|暫不加碼|偏熱)/);
-  // 6. Edit the safety cash right on the card; 0 shows a standing warning (but amounts stay, since it was a choice).
-  await card.locator('.rebal-do').getByRole('button',{name:'修改'}).click();await page.fill('#rebalFloorInput','0');   // 2026-12-10 版面整理: the cap alert has its own 修改
- await card.getByRole('button',{name:'儲存'}).click();
+  text=await card.innerText();assert.match(text,/我的設定[\s\S]*安全金 12 萬/);assert.match(text,/(每月|定期定額|在區間內|高於區間|暫停加碼|暫不加碼|偏熱)/);
+  // 6. Edit the safety cash from 我的設定 (2026-12-11: opens step 2, saved directly); 0 shows a standing warning (but amounts stay, since it was a choice).
+  await card.locator('.rebal-mine').getByRole('button',{name:/^安全金/}).click();await page.locator('#rsNone').check();
+  await card.getByRole('button',{name:'儲存',exact:true}).click();
   assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),0);
   assert.match(await card.locator('.rebal-floor.is-warn').innerText(),/目前沒有保留安全金/);
   // 7. Survives a reload (it is in the saved market settings).
@@ -59,8 +59,8 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.equal(await card.locator('.rebal-floor.is-warn').count(),1);
   // 8. 展示模式 blocks editing.
   await page.evaluate(()=>{privacyMask=true;renderMarketPage();});
-  await card.getByRole('button',{name:'設定',exact:true}).click();
-  assert.equal(await page.locator('#rebalFloorInput').count(),0,'privacy mode blocks the edit');
+  await card.locator('.rebal-alerts').getByRole('button',{name:'設定',exact:true}).click();
+  assert.equal(await page.locator('.rebal-setup').count(),0,'privacy mode blocks the edit');
   assert.ok(dialogs.some(m=>/展示模式/.test(m))||await page.getByText(/展示模式中無法編輯/).count()>0);
   if(viewport.width<500)assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow at 390');
   assert.deepEqual(errors,[]);
@@ -72,7 +72,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await context.addInitScript(([seed,c])=>{if(!localStorage.getItem('portfolioDemo_v3')){localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));localStorage.setItem('portfolio_market_cache',JSON.stringify(c));localStorage.setItem('portfolio_guide','done');}},[fx,cache]);
   const page=await context.newPage();await page.goto(url);await page.evaluate(()=>setTab('market'));
   const text=await page.locator('.market-rebal-card').innerText();
-  assert.doesNotMatch(text,/先設定安全金/);assert.match(text,/已保留安全金 5 萬/);
+  assert.doesNotMatch(text,/先設定安全金/);assert.match(text,/我的設定[\s\S]*安全金 5 萬/);
   await context.close();}
  console.log('safety setup browser checks passed');
 }finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});

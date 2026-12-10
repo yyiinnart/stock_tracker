@@ -33,21 +33,26 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
    const months=lv<=1?6:12;
    assert.match(await head(),new RegExp(`建議每月加碼約 [\\d.]+ 萬，分 ${months} 個月補到目標`));assert.match(await head(),/還沒有定期定額/);
    assert.doesNotMatch(await head(),/可加碼約/,'no lump-sum headline for 長期投入');
-   await card.locator('.rebal-details > summary').click();assert.match(await card.locator('.rebal-lump').innerText(),/一次補足約 15 萬/);
+   await card.locator('.rebal-calc > summary').click();assert.match(await card.locator('.rebal-lump').innerText(),/一次補足約 15 萬/);   // 2026-12-11: under 怎麼算出來的
    await card.getByRole('button',{name:'建成定期定額'}).click();
    assert.equal(await page.evaluate(()=>tab),'plans');assert.equal(await page.locator('#ovPlan').evaluate(el=>el.classList.contains('show')),true,'the DCA dialog opens');
   }
-  // No style switch in the card; 改風格 opens the setup at step 3 with the current style selected.
+  // 2026-12-11 我的設定: each item opens the settings at its step with the current values, and can be saved there.
   await page.evaluate(()=>{closePlanDialog();setTab('market');});
   assert.equal(await card.locator('.rebal-style').count(),0);
-  await card.getByRole('button',{name:'改風格'}).click();
+  assert.match(await card.locator('.rebal-mine').innerText(),/我的設定\s*長期投入\s*｜\s*投資用現金 1 個帳戶\s*｜\s*安全金 5 萬/);
+  await card.locator('.rebal-mine').getByRole('button',{name:'長期投入'}).click();
   assert.match(await card.innerText(),/選擇持股風格/);assert.match(await card.locator('.rs-style.is-on').innerText(),/長期投入/);
-  await card.getByRole('button',{name:'稍後再說'}).click();assert.match(await head(),/長期投入風格的建議/);
-  // 重新設定 from 細節 starts at step 1 with the current values.
-  if(!await card.locator('.rebal-details').evaluate(e=>e.open))await card.locator('.rebal-details > summary').click();await card.getByRole('button',{name:'重新設定（3 步）'}).click();
+  await card.getByRole('button',{name:'取消',exact:true}).click();assert.match(await card.locator('.rebal-top').innerText(),/長期投入/);
+  await card.locator('.rebal-mine').getByRole('button',{name:/^投資用現金/}).click();
   assert.match(await card.innerText(),/哪些現金要拿來投資/);assert.equal(await card.locator('.rs-cash input:checked').count(),1);
   await card.getByRole('button',{name:'下一步'}).click();assert.equal(await page.inputValue('#rsFloor'),'50000');
-  await card.getByRole('button',{name:'稍後再說'}).click();
+  await page.fill('#rsFloor','60000');await page.dispatchEvent('#rsFloor','input');
+  await card.getByRole('button',{name:'儲存',exact:true}).click();assert.match(await card.locator('.rs-error').innerText(),/請先選每月有沒有固定收入/);
+  await card.getByText('有固定收入（薪水等）').click();await page.fill('#rsFloor','60000');await page.dispatchEvent('#rsFloor','input');
+  await card.getByRole('button',{name:'儲存',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>[marketSettings.rebalance.cashFloor,marketSettings.rebalance.income,rebalSetup]),[60000,'salary',null]);
+  assert.match(await card.locator('.rebal-mine').innerText(),/安全金 6 萬/);
   // 重新設定 from the settings page lands on the market card's step 1.
   await page.evaluate(()=>openMarketSettings('marketTempBlock'));await page.locator('#marketTempBlock').getByRole('button',{name:'重新設定（3 步）'}).click();
   assert.equal(await page.evaluate(()=>tab),'market');assert.match(await card.innerText(),/哪些現金要拿來投資/);

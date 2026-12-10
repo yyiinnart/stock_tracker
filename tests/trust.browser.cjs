@@ -24,30 +24,33 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   return {context,page,errors,card:page.locator('.market-rebal-card'),head:()=>page.locator('.market-rebal-card .rebal-head').innerText()};
  };
 
- // 1. 長期投入: badge (可信度・穩定), data line, today's entry written to the device log (2026-12-10 layout).
+ // 1. 長期投入 (2026-12-11 layout): badge (可信度・穩定), ring, today's entry written to the device log, 最近變化 and 怎麼算出來的.
  {const {context,page,errors,card}=await open(fixture({steps:[{max:30,equity:[90,100],mode:'normal'},{max:70,equity:[85,95],mode:'normal'},{max:100,equity:[80,90],mode:'normal'}]}));
   const badge=await card.locator('.rebal-badge').innerText();
   assert.match(badge,/^可信度 低・(建議穩定|可能會變)/,'old fixture data → 低');
   if(/可能會變/.test(badge))assert.match(await card.locator('.rebal-alerts').innerText(),/接近分段邊界：台股溫度.*就會換區間（目前 \d+\.\d、估計誤差 ±4）/);
   else assert.equal(await card.locator('.rebal-alerts .rebal-stable').count(),0);
-  assert.match(await card.locator('.rebal-meta .rebal-trust').innerText(),/^資料 \d\d\/\d\d 收盤（\d+ 天前）$/);
+  assert.match(await card.locator('.rebal-ring').getAttribute('aria-label'),/^目前持股 70\.0%，建議區間 \d+–\d+%/);
+  assert.equal(await card.locator('.rebal-ring line.is-on').count(),70);
   const log=await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolio_advice_log')));
   assert.equal(log.length,1);assert.equal(log[0].d,await page.evaluate(()=>localISODate()));assert.deepEqual([log[0].lo,log[0].hi].every(Number.isFinite),true);
-  assert.equal(await card.locator('.rebal-diff').count(),0,'nothing to compare on the first day');
-  // An earlier entry → 跟上次比 in the meta line; 細節 tabs: 怎麼算 with the user's numbers and the trust details, 歷史 chart.
+  assert.equal(await card.locator('.rebal-changes summary small').innerText(),'明天起會和前一天比較');
+  assert.equal(await card.locator('.rebal-change').count(),0,'nothing changed yet');
+  // An earlier entry → 最近變化 summary line, and a band change goes to the alert box.
   await page.evaluate(()=>{const l=JSON.parse(localStorage.getItem('portfolio_advice_log'));const t=l[0];
    localStorage.setItem('portfolio_advice_log',JSON.stringify([{...t,d:'2020-01-01',t:t.t+3,cur:t.cur+1,lo:t.lo-5,hi:t.hi-5,amt:t.amt==null?null:t.amt-5000},t]));renderMarketPage();});
-  assert.match(await card.locator('.rebal-diff').innerText(),/^較 01\/01：溫度 −3\.0、區間 \d+–\d+% → \d+–\d+%/);
-  await card.locator('.rebal-details > summary').click();
-  assert.deepEqual(await card.locator('.rebal-tabs [role=tab]').allInnerTexts(),['金額','怎麼算','歷史','現金帳戶 1／1']);
-  assert.equal(await card.locator('.rebal-pane .temp-ratio').count(),1,'金額 is the first tab');
-  await card.locator('.rebal-tabs').getByRole('tab',{name:'怎麼算'}).click();
-  const calc=await card.locator('.rebal-calc').innerText();
-  assert.match(calc,/台股溫度近 \d 日平均：（[\d. ＋]+）÷ \d ＝ \d+\.\d/);assert.match(calc,/級距表：溫度落在「.+」那段 → 建議區間/);
-  assert.match(calc,/目前持股比例 ＝ 股票市值 700,000 TWD ÷（股票市值 ＋ 計入現金 300,000 TWD）＝ 70\.0%/);
-  assert.match(await card.locator('.rebal-calc-trust').innerText(),/5 項中 3 項是固定值・公式回測 4 筆，平均差 1\.8 個百分點（樣本內）・可信度 低/);
-  await card.locator('.rebal-tabs').getByRole('tab',{name:'歷史'}).click();
+  assert.match(await card.locator('.rebal-changes summary small').innerText(),/^較 01\/01：溫度 −3\.0、區間 \d+–\d+% → \d+–\d+%/);
+  assert.match(await card.locator('.rebal-alerts .rebal-change').innerText(),/^和 01\/01 比：建議區間從 \d+–\d+% 改成 \d+–\d+%/);
+  await card.locator('.rebal-changes > summary').click();
   assert.equal(await card.locator('.advice-chart svg polyline').count(),1);assert.match(await card.locator('.advice-chart figcaption').innerText(),/最近 2 天/);
+  await card.locator('.rebal-calc > summary').click();
+  const calc=await card.locator('.rebal-calc').innerText();
+  assert.match(calc,/台股溫度 ＝ 五項平均：（[\d. ＋]+）÷ 5 ＝ \d+\.\d/);assert.match(calc,/級距表：溫度落在「.+」那段 → 建議區間/);
+  assert.match(calc,/目前持股比例 ＝ 股票市值 700,000 TWD ÷（股票市值 ＋ 要投資的現金 300,000 TWD）＝ 70\.0%/);
+  assert.match(await card.locator('.rebal-calc-trust').innerText(),/5 項中 3 項是固定值・公式回測 4 筆，平均差 1\.8 個百分點（樣本內）・可信度 低/);
+  // One temperature on the page: the basis line, the market tile and the calc agree.
+  const t=await page.locator('.ov-tile[data-tile=alloc] b').innerText();
+  assert.match(await card.locator('.rebal-basis').innerText(),new RegExp(`^依台股溫度 ${t.replace('.','\\.')}（`));assert.match(calc,new RegExp(`÷ 5 ＝ ${t.replace('.','\\.')}`));
   // The demo never touches the device log.
   await page.evaluate(()=>{localStorage.removeItem('portfolio_advice_log');globalThis.demoMode=true;renderMarketPage();});
   assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_advice_log')),null);
@@ -60,7 +63,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.deepEqual(errors,[]);await context.close();}
  // 3. Read-only devices: simplified trust details.
  {const {context,page,errors,card}=await open(fixture());
-  await page.evaluate(()=>{marketConnection={url:'https://script.google.com/macros/s/TEST/exec',token:'a'.repeat(64),role:'guest'};rebalDetailsOpen=true;rebalDetailTab='calc';renderMarketPage();});
+  await page.evaluate(()=>{marketConnection={url:'https://script.google.com/macros/s/TEST/exec',token:'a'.repeat(64),role:'guest'};rebalOpen.calc=true;renderMarketPage();});
   assert.match(await card.locator('.rebal-badge').innerText(),/^可信度 低/);
   assert.match(await card.locator('.rebal-calc-trust').innerText(),/^資料 \d\d\/\d\d 收盤（\d+ 天前）・可信度 低/);
   assert.doesNotMatch(await card.innerText(),/固定值|回測/);

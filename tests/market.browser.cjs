@@ -64,15 +64,16 @@ await page.locator('.market-toolbar .market-more > summary').click();assert.equa
 // Temperature card sits above the list; without an index code the index part is reported missing.
 assert.equal(await page.locator('.market-temp-grid > .card').nth(1).evaluate(e=>e.classList.contains('market-temp-card')),true,'2026-12-10 版面整理: second, after the rebalance card');
 const temp=await page.locator('.market-temp-card').innerText();assert.match(temp,/風控溫度/);assert.match(temp,/缺 大盤位階（設定頁填大盤代號）/);assert.match(temp,/風控溫度\s*對照\s*\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);assert.match(temp,/四項指標（只供對照）/);
-// Rebalance follows the smoothed 台股溫度 (2026-12-09); without an index there is no range yet, but the current share still shows.
-await page.locator('.market-rebal-card .rebal-details > summary').click(); // 2026-12-10 第 2 批: amounts and cash accounts live under 細節
+// Rebalance follows today's 台股溫度 (2026-12-11); without an index there is no range yet, but the current share still shows.
 const rebal=await page.locator('.market-rebal-card').innerText();assert.match(rebal,/台股溫度資料不足，暫時沒有建議區間/);
 // Rebalance uses stocks 118,200 and cash 100,000 → 54.2%; the 500k default floor blocks adding.
-assert.match(rebal,/54\.2%/);assert.match(rebal,/已保留安全金 50 萬/);
-await page.locator('.rebal-tabs').getByRole('tab',{name:/^現金帳戶/}).click();   // 2026-12-10 版面整理: 細節 tabs
-await page.locator('.temp-cash input').uncheck();
+assert.match(rebal,/54\.2%/);assert.match(rebal,/我的設定[\s\S]*安全金 50 萬/);
+// 2026-12-11: cash accounts are chosen in 我的設定 → step 1, saved directly.
+const mine=page.locator('.market-rebal-card .rebal-mine');
+await mine.getByRole('button',{name:/^投資用現金/}).click();await page.locator('.rs-cash input').uncheck();await page.locator('.market-rebal-card').getByRole('button',{name:'儲存',exact:true}).click();
 assert.match(await page.locator('.market-rebal-card').innerText(),/100\.0%/);assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),[]);
-await page.locator('.temp-cash input').check();assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),['c']);assert.match(await page.locator('.market-rebal-card').innerText(),/54\.2%/);
+await mine.getByRole('button',{name:/^投資用現金/}).click();await page.locator('.rs-cash input').check();await page.locator('.market-rebal-card').getByRole('button',{name:'儲存',exact:true}).click();
+assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),['c']);assert.match(await page.locator('.market-rebal-card').innerText(),/54\.2%/);
 await page.locator('.market-temp-card [aria-controls=tempHelp]').click();assert.equal(await page.locator('#tempHelp').isVisible(),true);
 // Settings show one category at a time; the gear on the card opens the market panel.
 await page.locator('.market-rebal-card [aria-label=持股建議設定]').click();
@@ -86,7 +87,7 @@ await page.evaluate(()=>openMarketSettings('marketTempBlock',true));
 await page.locator('#ts_lo_0').fill('99');await page.locator('#ts_hi_0').fill('10');await page.getByRole('button',{name:'儲存溫度設定'}).click();assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/✗/);
 await page.locator('#ts_lo_0').fill('90');await page.locator('#ts_hi_0').fill('100');await page.locator('#ts_floor').fill('20000');await page.getByRole('button',{name:'儲存溫度設定'}).click();
 assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/已儲存/);assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),20000);
-await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card').innerText(),/已保留安全金 2 萬/);
+await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card').innerText(),/我的設定[\s\S]*安全金 2 萬/);
 // Cached data shows after reload without another call within the hour.
 const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.evaluate(()=>setMarketView('items'));await page.locator('.market-list-card .market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
 // Unchanged watchlist does not resend; manual read only fetches.

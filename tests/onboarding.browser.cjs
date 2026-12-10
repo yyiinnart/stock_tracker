@@ -31,7 +31,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  {const {context,page,errors}=await fresh();
   await page.locator('#welcomeLayer').getByRole('button',{name:/先看示範/}).click();await page.keyboard.press('Escape');
   await page.evaluate(()=>setTab('market'));const card=page.locator('.market-rebal-card');
-  const text=await card.innerText();assert.doesNotMatch(text,/資料不足|先設定安全金/);assert.match(text,/已保留安全金/);
+  const text=await card.innerText();assert.doesNotMatch(text,/資料不足|先設定安全金/);assert.match(text,/我的設定[\s\S]*安全金/);
   assert.equal(await page.locator('#startListHold').isVisible(),false,'no start list during the demo');
   assert.equal(await page.evaluate(()=>localStorage.getItem('portfolioDemo_v3')),null,'the demo stores nothing');
   assert.deepEqual(errors,[]);await context.close();}
@@ -67,9 +67,10 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.match(await card.locator('.rebal-runway').innerText(),/現金可支應約 30 個月生活費/);
   assert.equal(await card.getByRole('button',{name:'建成定期定額'}).count(),0,'no DCA push without a fixed income');
   // Guard: no cash account checked.
-  await card.locator('.rebal-details > summary').click();await card.locator('.rebal-tabs').getByRole('tab',{name:/^現金帳戶/}).click();   // 2026-12-10 版面整理: 細節 tabs
- await card.locator('.temp-cash input').uncheck();
-  assert.match(await card.innerText(),/沒有勾選任何現金帳戶/);
+  await card.locator('.rebal-mine').getByRole('button',{name:/^投資用現金/}).click();await card.locator('.rs-cash input').first().uncheck();   // 2026-12-11: 我的設定 → step 1
+  for(const el of await card.locator('.rs-cash input:checked').all())await el.uncheck();
+  await card.getByRole('button',{name:'儲存',exact:true}).click();
+  assert.match(await card.innerText(),/沒有勾選任何要投資的現金帳戶/);
   assert.deepEqual(errors,[]);await context.close();}
  console.log('onboarding browser checks passed');
 }finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});
