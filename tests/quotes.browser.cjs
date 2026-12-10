@@ -11,7 +11,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  {const context=await browser.newContext();await context.route('https://**/*',r=>r.abort());
   await context.addInitScript(seed=>{if(!localStorage.getItem('portfolioDemo_v3'))localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));},fixture);
   const page=await context.newPage();await page.goto(url);await page.evaluate(()=>openSync());
-  assert.equal(await page.locator('#s_useMarket').isDisabled(),true);assert.match(await page.locator('#s_marketHint').innerText(),/要先在「設定 → 市場資料」連上市場服務/);
+  assert.equal(await page.locator('#s_useMarket').isDisabled(),true);assert.match(await page.locator('#s_marketHint').innerText(),/要先在「設定 → 市場與報價」連上市場服務/);
   assert.equal(await page.locator('#s_urlRow').isVisible(),true);await context.close();}
  // 2. Connected: tick, test, save, update.
  const context=await browser.newContext({viewport:{width:1280,height:900}});const calls=[];let watch=[];

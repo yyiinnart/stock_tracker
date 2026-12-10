@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="eb1f823fcbfaa36e">
+<meta name="app-version" content="bbc24a245d682283">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -233,7 +233,7 @@
     .nm{font-size:10px}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=3ed7d6776cb52ad7">
+<link rel="stylesheet" href="interface.css?v=b0f6a1aa2b8c2141">
 </head>
 <body>
 <div class="wrap">
@@ -243,8 +243,8 @@
   </header>
   <nav class="app-nav" aria-label="主要功能">
     <button data-page="hold" onclick="setTab('hold')" aria-current="page">持倉</button>
-    <button data-page="analy" onclick="setTab('analy')">比較分析</button>
     <button data-page="market" onclick="setTab('market')">市場</button>
+    <button data-page="analy" onclick="setTab('analy')">比較分析</button>
     <button data-page="records" onclick="setTab('records')">操作紀錄</button>
     <button data-page="plans" onclick="setTab('plans')">投資計畫</button>
     <button data-page="settings" onclick="setTab('settings')">設定</button>
@@ -364,10 +364,12 @@
     <div class="card" id="planCard"><div class="section-heading"><h2>排程</h2><div class="plan-tools"><div class="seg plan-kind" id="planKind" role="group" aria-label="排程類型"></div><button type="button" class="mini-btn" onclick="openPlanAdd()">＋ 新增</button></div></div><div id="planList"></div></div>
 </section>
   <section class="page" id="page-settings">
-    <nav class="settings-links settings-tabs" role="tablist" aria-label="設定分類"><button class="settings-tab" role="tab" data-panel="cloudPanel" onclick="showSettingsPanel('cloudPanel')">同步</button><button class="settings-tab" role="tab" data-panel="quotePanel" onclick="showSettingsPanel('quotePanel')">報價</button><button class="settings-tab" role="tab" data-panel="marketPanel" onclick="showSettingsPanel('marketPanel')">市場資料</button><button class="settings-tab" role="tab" data-panel="backupPanel" onclick="showSettingsPanel('backupPanel')">備份</button><button class="settings-tab" role="tab" data-panel="updatePanel" onclick="showSettingsPanel('updatePanel')">程式更新</button><button class="settings-tab" role="tab" data-panel="helpPanel" onclick="showSettingsPanel('helpPanel')">說明</button></nav>
+    <nav class="settings-links settings-tabs" role="tablist" aria-label="設定分類"><button class="settings-tab" role="tab" data-panel="cloudPanel" onclick="showSettingsPanel('cloudPanel')">同步</button><button class="settings-tab" role="tab" data-panel="marketPanel" onclick="showSettingsPanel('marketPanel')">市場與報價</button><button class="settings-tab" role="tab" data-panel="updatePanel" onclick="showSettingsPanel('updatePanel')">備份與更新</button><button class="settings-tab" role="tab" data-panel="helpPanel" onclick="showSettingsPanel('helpPanel')">說明</button></nav>
     <section class="card setting-row" id="cloudPanel" tabindex="-1"><div><h2>跨裝置同步</h2><p class="muted">電腦與手機共用持倉、快照、筆記和操作紀錄。</p></div><div id="cloudSetupBody"></div></section>
+        <section class="card setting-row" id="marketPanel" tabindex="-1"><div><h2>市場資料服務</h2><p class="muted">提供大盤與觀察標的的歷史價格，也可以順便提供報價。獨立的 Google 服務，不讀取持倉金額。</p></div><div id="marketSetupBody"></div></section>
     <section class="card setting-row" id="quotePanel" tabindex="-1"><div><h2>報價來源</h2><p class="muted">股價與美元匯率從哪裡來：最簡單是用市場資料服務；已有自己 Google Sheet 報價服務的也可以照舊用。這項連線不會同步你的持倉。</p></div><div><p id="quoteConnectionState"></p><button class="btn" onclick="openSync()" id="syncCfgBtn">設定報價連線</button><p class="muted">設定後回到持倉頁，按「更新報價」。資料仍以來源提供的報價時間為準。</p></div></section>
-    <section class="card setting-row" id="marketPanel" tabindex="-1"><div><h2>市場資料</h2><p class="muted">位階與標籤使用的歷史價格。另一個獨立的 Google 服務，不讀取持倉金額。</p></div><div id="marketSetupBody"></div></section>
+    <section class="card setting-row" id="marketMinePanel" tabindex="-1"><div><h2>市場設定</h2><p class="muted">持股建議等設定。平常從「市場」分頁持股建議卡上的「我的設定」也能直接調整。</p></div><div id="marketMineBody"></div></section>
+    <section class="card setting-row" id="updatePanel" tabindex="-1"><div><h2>程式更新</h2><p class="muted">檢查網頁新版本，保留這台裝置的持倉、快照及操作紀錄。</p></div><div><p id="appVersionLabel" class="muted"></p><div class="setup-actions"><button class="btn" id="checkUpdateBtn" onclick="checkAppUpdate(true)">檢查更新</button><button class="btn primary" id="reloadUpdateBtn" onclick="reloadAppUpdate()" hidden>保存並重新載入新版</button></div><p id="appUpdateStatus" role="status" class="status-note"></p></div></section>
     <section class="card setting-row" id="backupPanel" tabindex="-1"><div><h2>備份與還原</h2><p class="muted">保存可還原的完整資料。JSON 包含快照和操作紀錄；Excel 用於檢視。</p></div><div>        <div class="iobar">
           <button class="mini-btn" onclick="exportJSON()" title="匯出完整備份(含歷史)">下載備份</button>
           <select class="bkremind" id="bkRemindSel" onchange="setRemindDays(this.value)" aria-label="備份提醒天數">
@@ -382,9 +384,8 @@
           <button class="mini-btn" onclick="exportXLSX()" title="匯出 Excel">匯出 Excel</button>
           <input type="file" id="importFile" accept="application/json,.json" style="display:none" onchange="importJSON(this)">
         </div><p class="muted">備份提醒天數只作用於此裝置。匯入會取代此裝置資料，請先保存備份。</p></div></section>
-    <section class="card setting-row" id="helpPanel" tabindex="-1"><div><h2>說明</h2><p class="muted">新手導覽與各分頁的小提示。</p></div><div id="guideSettingsBody"></div></section>
-    <section class="card setting-row" id="updatePanel" tabindex="-1"><div><h2>程式更新</h2><p class="muted">檢查網頁新版本，保留這台裝置的持倉、快照及操作紀錄。</p></div><div><p id="appVersionLabel" class="muted"></p><div class="setup-actions"><button class="btn" id="checkUpdateBtn" onclick="checkAppUpdate(true)">檢查更新</button><button class="btn primary" id="reloadUpdateBtn" onclick="reloadAppUpdate()" hidden>保存並重新載入新版</button></div><p id="appUpdateStatus" role="status" class="status-note"></p></div></section>
-  </section>
+        <section class="card setting-row" id="helpPanel" tabindex="-1"><div><h2>說明</h2><p class="muted">新手導覽與各分頁的小提示。</p></div><div id="guideSettingsBody"></div></section>
+      </section>
 </div>
 
 <!-- ===== Position modal ===== -->
@@ -1457,7 +1458,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function closeQuoteMiss(){document.getElementById('ovQuoteMiss').classList.remove('show');quoteMiss=null;}
 function setQuoteMissStatus(text,ok){const el=document.getElementById('qm_status');el.textContent=text;el.className='qm-status'+(text?(ok?' ok':' err'):'');}
 function quoteMissError(msg){
-  return /不支援/.test(msg||'')?'市場服務還是舊版本，沒有報價功能。請到「設定 → 市場資料 → 設定教學」重新部署（管理部署 → 新版本）後再試。':`錯誤：${msg}`;
+  return /不支援/.test(msg||'')?'市場服務還是舊版本，沒有報價功能。請到「設定 → 市場與報價 → 設定教學」重新部署（管理部署 → 新版本）後再試。':`錯誤：${msg}`;
 }
 async function quoteMissUseMarket(){
   if(!quoteMiss)return;
@@ -1572,7 +1573,7 @@ function openSync(){
   document.getElementById('s_url').value=sheetUrl||'';
   const useMarket=document.getElementById('s_useMarket'),linked=typeof marketConnection!=='undefined'&&!!marketConnection;
   useMarket.checked=quoteSource==='market'&&linked;useMarket.disabled=!linked;
-  document.getElementById('s_marketHint').textContent=linked?(marketConnection.role==='guest'?'透過唯讀連線碼查價（Yahoo 最新價），代號不會被保存。':'用市場服務裡的 Google 試算表（GOOGLEFINANCE）抓價，不用另外部署報價服務。'):'要先在「設定 → 市場資料」連上市場服務，才能使用這個選項。';
+  document.getElementById('s_marketHint').textContent=linked?(marketConnection.role==='guest'?'透過唯讀連線碼查價（Yahoo 最新價），代號不會被保存。':'用市場服務裡的 Google 試算表（GOOGLEFINANCE）抓價，不用另外部署報價服務。'):'要先在「設定 → 市場與報價」連上市場服務，才能使用這個選項。';
   renderSyncSource();
   document.getElementById('syncStatus').textContent=quoteFromMarket()?'目前使用市場服務的報價':sheetUrl?'目前已設定網址':'尚未設定';
   document.getElementById('ovSync').classList.add('show');
@@ -1931,7 +1932,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=3d37cc3624a48ae1"></script><script src="glossary.js?v=41b68ed3b7ba6ae8"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=5d1b2a2d6aaed7e2"></script><script src="allocation.js?v=6350b5399890ff59"></script>
-<script src="connect-code.js?v=41e8ff858d707e0f"></script>
-<script src="guide.js?v=d9326eab45fa1ad2"></script></body>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=54a6efc8a37173ae"></script><script src="glossary.js?v=07c91d59e669225f"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=5f653f69460be755"></script><script src="allocation.js?v=6350b5399890ff59"></script>
+<script src="connect-code.js?v=5a92422c1e5add11"></script>
+<script src="guide.js?v=3b42625746d37334"></script></body>
 </html>

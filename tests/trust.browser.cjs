@@ -27,9 +27,10 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  // 1. 長期投入 (2026-12-11 layout): badge (可信度・穩定), ring, today's entry written to the device log, 最近變化 and 怎麼算出來的.
  {const {context,page,errors,card}=await open(fixture({steps:[{max:30,equity:[90,100],mode:'normal'},{max:70,equity:[85,95],mode:'normal'},{max:100,equity:[80,90],mode:'normal'}]}));
   const badge=await card.locator('.rebal-badge').innerText();
-  assert.match(badge,/^可信度 低・(建議穩定|可能會變)/,'old fixture data → 低');
-  if(/可能會變/.test(badge))assert.match(await card.locator('.rebal-alerts').innerText(),/接近分段邊界：台股溫度.*就會換區間（目前 \d+\.\d、估計誤差 ±4）/);
-  else assert.equal(await card.locator('.rebal-alerts .rebal-stable').count(),0);
+  assert.match(badge,/^可信度 低ⓘ・(建議穩定|可能會變)ⓘ$/,'old fixture data → 低');
+  // 2026-12-11: the stability detail lives in the badge's ⓘ, never in the alert box.
+  assert.match(await card.locator('.rebal-badge [data-tip=stability]').getAttribute('data-tip-extra'),/(接近分段邊界|才會換區間).*估計誤差 ±4/);
+  assert.equal(await card.locator('.rebal-alerts .rebal-stable').count(),0);
   assert.match(await card.locator('.rebal-ring').getAttribute('aria-label'),/^目前持股 70\.0%，建議區間 \d+–\d+%/);
   assert.equal(await card.locator('.rebal-ring line.is-on').count(),70);
   const log=await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolio_advice_log')));
@@ -50,10 +51,10 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.match(await card.locator('.rebal-calc-trust').innerText(),/5 項中 3 項是固定值・公式回測 4 筆，平均差 1\.8 個百分點（樣本內）・可信度 低/);
   // One temperature on the page: the basis line, the market tile and the calc agree.
   const t=await page.locator('.ov-tile[data-tile=alloc] b').innerText();
-  assert.match(await card.locator('.rebal-basis').innerText(),new RegExp(`^依台股溫度 ${t.replace('.','\\.')}（`));assert.match(calc,new RegExp(`÷ 5 ＝ ${t.replace('.','\\.')}`));
+  assert.match(await card.locator('.rebal-basis').innerText(),new RegExp(`^台股溫度 ${t.replace('.','\\.')}・`));assert.match(calc,new RegExp(`÷ 5 ＝ ${t.replace('.','\\.')}`));
   // 2026-12-11: the safety-cash cap is a quiet note in the basis line; the alert box only says it when it cuts today's amount.
   await page.evaluate(()=>{const n=JSON.parse(JSON.stringify(marketSettings));n.rebalance.cashFloor=250000;marketSettings=n;renderMarketPage();});
-  assert.match(await card.locator('.rebal-basis').innerText(),/保留安全金 25 萬，持股最多約 75%/);
+  await page.evaluate(()=>{rebalOpen.calc=true;renderMarketPage();});assert.match(await card.locator('.rebal-calc').innerText(),/保留安全金 250,000 TWD 後，持股最多約 75%/);assert.doesNotMatch(await card.locator('.rebal-basis').innerText(),/安全金/);
   assert.doesNotMatch(await card.locator('.rebal-alerts').innerText(),/持股最多/);
   assert.equal(await card.locator('.rebal-ring line.is-cap').count(),1);
   // The demo never touches the device log.
@@ -63,8 +64,15 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.deepEqual(errors,[]);await context.close();}
  // 2. 溫度調節: the error range (±4 from the back-test's 1.8) either keeps the action or goes to the alert box.
  {const {context,page,errors,card}=await open(fixture({style:'balance',stock:500000,cash:500000}));
-  const badge=await card.locator('.rebal-badge').innerText();assert.match(badge,/^可信度 低・(建議穩定|可能會變)/);
-  if(/可能會變/.test(badge))assert.match(await card.locator('.rebal-alerts').innerText(),/考慮估計誤差 ±4，建議可能在/);
+  const badge=await card.locator('.rebal-badge').innerText();assert.match(badge,/^可信度 低ⓘ・(建議穩定|可能會變)ⓘ$/);
+  assert.match(await card.locator('.rebal-badge [data-tip=stability]').getAttribute('data-tip-extra'),/^考慮估計誤差 ±4，/);assert.equal(await card.locator('.rebal-stable').count(),0);
+  // 溫度調節: a band that moves with the temperature is not an alert; a style switch is not compared.
+  await page.evaluate(()=>{const l=JSON.parse(localStorage.getItem('portfolio_advice_log'));const t=l.at(-1);
+   localStorage.setItem('portfolio_advice_log',JSON.stringify([{...t,d:'2020-01-01',lo:t.lo-3,hi:t.hi-3},t]));renderMarketPage();});
+  assert.equal(await card.locator('.rebal-change').count(),0);assert.match(await card.locator('.rebal-changes summary small').innerText(),/^較 01\/01：.*區間/);
+  await page.evaluate(()=>{const l=JSON.parse(localStorage.getItem('portfolio_advice_log'));const t=l.at(-1);
+   localStorage.setItem('portfolio_advice_log',JSON.stringify([{...t,d:'2020-01-01',st:'long',lo:85,hi:95,act:'add'},t]));renderMarketPage();});
+  assert.equal(await card.locator('.rebal-change').count(),0);assert.match(await card.locator('.rebal-changes summary small').innerText(),/改了風格（長期投入 → 溫度調節），不比較/);
   assert.deepEqual(errors,[]);await context.close();}
  // 3. Read-only devices: simplified trust details.
  {const {context,page,errors,card}=await open(fixture());

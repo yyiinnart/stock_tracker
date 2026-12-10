@@ -1177,3 +1177,13 @@ summary.disclosure-row:hover{background:var(--panel2)}
  .rebal-text{justify-self:stretch}
  .rebal-text .rebal-head .temp-action,.rebal-text .rebal-head .temp-action b{font-size:16px}
 }
+.rebal-badge .is-near{color:var(--gold)}
+
+/* 12/11 設定合併成 4 個分類：手機上一排四格；進階展開列跟其他展開列同一種樣子 */
+.adv-settings>summary,.adv-block>summary{list-style:none;gap:10px}
+.adv-settings>summary::-webkit-details-marker,.adv-block>summary::-webkit-details-marker{display:none}
+.adv-settings>summary::before,.adv-block>summary::before{content:"▸";color:var(--ink2);width:12px;flex:0 0 12px}
+.adv-settings[open]>summary::before,.adv-block[open]>summary::before{content:"▾"}
+.adv-settings>summary:hover,.adv-block>summary:hover{color:var(--ink)}
+@media(max-width:640px){.settings-links.settings-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.settings-links.settings-tabs button{padding:8px 4px;white-space:nowrap}}
+#marketMineBody>.setting-block:first-child{border-top:0;margin-top:0;padding-top:0}

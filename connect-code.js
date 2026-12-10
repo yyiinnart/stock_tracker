@@ -144,7 +144,7 @@ async function renderFamilyShare(method){
   familyCode=ConnectCode.encodeFamily({url:marketConnection.url,token:r.guestToken});
  }catch(e){
   const old=/不支援的操作/.test(e.message);
-  if(box)box.innerHTML=`<p class="muted">${old?'你的市場服務還是舊版：請先更新服務程式並重新部署（設定 → 市場資料 → 設定教學）。':safeText('✗ '+e.message)}</p>`;
+  if(box)box.innerHTML=`<p class="muted">${old?'你的市場服務還是舊版：請先更新服務程式並重新部署（設定 → 市場與報價 → 設定教學）。':safeText('✗ '+e.message)}</p>`;
   return;
  }
  if(text)text.value=familyCode;

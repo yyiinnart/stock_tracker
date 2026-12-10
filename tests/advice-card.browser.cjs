@@ -75,9 +75,9 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  // 4. 溫度調節: lump sum with a 3-part hint, and a note near the edge.
  {const {context,page,errors,card,head}=await open(fixture({style:'balance',stock:500000,cash:500000}));
   const lo=await page.evaluate(()=>MarketCore.rebalanceBand(allocSmoothed().value,marketSettings).equity[0]);
-  if(lo>52){assert.match(await head(),/可加碼約/);assert.match(await card.locator('.rebal-after').innerText(),/建議分 3 次以上買進/);}
-  await page.evaluate(l=>{const s=data.find(r=>r.code==='AAA');s.price=Math.round(10000*(l+1));data.find(r=>r.code==='CASH').price=1000000-s.price;renderMarketPage();},lo);
-  assert.match(await head(),/接近區間邊緣（差不到 2 個百分點）/);
+  if(lo>52){assert.match(await head(),/可加碼約/);assert.match(await card.locator('.rebal-sub').innerText(),/^加碼後約 \d+\.\d%，建議分 3 次買進/);}   // 2026-12-11: one short line
+  await page.evaluate(l=>{const s=data.find(r=>r.code==='AAA');s.price=Math.round(10000*(l-1));data.find(r=>r.code==='CASH').price=1000000-s.price;renderMarketPage();},lo);
+  assert.match(await head(),/^接近建議區間，暫不需調整\s*補足至下緣約需 [\d.]+ (萬|千)/);assert.doesNotMatch(await head(),/可加碼/,'2026-12-11: no 「可加碼」 next to 「暫不需調整」');
   assert.deepEqual(errors,[]);await context.close();}
  // 5. 風控溫度 is hidden for new data and can be turned on in settings; 390 layout has no overflow.
  {const {context,page,errors}=await open(fixture(),{width:390,height:844});

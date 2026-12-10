@@ -26,10 +26,14 @@ function focusSetting(id){setTab('settings');showSettingsPanel(id);const el=docu
 // Settings show one category at a time; the last one viewed is remembered for this browser session.
 const SETTINGS_PANEL_KEY='portfolio_settings_panel';
 function settingsPanels(){return [...document.querySelectorAll('#page-settings > .setting-row[id]')];}
+// 2026-12-11: four tabs; a tab shows its group of sections (old section ids still work, e.g. focusSetting('quotePanel')).
+const SETTINGS_GROUPS={cloudPanel:['cloudPanel'],marketPanel:['marketPanel','quotePanel','marketMinePanel'],updatePanel:['updatePanel','backupPanel'],helpPanel:['helpPanel']};
+const settingsGroupOf=id=>Object.keys(SETTINGS_GROUPS).find(k=>SETTINGS_GROUPS[k].includes(id))||id;
 function showSettingsPanel(id){
  const panels=settingsPanels();if(!panels.some(p=>p.id===id))id=panels[0]?.id;if(!id)return;
- panels.forEach(p=>p.classList.toggle('is-off',p.id!==id));
- document.querySelectorAll('.settings-tab').forEach(t=>{const on=t.dataset.panel===id;t.classList.toggle('on',on);t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});
+ const tab=settingsGroupOf(id),group=SETTINGS_GROUPS[tab]||[id];
+ panels.forEach(p=>p.classList.toggle('is-off',!group.includes(p.id)));
+ document.querySelectorAll('.settings-tab').forEach(t=>{const on=t.dataset.panel===tab;t.classList.toggle('on',on);t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});
  try{sessionStorage.setItem(SETTINGS_PANEL_KEY,id);}catch{}
 }
 function restoreSettingsPanel(){let id='';try{id=sessionStorage.getItem(SETTINGS_PANEL_KEY)||'';}catch{}showSettingsPanel(id||'cloudPanel');}
@@ -642,7 +646,7 @@ function renderUpdateNotes(manifest,changed){
  let seen='';try{seen=localStorage.getItem(SEEN_VERSION_KEY)||'';}catch{}
  if(seen!==manifest.version){
   try{localStorage.setItem(SEEN_VERSION_KEY,manifest.version);}catch{}
-  if(seen&&notes.length&&typeof showToast==='function')showToast('已更新到新版：'+notes[0]+(notes.length>1?'（其他內容見 設定 → 程式更新）':''),null);
+  if(seen&&notes.length&&typeof showToast==='function')showToast('已更新到新版：'+notes[0]+(notes.length>1?'（其他內容見 設定 → 備份與更新）':''),null);
  }
 }
 const showSettingsPanelBeforeAssets=showSettingsPanel;

@@ -77,11 +77,11 @@ assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),['c']
 await page.locator('.market-temp-card [aria-controls=tempHelp]').click();assert.equal(await page.locator('#tempHelp').isVisible(),true);
 // Settings show one category at a time; the gear on the card opens the market panel.
 await page.locator('.market-rebal-card [aria-label=持股建議設定]').click();
-assert.equal(await page.locator('#marketPanel').isVisible(),true);assert.equal(await page.locator('#cloudPanel').isVisible(),false);assert.equal(await page.locator('.settings-tab.on').innerText(),'市場資料');
+assert.equal(await page.locator('#marketPanel').isVisible(),true);assert.equal(await page.locator('#cloudPanel').isVisible(),false);assert.equal(await page.locator('.settings-tab.on').innerText(),'市場與報價');assert.equal(await page.locator('#quotePanel').isVisible(),true);assert.equal(await page.locator('#marketMinePanel').isVisible(),true);   // 2026-12-11: merged tab
 assert.equal(await page.locator('#marketSetupBody details.setup-guide').count(),1,'the tutorial is collapsible');assert.equal(await page.locator('#marketSetupBody details[open]').count(),0,'2026-12-10 第 3 批: 進階 sections start collapsed');assert.equal(await page.locator('#marketServiceUrl').count(),0,'connected: form hidden');
 await page.locator('#marketSetupBody').getByRole('button',{name:'修改連線'}).click();assert.equal(await page.locator('#marketServiceUrl').inputValue(),serviceUrl);await page.locator('#marketSetupBody').getByRole('button',{name:'取消'}).click();
-await page.locator('.settings-tab[data-panel=backupPanel]').click();assert.equal(await page.locator('#backupPanel').isVisible(),true);assert.equal(await page.locator('#marketPanel').isVisible(),false);
-await page.reload();await page.evaluate(()=>setTab('settings'));assert.equal(await page.locator('.settings-tab.on').innerText(),'備份','last category is remembered');
+await page.locator('.settings-tab[data-panel=updatePanel]').click();assert.equal(await page.locator('#backupPanel').isVisible(),true);assert.equal(await page.locator('#updatePanel').isVisible(),true);assert.equal(await page.locator('#marketPanel').isVisible(),false);
+await page.reload();await page.evaluate(()=>setTab('settings'));assert.equal(await page.locator('.settings-tab.on').innerText(),'備份與更新','last category is remembered');
 // Temperature settings: invalid range refused, floor change saved and shown.
 await page.evaluate(()=>openMarketSettings('marketTempBlock',true));
 await page.locator('#ts_lo_0').fill('99');await page.locator('#ts_hi_0').fill('10');await page.getByRole('button',{name:'儲存溫度設定'}).click();assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/✗/);

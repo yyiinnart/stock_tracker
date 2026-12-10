@@ -46,7 +46,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.equal(await page.locator('#ms_bands').isVisible(),false,'thresholds are under 進階');assert.equal(await page.locator('#ts_smooth').isVisible(),false);
   assert.equal(await page.locator('#ts_income').isVisible(),true);
   // The first block is 我的持股建議.
-  assert.equal(await page.locator('#marketSetupBody .setting-block').first().getAttribute('id'),'marketTempBlock');
+  assert.equal(await page.locator('#marketMineBody .setting-block').first().getAttribute('id'),'marketTempBlock');   // 2026-12-11: 市場設定 card
   assert.deepEqual(errors,[]);await context.close();}
  // 4. 沒有固定收入: the setup brings 24 months, a slower pace and the 現金可支應 line; guards for unchecked cash.
  {const s=M.defaults();s.indexCode='IDXT';s.us.vixCode='VIXT';

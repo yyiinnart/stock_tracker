@@ -59,7 +59,7 @@ await card.getByRole('button',{name:'清除貼上的資料',exact:true}).click()
 await page.locator('#allocDate').fill('');await page.locator('#allocDate').dispatchEvent('change');
 // Rebalance (2026-12-11): today's 台股溫度 (no smoothing) in one basis line; the ring shows the holding vs the band; new data defaults to 溫度調節.
 const rebal=page.locator('.temp-rebal');
-assert.match(await rebal.locator('.rebal-basis').innerText(),new RegExp(`^依台股溫度 ${temp.toFixed(1)}（(低溫|偏冷|中性|偏熱|過熱)）→ 建議 [\\d.]+–[\\d.]+%`));
+assert.match(await rebal.locator('.rebal-basis').innerText(),new RegExp(`^台股溫度 ${temp.toFixed(1)}・(低溫|偏冷|中性|偏熱|過熱)$`));   // 2026-12-11: range, gap and cap live on the ring
 assert.equal(await rebal.locator('.rebal-ring').count(),1);assert.match(await rebal.locator('.rebal-ring').getAttribute('aria-label'),/^目前持股 \d+\.\d%，建議區間 /);
 assert.match(await rebal.locator('.rebal-style-line').innerText(),/溫度調節/);assert.equal(await rebal.locator('.rebal-style').count(),0,'2026-12-10 第 2 批: style switch moved out of the card');
 const smooth=await page.evaluate(()=>allocSmoothed());assert.equal(smooth.n,1);assert.ok(Math.abs(smooth.value-temp)<1e-9);
