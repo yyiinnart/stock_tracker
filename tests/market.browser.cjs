@@ -67,7 +67,7 @@ const temp=await page.locator('.market-temp-card').innerText();assert.match(temp
 // Rebalance follows the smoothed 持股溫度 (2026-12-09); without an index there is no range yet, but the current share still shows.
 const rebal=await page.locator('.market-rebal-card').innerText();assert.match(rebal,/持股溫度資料不足，暫時沒有建議區間/);
 // Rebalance uses stocks 118,200 and cash 100,000 → 54.2%; the 500k default floor blocks adding.
-assert.match(rebal,/54\.2%/);assert.match(rebal,/禁買令 500,000 TWD/);
+assert.match(rebal,/54\.2%/);assert.match(rebal,/已保留安全金 50 萬/);
 await page.locator('.temp-cash-list summary').first().click();await page.locator('.temp-cash input').uncheck();
 assert.match(await page.locator('.market-rebal-card').innerText(),/100\.0%/);assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),[]);
 await page.locator('.temp-cash input').check();assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),['c']);assert.match(await page.locator('.market-rebal-card').innerText(),/54\.2%/);
@@ -84,7 +84,7 @@ await page.evaluate(()=>focusSetting('marketPanel'));
 await page.locator('#ts_lo_0').fill('99');await page.locator('#ts_hi_0').fill('10');await page.getByRole('button',{name:'儲存溫度設定'}).click();assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/✗/);
 await page.locator('#ts_lo_0').fill('90');await page.locator('#ts_hi_0').fill('100');await page.locator('#ts_floor').fill('20000');await page.getByRole('button',{name:'儲存溫度設定'}).click();
 assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/已儲存/);assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),20000);
-await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card').innerText(),/禁買令 20,000 TWD/);
+await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card').innerText(),/已保留安全金 2 萬/);
 // Cached data shows after reload without another call within the hour.
 const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.evaluate(()=>setMarketView('items'));await page.locator('.market-list-card .market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
 // Unchanged watchlist does not resend; manual read only fetches.

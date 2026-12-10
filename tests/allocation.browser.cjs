@@ -3,7 +3,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),
 const {chromium}=require('../work/browser/node_modules/playwright');
 const root=path.resolve(__dirname,'..');
 const M=require('../market-core.js'),A=require('../allocation-core.js');
-const s=M.defaults();s.indexCode='IDXT';s.us.vixCode='VIXT';
+const s=M.defaults();s.indexCode='IDXT';s.us.vixCode='VIXT';s.rebalance.setupAt='2026-01-01'; // safety setup done (2026-12-10)
 const fixture={live:[{_id:'a',code:'AAA',name:'測試股票',cls:'台股',shares:1000,price:100,fx:1},{_id:'c',code:'CASH',name:'測試現金',cls:'現金',shares:1,price:800000,fx:1}],market:s,archives:{},dca:[],cal:[],yield:[],recurring:[],notes:'',audit:[]};
 // 30 weekdays of synthetic data ending 2026-02-11.
 const days=[];for(let d=new Date(Date.UTC(2026,0,1));days.length<30;d=new Date(+d+864e5))if(d.getUTCDay()%6)days.push(d.toISOString().slice(0,10));

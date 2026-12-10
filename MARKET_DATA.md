@@ -199,3 +199,12 @@
 - **擬合**：社交、外資、散戶各自在含對應原始值的紀錄 ≥5 筆時，可用最小平方法擬合 a、b（`AllocCore.fit(log, key)`），顯示 R² 與擬合後誤差，按「套用」才寫入。
 - 展示模式：新增／刪除紀錄、擬合套用、參數儲存會被擋下（`PRIVACY_GUARDED`）。
 - 測試：`tests/allocation.test.cjs`、`tests/allocation.browser.cjs`；`tests/market.browser.cjs` 的頁面順序加入這張卡。
+
+## 安全設定（2026-12-10）
+
+- **原則**：新資料的安全金（舊稱禁買令，欄位 `rebalance.cashFloor`）預設 0、現金預設全部計入；沒確認前不顯示建議金額，避免把生活費也算進去。
+- `MarketCore.rebalanceReady(settings)`：`rebalance.setupAt`（`YYYY-MM-DD`，完成設定或在設定頁儲存「持股建議與溫度」時寫入）或 `cashFloor > 0`（這一步出現前就設過的資料）任一成立即可。舊資料 `normalize()` 會補成 50 萬，所以擁有者的裝置不受影響。
+- 持股建議卡（`market.js`）：未完成 → `rebal-locked` 提示＋「開始設定（3 步）」；設定流程 `rebalSetup`（草稿只在記憶體）：①要投資的現金 ②安全金（每月生活費 × 3／6／12 個月的試算、「我不保留安全金」、即時顯示持股上限與最多可投入）③風格（問答標出建議、兩種風格用自己的資料預覽）④確認 → `finishRebalSetup()` 一次存 `cashIds`、`cashFloor`、`style`、`setupAt`。
+- 完成後：卡片上「已保留安全金 X 萬・修改」（`editRebalFloor`／`saveRebalFloor`，就地編輯）；選 0 時常駐黃字提醒；加碼金額超過可用現金一半時提醒分 3 次以上。
+- 展示模式：`startRebalSetup`、`finishRebalSetup`、`editRebalFloor`、`saveRebalFloor` 在 `PRIVACY_GUARDED`。
+- 測試：`tests/market.test.cjs`（`rebalanceReady`、`setupAt` 格式）、`tests/safety-setup.browser.cjs`（整個流程、就地修改、重新整理、展示模式、390 寬、舊資料免設定）。

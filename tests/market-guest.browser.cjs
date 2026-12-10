@@ -77,7 +77,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await page.waitForFunction(()=>data.find(r=>r.code==='FAM').price===55);
   assert.ok(calls.includes('guest:getQuotes:FAM'));
   await page.evaluate(()=>{setTab('settings');showSettingsPanel('marketPanel');});
-  const settings=await page.locator('#marketSetupBody').innerText();assert.match(settings,/已用唯讀連線碼連接/);assert.match(settings,/禁買令/);assert.equal(await page.locator('#marketFamilyBlock').count(),0);
+  const settings=await page.locator('#marketSetupBody').innerText();assert.match(settings,/已用唯讀連線碼連接/);assert.match(settings,/安全金/);assert.equal(await page.locator('#marketFamilyBlock').count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   assert.deepEqual(errors,[]);await context.close();}
  console.log('market guest browser checks passed');

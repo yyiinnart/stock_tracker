@@ -60,6 +60,7 @@
   if(r.style!==undefined&&!REBAL_STYLES.includes(r.style))throw Error('再平衡風格不正確');
   if(r.smoothDays!==undefined&&(!Number.isInteger(r.smoothDays)||r.smoothDays<1||r.smoothDays>20))throw Error('平滑天數需為 1–20 的整數');
   if(r.tolerance!==undefined&&(!num(r.tolerance)||r.tolerance<0||r.tolerance>25))throw Error('容忍度需為 0–25');
+  if(r.setupAt!==undefined&&!(typeof r.setupAt==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.setupAt)))throw Error('持股建議的設定日期不正確');
   if(r.cashIds!==undefined&&r.cashIds!==null&&(!Array.isArray(r.cashIds)||r.cashIds.length>50||r.cashIds.some(id=>typeof id!=='string'||!id||id.length>80)))throw Error('再平衡現金帳戶設定不正確');
   // P1 backups have no temperature section; normalize() fills it in.
   if(value.temperature!==undefined)validateTemperature(value.temperature);
@@ -325,6 +326,9 @@
   const step=tempStep(temp,s.temperature&&s.temperature.steps);
   return {style:'long',temp,equity:step.equity,mode:step.mode,step};
  }
+ // 2026-12-10 安全設定: amounts are only suggested once the safety cash (cashFloor, 「安全金」) and style were confirmed.
+ // setupAt = the day the 3-step setup (or the settings form) was saved; a floor above 0 also counts (set before the step existed).
+ function rebalanceReady(settings){const r=(settings||defaults()).rebalance||{};return !!r.setupAt||(num(r.cashFloor)&&r.cashFloor>0);}
  // All money in the same currency (TWD). The base is total assets = stocks + cash.
  // cashFloor only caps how much may be added; trimming is never limited.
  // mode 'pause' (hot step): adding is suggested as 0 and flagged as paused; trimming unchanged.
@@ -394,7 +398,7 @@
   return {value,parts,missing,level:{index:i,name:US_TEMP_NAMES[i]},short:!!parts.vix?.short};
  }
  root.MarketCore={heatmap,usTemperature,US_GROUP,defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
-  defaultTemperature,validateTemperature,rebalanceBand,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
+  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
   EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
 })(globalThis);

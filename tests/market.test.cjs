@@ -256,3 +256,11 @@ test('rebalance band: 長期投入 uses the step table, 再平衡 uses 100 − T
  assert.equal(saved.rebalance.style,undefined,'settings saved before the style existed pick it at runtime');
  for(const bad of [{style:'x'},{smoothDays:0},{smoothDays:2.5},{tolerance:-1},{tolerance:30}])assert.throws(()=>M.validate({...d,rebalance:{...d.rebalance,...bad}}));
 });
+
+test('safety setup: amounts wait for setupAt or a floor above 0 (2026-12-10)',()=>{
+ const d=M.defaults();assert.equal(M.rebalanceReady(d),false,'new data: floor 0, not confirmed');
+ d.rebalance.setupAt='2026-12-10';M.validate(d);assert.equal(M.rebalanceReady(d),true,'confirmed, even with floor 0');
+ const old=M.defaults();old.rebalance.cashFloor=20000;assert.equal(M.rebalanceReady(old),true,'a floor set before the setup step counts');
+ assert.equal(M.rebalanceReady(M.normalize({rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD'}})),true,'old owner data keeps its saved floor');
+ assert.throws(()=>{const x=M.defaults();x.rebalance.setupAt='12/10';M.validate(x);},/設定日期/);
+});

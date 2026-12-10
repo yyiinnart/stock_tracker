@@ -19,7 +19,7 @@ const TOUR_STEPS=[
  {tab:'hold',target:'#syncBtn',title:'更新報價',text:'按一下抓最新股價與匯率（要先在「設定 → 報價」連好報價來源）。'},
  {tab:'market',target:'#marketBody .market-rebal-card, #marketBody .card',title:'市場',text:'「持股建議」依市場溫度與你的持倉，算出建議的持股比例與可加碼金額。名詞旁的 ⓘ 可以看說明；只供參考，不是投資建議。'},
  {tab:'records',target:'#page-records .card',title:'操作紀錄與投資計畫',text:'每次買賣都記在「操作紀錄」；定期定額放「投資計畫」，到期會自動記錄。'},
- {tab:'settings',target:'.settings-tabs',title:'設定',text:'同步、報價、備份都在這裡。新手提示可以在「說明」關掉或重看。連上市場資料後，記得設定「禁買令」（要保留的現金）。'}];
+ {tab:'settings',target:'.settings-tabs',title:'設定',text:'同步、報價、備份都在這裡。新手提示可以在「說明」關掉或重看。連上市場資料後，在「持股建議」卡完成 3 步設定（要投資的現金、安全金、風格），才會顯示建議金額。'}];
 function readGuide(){try{const g=JSON.parse(localStorage.getItem(GUIDE_KEY)||'null');return g&&typeof g==='object'&&!Array.isArray(g)?{enabled:g.enabled!==false,tourDone:!!g.tourDone,tips:g.tips&&typeof g.tips==='object'?g.tips:{}}:null;}catch{return null;}}
 function writeGuide(){try{localStorage.setItem(GUIDE_KEY,JSON.stringify(guideState));}catch{}}
 const guideLinked=()=>(typeof syncConnection!=='undefined'&&!!syncConnection)||(typeof marketConnection!=='undefined'&&!!marketConnection);

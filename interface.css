@@ -928,3 +928,46 @@ th .tip-btn{width:18px;height:18px;margin-left:1px;font-size:12px}
 .temp-cash-list>summary{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:2px}
 .temp-cash-list>summary>span+span{margin-left:8px}
 .temp-cash-list>summary>span{display:inline-flex;align-items:center}
+/* 2026-12-10 安全設定：未設定不給金額、3 步設定、卡片上的安全金 */
+.temp-action.is-setup{font-size:19px;font-weight:600;line-height:1.4;margin:0 0 6px;color:var(--accent)}
+.rebal-locked-why{font-size:13.5px;color:var(--ink2);line-height:1.65;margin:0 0 12px}
+.rebal-locked .setup-actions{margin:0 0 12px}
+.rebal-floor{display:block;margin:8px 0 4px;font-size:13.5px;line-height:1.7;color:var(--ink2)}
+.rebal-floor.is-edit{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.rebal-floor b{color:var(--ink)}
+.rebal-floor .text-btn{margin-left:6px;font-size:13px}
+.rebal-floor.is-warn{color:var(--accent)}
+.rebal-floor.is-edit label{display:flex;align-items:center;gap:8px}
+.rebal-floor.is-edit input{width:140px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--ink) 5%,transparent);padding:4px 6px}
+.rebal-setup h3{font-size:17px;margin:4px 0 6px;outline:none}
+.rebal-setup>.muted,.rebal-setup p.muted{font-size:13px;line-height:1.6;margin:0 0 10px}
+.rs-progress{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;margin:0 0 12px;padding:0;font-size:12px;color:var(--ink3)}
+.rs-progress li.is-on{color:var(--accent);font-weight:600}
+.rs-progress li.is-done{color:var(--ink2)}
+.rs-cash{margin:0 0 10px}
+.rs-field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2);margin:0 0 10px}
+.rs-field input,.rs-calc input,.rs-calc select{border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--ink) 5%,transparent);padding:6px 8px;font-size:15px;color:var(--ink)}
+.rs-field input{max-width:220px}
+.rs-calc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:12.5px;color:var(--ink2);margin:0 0 10px}
+.rs-calc label{display:flex;align-items:center;gap:6px}
+.rs-calc input{width:110px;font-size:14px}
+.rs-none{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2);margin:0 0 8px}
+.rs-effect{font-size:13.5px;line-height:1.6;margin:0 0 10px;color:var(--ink)}
+.rs-effect.is-warn{color:var(--accent)}
+.rs-error{color:var(--gain);font-size:13px;margin:0 0 8px}
+.rs-question{border:0;padding:0;margin:0 0 10px;display:grid;gap:6px;font-size:13.5px}
+.rs-question legend{font-weight:600;margin-bottom:4px}
+.rs-question label{display:flex;align-items:center;gap:8px;color:var(--ink2)}
+.rs-styles{display:grid;gap:10px;margin:0 0 10px}
+.rs-style{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font:inherit;cursor:pointer;min-height:0}
+.rs-style.is-on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.rs-style b{font-size:15px;display:flex;align-items:center;gap:8px}
+.rs-style em{font-style:normal;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--accent);color:#1a1206}
+.rs-style span{font-size:13px;color:var(--ink2);line-height:1.55}
+.rs-style small{font-size:12.5px;color:var(--ink)}
+.rs-summary{display:grid;gap:8px;margin:0 0 10px}
+.rs-summary div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.rs-summary dt{color:var(--ink2);font-size:13px}
+.rs-summary dd{margin:0;font-size:14px;font-weight:600;text-align:right}
+.rs-nav{margin-top:6px}
+@media(min-width:700px){.rs-styles{grid-template-columns:1fr 1fr}}
