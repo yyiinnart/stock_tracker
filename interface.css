@@ -1187,3 +1187,21 @@ summary.disclosure-row:hover{background:var(--panel2)}
 .adv-settings>summary:hover,.adv-block>summary:hover{color:var(--ink)}
 @media(max-width:640px){.settings-links.settings-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.settings-links.settings-tabs button{padding:8px 4px;white-space:nowrap}}
 #marketMineBody>.setting-block:first-child{border-top:0;margin-top:0;padding-top:0}
+/* 第 5 批（2026-12-11）：持倉頁一句持股建議、市場分頁小圓點、跳到卡片時閃一下、快照管理的自動快照開關 */
+.hold-advice{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-left:3px solid var(--line);border-radius:10px;background:var(--panel);padding:10px 14px;margin:0 0 14px}
+.hold-advice.is-add{border-left-color:var(--loss)}.hold-advice.is-pause,.hold-advice.is-hot,.hold-advice.is-trim{border-left-color:var(--gain)}
+.hold-advice-label{flex:none;font-size:12.5px;color:var(--ink2)}
+.hold-advice-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.hold-advice-text b{font-size:14.5px;font-weight:600;line-height:1.45;font-variant-numeric:tabular-nums}
+.hold-advice-text small{font-size:12px;color:var(--ink2)}
+.hold-advice .link-btn{flex:none;margin-left:auto}
+@media(max-width:640px){.hold-advice{flex-wrap:wrap;gap:4px 10px}.hold-advice-label{width:100%}}
+.app-nav button.has-dot{position:relative}
+.app-nav button.has-dot::after{content:"";position:absolute;top:10px;right:-8px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+@media(max-width:640px){.app-nav button.has-dot::after{top:12px;right:calc(50% - 22px)}}
+@keyframes rebal-flash{from{box-shadow:0 0 0 2px var(--accent)}to{box-shadow:0 0 0 2px transparent}}
+.market-rebal-card.is-flash{animation:rebal-flash 1.6s ease-out}
+@media(prefers-reduced-motion:reduce){.market-rebal-card.is-flash{animation:none}}
+.snap-auto{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:10px 0 12px;font-size:13px;cursor:pointer}
+.snap-auto input{width:auto!important;min-height:0!important;margin:0;accent-color:var(--accent)}
+.snap-auto small{width:100%;padding-left:22px;font-size:12px;color:var(--ink2)}

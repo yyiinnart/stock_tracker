@@ -282,3 +282,12 @@
 - 沒連市場服務時按「更新報價」：跳到「設定 → 市場與報價」並提示先連線；新增部位不跳抓不到現價視窗。
 - 唯讀連線碼：由擁有者的服務代抓 Yahoo 報價，一次最多 `GUEST_QUOTE_MAX`＝30 檔（跟 Code.gs 相同）；超過的保留舊價，提示「另 N 檔保留舊價」，唯讀使用者的設定頁也說明並建議自己部署。擁有者的「分享唯讀連線碼」區塊寫明 30 檔上限與用量算在擁有者的 Google 帳號。
 - 修正：唯讀裝置開頁時 `GUEST_NOTE` 尚未宣告就被使用（market.js 第一次繪製移到檔尾）。
+
+## 第 5 批：高效與操作（2026-12-11 02:xx）
+
+- **持倉頁一句持股建議**：`#holdAdvice`（插在 `#kpis` 前）顯示持股建議卡的結論＋小字（分批進度、資料日期），「查看」→ `openAdviceCard()` 切到市場 → 溫度並捲到 `.market-rebal-card`（閃一下）。只在目前持倉、已完成 3 步設定且有台股溫度時出現。`rebalanceHtml()` 每次算完寫 `rebalLast`（`text`、`cls`、`note`、`date`、`entry`）；持倉頁用 `refreshAdviceSummary()` 在不顯示市場頁時算一次（設定精靈開著時沿用上一次）。
+- **市場分頁小圓點**：`localStorage.portfolio_advice_seen`（這台裝置）記上次在市場 → 溫度看到的建議（`st`／`act`／`lo`／`hi`）。`MarketCore.adviceChanged(seen,cur)`：同風格下建議動作改變，或長期投入的區間換段 → `.app-nav button[data-page=market]` 加 `has-dot`（aria-label「市場（持股建議有變）」）；溫度調節的區間每天移動不算；換風格不算。第一次沒有紀錄時直接記下、不顯示。示範不讀不寫。
+- **不動區**：`MarketCore.noMove(r,total)`＝加碼（沒被安全金擋住）或減碼金額不到總資產 1%（`NO_MOVE`）→ 結論「差距很小，不用動」＋「離下緣／超出上緣約 X，不到總資產的 1%」。兩種風格都適用，優先於「接近建議區間」。
+- **分批進度（溫度調節加碼）**：`MarketCore.batchStep(prev,{at,st,amount,cash,buys,n:3})`。金額達要投資現金一成時開始計畫（`localStorage.portfolio_add_batches`：`at`、`st`、`total`、`n`；示範只在記憶體），小字「加碼後約 X%，建議分 3 次、每次約 Y」；之後每記一筆手動買進（操作紀錄裡 `at` 之後、不含排程自動紀錄、復原與修訂）算一批 →「已完成第 k／3 批，下一批約 Y」；3 批都買了還有差距 →「3 批都買了，還差約 X，可以再補一次」。還沒買時差距變大就跟著放大總額。建議不再是加碼、被安全金擋住、或換風格就清掉。
+- **每月自動快照**：`autoMonthlySnapshot()`（interface.js）在開頁 4 秒後與回到頁面時執行；這個月還沒有任何快照（`YYMM` 開頭的 key）就存一份並提示（10 秒內可取消）。預設開；快照管理的「每個月第一次打開時自動存一份快照」關掉＝`localStorage.portfolio_auto_snapshot='off'`（只影響這台裝置）。示範、歷史檢視、資料鎖住、同步衝突、沒有持倉時不存；開頁同步還在跑時每 3 秒重試，最多 10 次。
+- 名詞說明新增 `noMove`、`batches`；`snapshot` 說明改成會自動存。

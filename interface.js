@@ -667,3 +667,24 @@ function editAnalysisNote(){
   renderAnalysisNote();
 }
 renderAnalysisNote();
+/* ---------- 每月自動快照（2026-12-11 第 5 批）----------
+   每個月第一次打開時（等開頁同步跑完），這個月還沒有任何快照就自動存一份；預設開，快照管理可關（只影響這台裝置）。
+   示範、歷史檢視、資料鎖住、同步衝突或沒有持倉時不存。 */
+const AUTO_SNAP_KEY='portfolio_auto_snapshot';
+function autoSnapshotOn(){try{return localStorage.getItem(AUTO_SNAP_KEY)!=='off';}catch(e){return true;}}
+function setAutoSnapshot(on){try{localStorage.setItem(AUTO_SNAP_KEY,on?'on':'off');}catch(e){}showToast(on?'已開啟每月自動快照':'已關閉每月自動快照（這台裝置）',null);}
+function monthHasSnapshot(label){return Object.keys(archives||{}).some(k=>/^\d{6}$/.test(k)&&k.slice(0,4)===label.slice(0,4));}
+let autoSnapTries=0;
+function autoMonthlySnapshot(){
+ if(!autoSnapshotOn()||globalThis.demoMode||globalThis.storeLocked||!isLive()||!data.length)return false;
+ if(typeof cloudConflict!=='undefined'&&cloudConflict)return false;
+ if(typeof cloudBusy!=='undefined'&&cloudBusy){if(++autoSnapTries<10)setTimeout(autoMonthlySnapshot,3000);return false;}
+ const lbl=todayLabel();if(monthHasSnapshot(lbl))return false;
+ archives[lbl]=clone(data);save();renderViewSel();
+ const after=()=>{if(tab==='analy')refreshComparison();if(document.getElementById('ovSnap')?.classList.contains('show'))renderSnap();};after();
+ showToast(`已自動存本月快照（${fmtLabel(lbl)}），可在比較分析使用`,()=>{delete archives[lbl];save();renderViewSel();after();showToast('已取消這份快照',null);});
+ return true;
+}
+window.addEventListener('load',()=>setTimeout(autoMonthlySnapshot,4000));   // after the open-page sync and the missing-quote retry
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(autoMonthlySnapshot,4000);});
+{const openSnapBeforeAuto=openSnap;openSnap=function(){const r=openSnapBeforeAuto.apply(this,arguments);const el=document.getElementById('snap_auto');if(el)el.checked=autoSnapshotOn();return r;};}

@@ -416,6 +416,26 @@
   return {date:prev.d,dt:num(prev.t)&&num(cur.t)?cur.t-prev.t:null,bandSame:prev.lo===cur.lo&&prev.hi===cur.hi,band:[prev.lo,prev.hi],
    actSame:prev.act===cur.act,prevAct:prev.act,damt,dcur:num(prev.cur)&&num(cur.cur)?cur.cur-prev.cur:null};
  }
+ /* ---------- 第 5 批（2026-12-11）：高效與操作 ---------- */
+ // 不動區: the gap is under 1% of total assets → nothing to do.
+ const NO_MOVE=0.01;
+ function noMove(r,total){return !!r&&(r.action==='add'&&!r.floorHit||r.action==='trim')&&num(r.amount)&&total>0&&r.amount<total*NO_MOVE;}
+ // 分批進度 (溫度調節 add): a plan starts when the amount is sizable (≥ 10% of the cash to invest) and is split into n buys.
+ // prev = stored plan or null; buys = manual buys recorded after prev.at. Returns the plan to store (null = clear it) and what to show.
+ function batchStep(prev,{at,st,amount,cash,buys=0,n=3}){
+  if(!(num(amount)&&amount>0))return {plan:null};
+  let p=prev&&prev.st===st&&num(prev.total)&&prev.total>0&&num(prev.n)&&prev.n>0?prev:null;
+  const done=p?Math.max(0,Math.min(Number(buys)||0,p.n)):0;
+  if(!p){if(!(cash>0)||amount<cash*0.1)return {plan:null};p={at,st,total:Math.round(amount),n};}
+  else if(!done&&amount>p.total)p={...p,total:Math.round(amount)};   // nothing bought yet: follow a bigger gap
+  return {plan:p,done,n:p.n,per:Math.round(p.total/p.n),remain:Math.round(amount)};
+ }
+ // Market-tab dot: the suggestion changed since the card was last seen (same rule as the alert box — same style;
+ // 長期投入 when the step's range changes; any style when the action changes).
+ function adviceChanged(seen,cur){
+  if(!seen||!cur||seen.st!==cur.st)return false;
+  return seen.act!==cur.act||(cur.st==='long'&&(seen.lo!==cur.lo||seen.hi!==cur.hi));
+ }
  /* ---------- Portfolio split and page-level temperature ---------- */
  const NON_STOCK=['現金','貸款'];
  const rowValue=r=>Math.round((Number(r.shares)||0)*(Number(r.fx)||1)*(Number(r.price)||0));
@@ -469,7 +489,7 @@
   return {value,parts,missing,level:{index:i,name:US_TEMP_NAMES[i]},short:!!parts.vix?.short};
  }
  root.MarketCore={heatmap,usTemperature,US_GROUP,defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
-  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,stepWithHysteresis,pacePlan,stepBounds,trustLevel,adviceUpsert,adviceDiff,INCOMES,INCOME_DEFAULTS,monthlyNetOutflow,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
+  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,stepWithHysteresis,pacePlan,stepBounds,trustLevel,adviceUpsert,adviceDiff,noMove,batchStep,adviceChanged,NO_MOVE,INCOMES,INCOME_DEFAULTS,monthlyNetOutflow,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
   EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
 })(globalThis);

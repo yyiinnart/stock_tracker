@@ -301,6 +301,7 @@ function monthlyDcaTotal(){
 function paceMonths(level){const p=marketSettings.rebalance.pace||{cold:6,neutral:12};return level<=1?p.cold:level===2?p.neutral:0;}
 function rebalanceHtml(){
  if(rebalSetup)return rebalSetupHtml();
+ rebalLast=null;   // 第 5 批: set again below only when there is a real suggestion (the holdings line and the tab dot use it)
  const s=marketSettings,split=MarketCore.portfolioSplit(data,s),style=rebalanceStyle();
  const sm=typeof allocSmoothed==='function'?allocSmoothed():null;
  const hist=style==='long'&&sm&&typeof allocSmoothedHistory==='function'?allocSmoothedHistory(20):null;
@@ -365,7 +366,8 @@ function rebalanceHtml(){
   action=`低於區間下緣，可加碼約 <b>${approxMoney(r.amount)}</b>${mTip('addAmount','精確計算為 '+ntd(r.amount)+'。')}`;
   if(r.limited)limitNote=`<p>受安全金限制：保留 ${ntd(floor)} 現金，還差約 ${approxMoney(r.shortfall)} 才到下緣。</p>`;
   // 2026-12-11: one short line; splitting is only suggested for a sizable amount (≥ 10% of the cash to invest).
-  sub=`加碼後約 ${((split.stockValue+r.amount)/total*100).toFixed(1)}%${r.amount>=split.cash*0.1?'，建議分 3 次買進':''}`;
+  // 2026-12-11 第 5 批: splitting (≥ 10% of the cash to invest) and its progress are filled in below, after 不動區.
+  sub=`加碼後約 ${((split.stockValue+r.amount)/total*100).toFixed(1)}%`;
  }
  else if(r.action==='pause'){action='過熱，依級距表暫停加碼';sub=`距區間下緣差約 ${approxMoney(r.toLow)}，降溫後再考慮`;}
  else if(r.action==='hot'){action='高於區間上緣，暫停加碼';sub='依你的設定，熱的時候不建議賣出'+mTip('hotAction');}
@@ -374,11 +376,19 @@ function rebalanceHtml(){
  if(s.rebalance.refillHot&&s.rebalance.income==='none'&&lv.index>=3&&floor>0&&allCash<floor)alerts.push(`<p class="is-refill">市場偏熱、現金低於安全金：可以考慮賣一點股票，把生活費補回來（還差約 ${approxMoney(floor-allCash)}）。</p>`);
  // 2026-12-11: within 2 points of an edge the headline says so (no 「可加碼」 next to 「先不動」); the amount becomes the second line.
  let shown=r;
- if(nearEdge&&(r.action==='add'&&!r.floorHit||r.action==='trim')){
+ // 2026-12-11 第 5 批 不動區: a gap under 1% of total assets is not worth a trade (both styles).
+ if(MarketCore.noMove(r,total)){
+  action='差距很小，不用動';sub=`${r.action==='add'?'離下緣':'超出上緣'}約 ${approxMoney(r.amount)}，不到總資產的 1%`+mTip('noMove');
+  kind='';amt=null;shown={...r,action:'hold'};limitNote='';
+ }
+ else if(nearEdge&&(r.action==='add'&&!r.floorHit||r.action==='trim')){
   action='接近建議區間，暫不需調整';
   sub=r.action==='add'?`補足至下緣約需 ${approxMoney(r.amount)}`:`超出上緣約 ${approxMoney(r.amount)}`;
   kind='';amt=null;shown={...r,action:'hold'};
  }
+ // 2026-12-11 第 5 批 分批進度 (溫度調節 add): 「建議分 3 次」→ after recording buys 「已完成第 1／3 批」.
+ const batchNote=rebalBatch({style,r,shown,kind,cash:split.cash});
+ if(batchNote)sub=(/^建議分/.test(batchNote)?sub+'，':'')+batchNote+mTip('batches');
  const trust=typeof allocTrust==='function'?allocTrust():null;
  const sig=rebalSignals({sm,band,style,s,split,floor,hotAction,r:shown,trust,range,kind,amt});
  // Highest ratio reachable while keeping the safety cash (安全金) (only shown when it cuts into the band).
@@ -391,6 +401,7 @@ function rebalanceHtml(){
  // 2026-12-11: the range, gap and safety-cash cap are on the ring (and in 怎麼算出來的); the text keeps only the temperature.
  const basis=`<p class="rebal-basis">台股溫度 <b>${sm.value.toFixed(1)}</b>・${lv.name}</p>`;
  const ring=rebalRingHtml({current:r.current,lo:band.equity[0],hi:band.equity[1],cap:capped?reach:null,range});
+ rebalLast={text:action,cls:shown.action,note:batchNote,date:trust?trust.date:null,entry:sig.entry};
  return `<div class="temp-rebal">${top(sig.badge)}
   <div class="rebal-main">${ring}<div class="rebal-text">${head(action,shown.action,sub)}${basis}${how}${runway}</div></div>
   ${alertsHtml()}
@@ -448,7 +459,7 @@ function rebalSignals({sm,band,style,s,split,floor,hotAction,r,trust,range,kind,
   // 長期投入 when the step changes, 溫度調節 only when the action changes (its band moves with the temperature every day).
   if(prev.st===style&&(!d.actSame||(style==='long'&&!d.bandSame)))change=`<p class="rebal-change">和 ${allocMD(d.date)} 比：${[(d.bandSame||style!=='long')?'':`建議區間從 ${d.band[0]}–${d.band[1]}% 改成 ${range}`,d.actSame?'':`建議從「${ADVICE_ACT[d.prevAct]||'—'}」變成「${ADVICE_ACT[r.action]||'—'}」`].filter(Boolean).join('，')}</p>`;
  }
- return {badge,change,diff,log};
+ return {badge,change,diff,log,entry};
 }
 // The ring: 100 ticks for 0–100% held in stocks; lit up to the current ratio, the band in green, the safety-cash cap as one orange tick.
 function rebalRingHtml({current,lo,hi,cap,range}){
@@ -486,6 +497,62 @@ function rebalChangesHtml(sig){
  return `<details class="rebal-changes"${rebalOpen.changes?' open':''} ontoggle="rebalOpen.changes=this.open"><summary class="disclosure-row"><span>最近變化</span><small class="rebal-diff">${sig.diff||'明天起會和前一天比較'}</small></summary>
   ${adviceChartHtml(sig.log)}</details>`;
 }
+/* ---------- 第 5 批（2026-12-11）：高效與操作 ----------
+   - 分批進度：溫度調節建議加碼、金額達要投資現金一成時，建議分 3 次；之後每記一筆手動買進（操作紀錄）算一批。
+     計畫存在這台裝置（localStorage，不同步；示範只在記憶體），建議不再是加碼或換風格就清掉。
+   - 持倉頁頂端一句持股建議（點「查看」跳到卡片）；市場分頁小圓點＝上次看過之後建議改變了（這台裝置）。 */
+let rebalLast=null,demoBatch=null;
+const BATCH_KEY='portfolio_add_batches',ADVICE_SEEN_KEY='portfolio_advice_seen';
+function readBatch(){if(globalThis.demoMode)return demoBatch;try{const v=JSON.parse(localStorage.getItem(BATCH_KEY)||'null');return v&&typeof v==='object'?v:null;}catch(e){return null;}}
+function writeBatch(b){if(globalThis.demoMode){demoBatch=b;return;}try{if(b)localStorage.setItem(BATCH_KEY,JSON.stringify(b));else localStorage.removeItem(BATCH_KEY);}catch(e){}}
+// Manual buys recorded after a time (the same filter as 投資計畫's manual-buy check: no schedules, undone or revised entries).
+function manualBuysSince(at){
+ const t=Date.parse(at||'');if(!Number.isFinite(t)||typeof audit==='undefined'||!Array.isArray(audit))return 0;
+ return audit.filter(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&!a.auto&&Date.parse(a.createdAt||'')>t&&PortfolioCore.tradeInput(a)?.direction==='buy').length;
+}
+function rebalBatch({style,r,shown,kind,cash}){
+ const prev=readBatch(),eligible=style==='balance'&&shown.action==='add'&&kind==='add'&&!r.floorHit;
+ const b=MarketCore.batchStep(prev,{at:new Date().toISOString(),st:style,amount:eligible?r.amount:0,cash,buys:prev?manualBuysSince(prev.at):0});
+ if(JSON.stringify(b.plan)!==JSON.stringify(prev))writeBatch(b.plan);
+ if(!b.plan)return '';
+ if(b.done>=b.n)return `${b.n} 批都買了，還差約 ${approxMoney(b.remain)}，可以再補一次`;
+ if(b.done)return `已完成第 ${b.done}／${b.n} 批，下一批約 ${approxMoney(Math.min(b.per,b.remain))}`;
+ return `建議分 ${b.n} 次、每次約 ${approxMoney(b.per)}`;
+}
+function readAdviceSeen(){try{return JSON.parse(localStorage.getItem(ADVICE_SEEN_KEY)||'null');}catch(e){return null;}}
+function writeAdviceSeen(e){try{localStorage.setItem(ADVICE_SEEN_KEY,JSON.stringify({st:e.st,act:e.act,lo:e.lo,hi:e.hi,d:e.d}));}catch(err){}}
+const plainAdvice=h=>String(h||'').replace(/<button[\s\S]*?<\/button>/g,'').replace(/<[^>]+>/g,'').trim();
+// Work out today's suggestion without showing the market page (the setup steps being open = keep the last one).
+function refreshAdviceSummary(){
+ if(rebalSetup)return rebalLast;
+ try{rebalanceHtml();}catch(e){rebalLast=null;}
+ return rebalLast;
+}
+function paintHoldAdvice(a){
+ const kpis=document.getElementById('kpis');if(!kpis)return;
+ let el=document.getElementById('holdAdvice');
+ if(!el){el=document.createElement('div');el.id='holdAdvice';kpis.parentNode.insertBefore(el,kpis);}
+ const show=!!a&&typeof isLive==='function'&&isLive();
+ el.hidden=!show;
+ el.innerHTML=show?`<div class="hold-advice is-${a.cls||'hold'}" role="status"><span class="hold-advice-label">持股建議</span><span class="hold-advice-text"><b>${plainAdvice(a.text)}</b><small>${[a.note,a.date?`依 ${allocMD(a.date)} 收盤`:''].filter(Boolean).join('・')}</small></span><button class="text-btn link-btn" type="button" onclick="openAdviceCard()">查看</button></div>`:'';
+ paintMarketDot(a);
+}
+function paintMarketDot(a){
+ const btn=document.querySelector('.app-nav button[data-page="market"]');if(!btn)return;
+ let on=false;const cur=a&&a.entry;
+ if(cur&&!globalThis.demoMode){const seen=readAdviceSeen();if(!seen)writeAdviceSeen(cur);else on=MarketCore.adviceChanged(seen,cur);}
+ btn.classList.toggle('has-dot',on);
+ if(on)btn.setAttribute('aria-label','市場（持股建議有變）');else btn.removeAttribute('aria-label');
+ btn.title=on?'持股建議有變，點進去看':'';
+}
+function renderHoldAdvice(){paintHoldAdvice(typeof marketSettings!=='undefined'&&(marketCache||marketConnection)?refreshAdviceSummary():null);}
+function openAdviceCard(){
+ setMarketPref(MARKET_VIEW_KEY,marketView='temp');setTab('market');
+ const card=document.querySelector('.market-rebal-card');if(!card)return;
+ card.scrollIntoView({block:'start',behavior:'instant'});card.classList.remove('is-flash');void card.offsetWidth;card.classList.add('is-flash');
+}
+window.addEventListener('DOMContentLoaded',()=>renderHoldAdvice());   // the first table render runs before allocation.js loads
+if(typeof renderTable==='function'){const renderTableBeforeAdvice=renderTable;renderTable=function(){const r=renderTableBeforeAdvice.apply(this,arguments);renderHoldAdvice();return r;};}
 function adviceChartHtml(log){
  const L=(log||[]).filter(x=>[x.cur,x.lo,x.hi].every(Number.isFinite)).slice(-90);
  if(L.length<2)return `<p class="muted advice-empty">建議歷史：這台裝置每天會記一筆，累積 2 天以上就會畫出「持股比例 vs 建議區間」。</p>`;
@@ -665,6 +732,9 @@ function renderMarketPage(){
   <div class="market-actions"><button class="btn" onclick="loadMarket()" ${marketBusy?'disabled':''}>讀取最新資料</button>${guest?`<button class="btn" onclick="openMarketSettings()">設定</button>`:`<details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details>`}</div>
   ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+(view==='items'?itemsCardHtml():overviewCardHtml()+(guest?guestNoteHtml():''));
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
+ // 第 5 批: the card is on screen → this suggestion has been seen (clears the tab dot); the holdings line follows too.
+ if(view==='temp'&&typeof tab!=='undefined'&&tab==='market'&&rebalLast&&rebalLast.entry&&!globalThis.demoMode)writeAdviceSeen(rebalLast.entry);
+ paintHoldAdvice(rebalLast);
 }
 /* ---------- Settings panel ---------- */
 function renderMarketSettings(){

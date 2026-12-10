@@ -302,3 +302,31 @@ test('第 4 批 可信度：stepBounds, trustLevel, adviceUpsert, adviceDiff (20
  assert.equal(M.adviceDiff(log[0],{...log[1],kind:'add'}).damt,null,'different kinds of amount are not compared');
  assert.equal(M.adviceDiff(null,log[1]),null);
 });
+// 2026-12-11 第 5 批：不動區、分批進度、市場分頁小圓點
+test('noMove, batchStep and adviceChanged',()=>{
+ assert.equal(M.noMove({action:'add',amount:9000},1000000),true,'under 1% of total assets');
+ assert.equal(M.noMove({action:'add',amount:10000},1000000),false,'exactly 1% is a real gap');
+ assert.equal(M.noMove({action:'trim',amount:5000},1000000),true);
+ assert.equal(M.noMove({action:'add',amount:5000,floorHit:true},1000000),false,'the safety cash stops it anyway');
+ assert.equal(M.noMove({action:'hold',amount:0},1000000),false);
+ // A small amount (< 10% of the cash) does not start a plan.
+ assert.deepEqual(M.batchStep(null,{at:'T0',st:'balance',amount:20000,cash:300000}),{plan:null});
+ const s1=M.batchStep(null,{at:'T0',st:'balance',amount:180000,cash:300000});
+ assert.deepEqual(s1.plan,{at:'T0',st:'balance',total:180000,n:3});assert.equal(s1.done,0);assert.equal(s1.per,60000);
+ // Nothing bought yet and the gap grew: follow it. Once a buy is recorded, the total stays.
+ assert.equal(M.batchStep(s1.plan,{at:'T1',st:'balance',amount:210000,cash:300000,buys:0}).plan.total,210000);
+ const s2=M.batchStep(s1.plan,{at:'T1',st:'balance',amount:125000,cash:240000,buys:1});
+ assert.equal(s2.plan,s1.plan,'the plan keeps its start time');assert.equal(s2.done,1);assert.equal(s2.remain,125000);
+ assert.equal(M.batchStep(s1.plan,{at:'T1',st:'balance',amount:130000,cash:240000,buys:1}).plan.total,180000);
+ // Progress continues even when the rest is under 10% of the cash; more buys than batches count as all done.
+ const s3=M.batchStep(s1.plan,{at:'T2',st:'balance',amount:8000,cash:200000,buys:5});assert.equal(s3.done,3);assert.equal(s3.n,3);
+ assert.deepEqual(M.batchStep(s1.plan,{at:'T2',st:'balance',amount:0,cash:200000,buys:2}),{plan:null},'nothing left to add clears it');
+ assert.equal(M.batchStep(s1.plan,{at:'T2',st:'long',amount:180000,cash:300000}).plan.st,'long','another style starts over');
+ const seen={st:'long',act:'add',lo:85,hi:95};
+ assert.equal(M.adviceChanged(seen,{...seen}),false);
+ assert.equal(M.adviceChanged(seen,{...seen,lo:90,hi:100}),true,'長期投入: a new step');
+ assert.equal(M.adviceChanged({...seen,st:'balance'},{...seen,st:'balance',lo:70,hi:82}),false,'溫度調節: the band moves daily');
+ assert.equal(M.adviceChanged({...seen,st:'balance'},{...seen,st:'balance',act:'hold'}),true,'any style: the action changed');
+ assert.equal(M.adviceChanged(seen,{...seen,st:'balance',act:'hold'}),false,'a style change is not a market change');
+ assert.equal(M.adviceChanged(null,seen),false);
+});
