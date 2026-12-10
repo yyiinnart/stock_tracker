@@ -45,7 +45,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await card.getByRole('button',{name:'完成設定'}).click();
   const r=await page.evaluate(()=>marketSettings.rebalance);
   assert.deepEqual([r.cashIds,r.cashFloor,r.style],[['c'],120000,'long']);assert.match(r.setupAt,/^\d{4}-\d{2}-\d{2}$/);
-  text=await card.innerText();assert.match(text,/已保留安全金 12 萬/);assert.match(text,/(可加碼|在區間內|高於區間|暫停加碼|暫不加碼)/);
+  text=await card.innerText();assert.match(text,/已保留安全金 12 萬/);assert.match(text,/(每月|定期定額|在區間內|高於區間|暫停加碼|暫不加碼|偏熱)/);
   // 6. Edit the safety cash right on the card; 0 shows a standing warning (but amounts stay, since it was a choice).
   await card.getByRole('button',{name:'修改'}).click();await page.fill('#rebalFloorInput','0');await card.getByRole('button',{name:'儲存'}).click();
   assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),0);

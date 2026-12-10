@@ -17,12 +17,14 @@
   // cashIds: null = every cash row counts; an array lists the cash rows (by _id) that may be invested.
   // style (2026-12-09): 'long' = own step table on the smoothed 持股溫度, 'balance' = 100 − T÷2 ± tolerance.
   // Settings saved before then have no style; the page falls back to 'long' (family devices: 'balance').
-  rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null,style:'balance',smoothDays:5,tolerance:5},
+  rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null,style:'balance',smoothDays:5,tolerance:6,hotAction:'pause',pace:{cold:6,neutral:12}},
   temperature:defaultTemperature(),
   // US zone: an index-like code (e.g. a broad ETF) and a volatility index; both user-set, empty = off.
   us:{indexCode:'',vixCode:''},
   // 持股溫度（2026-12-09）: parameters and calibration log; rules live in allocation-core.js.
-  alloc:allocCore().defaults()
+  alloc:allocCore().defaults(),
+  // 2026-12-10 第 2 批: 風控溫度 only shows when asked (owners' older settings keep it, see normalize()).
+  showRisk:false
  };}
  function allocCore(){const a=root.AllocCore||(typeof require==='function'?require('./allocation-core.js'):null);if(!a)throw Error('缺少 allocation-core.js');return a;}
  const REBAL_STYLES=['long','balance'];
@@ -31,8 +33,8 @@
  function defaultTemperature(){return {
   weights:{index:30,foreign:25,margin:25,volume:20},
   window:250,minWindow:60,
-  // New data gets a plain symmetric ladder; every user tunes it in settings.
-  steps:[{max:20,equity:[90,100],mode:'add'},{max:40,equity:[80,90],mode:'normal'},{max:60,equity:[70,80],mode:'normal'},{max:80,equity:[60,70],mode:'normal'},{max:100,equity:[50,60],mode:'pause'}]
+  // 2026-12-10 第 2 批: new data gets a simple 3-step 長期投入 table (cold → add, hot → pause adding only).
+  steps:[{max:30,equity:[90,100],mode:'add'},{max:70,equity:[85,95],mode:'normal'},{max:100,equity:[80,90],mode:'pause'}]
  };}
  // Settings saved before 2026-12-03 filled missing values from these; existing data keeps them.
  // Asymmetric by design (2026-12 backtest): cold readings sat near real lows, while hot
@@ -41,6 +43,8 @@
  const SAVED_CASH_FLOOR=500000;
  const STEP_MODES=['add','normal','pause'];
  // The first P2 build saved this default into backups; treat it as "not customised".
+ // The 5-step default new data got from 2026-12-03 to 12-10; untouched copies move to the 3-step default.
+ const OLD_DEFAULT_STEPS=JSON.stringify([{max:20,equity:[90,100],mode:'add'},{max:40,equity:[80,90],mode:'normal'},{max:60,equity:[70,80],mode:'normal'},{max:80,equity:[60,70],mode:'normal'},{max:100,equity:[50,60],mode:'pause'}]);
  const LEGACY_STEPS=JSON.stringify([{max:20,equity:[90,100]},{max:40,equity:[80,90]},{max:60,equity:[70,80]},{max:80,equity:[60,70]},{max:100,equity:[50,60]}]);
  const num=v=>typeof v==='number'&&Number.isFinite(v);
  function validate(value){
@@ -60,6 +64,9 @@
   if(r.style!==undefined&&!REBAL_STYLES.includes(r.style))throw Error('再平衡風格不正確');
   if(r.smoothDays!==undefined&&(!Number.isInteger(r.smoothDays)||r.smoothDays<1||r.smoothDays>20))throw Error('平滑天數需為 1–20 的整數');
   if(r.tolerance!==undefined&&(!num(r.tolerance)||r.tolerance<0||r.tolerance>25))throw Error('容忍度需為 0–25');
+  if(r.hotAction!==undefined&&!['pause','trim'].includes(r.hotAction))throw Error('過熱時的做法不正確');
+  if(r.pace!==undefined&&(!r.pace||typeof r.pace!=='object'||!['cold','neutral'].every(k=>Number.isInteger(r.pace[k])&&r.pace[k]>=1&&r.pace[k]<=60)))throw Error('補齊月數需為 1–60 的整數');
+  if(value.showRisk!==undefined&&typeof value.showRisk!=='boolean')throw Error('風控溫度顯示設定不正確');
   if(r.setupAt!==undefined&&!(typeof r.setupAt==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.setupAt)))throw Error('持股建議的設定日期不正確');
   if(r.cashIds!==undefined&&r.cashIds!==null&&(!Array.isArray(r.cashIds)||r.cashIds.length>50||r.cashIds.some(id=>typeof id!=='string'||!id||id.length>80)))throw Error('再平衡現金帳戶設定不正確');
   // P1 backups have no temperature section; normalize() fills it in.
@@ -107,12 +114,12 @@
   if(value==null)return defaults();
   // Existing settings fill gaps from the values that applied when they were saved.
   const d=defaults(),v=JSON.parse(JSON.stringify(value));
-  d.rebalance.cashFloor=SAVED_CASH_FLOOR;d.temperature.steps=JSON.parse(JSON.stringify(SAVED_STEPS));delete d.rebalance.style;delete d.rebalance.smoothDays;delete d.rebalance.tolerance;
+  d.rebalance.cashFloor=SAVED_CASH_FLOOR;d.temperature.steps=JSON.parse(JSON.stringify(SAVED_STEPS));delete d.rebalance.style;delete d.rebalance.smoothDays;delete d.rebalance.tolerance;delete d.rebalance.hotAction;delete d.rebalance.pace;delete d.showRisk;
   const t=v.temperature||{};
   // Before the P2 screen existed nobody could set the floor, so a stored 0 is the old default.
   if(v.rebalance&&!('cashIds' in v.rebalance)&&v.rebalance.cashFloor===0)v.rebalance.cashFloor=SAVED_CASH_FLOOR;
   const out={...d,...v,position:{...d.position,...(v.position||{})},labels:{...d.labels,...(v.labels||{})},rebalance:{...d.rebalance,...(v.rebalance||{})},us:{...d.us,...(v.us||{})},
-   temperature:{...d.temperature,...t,weights:{...d.temperature.weights,...(t.weights||{})},steps:Array.isArray(t.steps)&&JSON.stringify(t.steps)!==LEGACY_STEPS?t.steps:d.temperature.steps}};
+   temperature:{...d.temperature,...t,weights:{...d.temperature.weights,...(t.weights||{})},steps:Array.isArray(t.steps)&&JSON.stringify(t.steps)!==LEGACY_STEPS?(JSON.stringify(t.steps)===OLD_DEFAULT_STEPS?defaultTemperature().steps:t.steps):d.temperature.steps}};
   out.extraWatch=Array.isArray(out.extraWatch)?out.extraWatch:[];
   // watch is the source of truth; codes an older page added to extraWatch are merged in.
   out.watch=Array.isArray(v.watch)?v.watch.map(w=>({code:w.code,name:w.name||'',group:w.group||EXTRA_GROUP,hidden:!!w.hidden,...(w.addedAt?{addedAt:w.addedAt}:{})})):[];
@@ -316,15 +323,28 @@
   return {index:idx,max:st[idx].max,equity:[...st[idx].equity],mode:st[idx].mode||'normal'};
  }
  // Rebalance range from the smoothed 持股溫度 (0–100). 'long': the user's step table; 'balance': 100 − T÷2 ± tolerance.
- function rebalanceBand(temp,settings,style){
+ // 2026-12-10: 長期投入 steps change only after the smoothed temperature passes a boundary by `gap` points,
+ // so a reading that hovers on a boundary does not flip the range back and forth. values: oldest → newest.
+ function stepWithHysteresis(values,steps,gap=2){
+  const v=(values||[]).filter(num);if(!v.length||!Array.isArray(steps)||!steps.length)return null;
+  const raw=x=>{const i=steps.findIndex(s=>x<=s.max);return i<0?steps.length-1:i;};
+  let cur=raw(v[0]);
+  for(const x of v.slice(1)){
+   while(cur<steps.length-1&&x>steps[cur].max+gap)cur++;
+   while(cur>0&&x<=steps[cur-1].max-gap)cur--;
+  }
+  return cur;
+ }
+ function rebalanceBand(temp,settings,style,history){
   if(!num(temp))return null;
   const s=settings||defaults(),r=s.rebalance||{},st=style||r.style||'long';
   if(st==='balance'){
-   const target=100-temp/2,tol=num(r.tolerance)?r.tolerance:5,lo=Math.max(0,Math.round((target-tol)*10)/10),hi=Math.min(100,Math.round((target+tol)*10)/10);
+   const target=100-temp/2,tol=num(r.tolerance)?r.tolerance:6,lo=Math.max(0,Math.round((target-tol)*10)/10),hi=Math.min(100,Math.round((target+tol)*10)/10);
    return {style:st,temp,target,equity:[lo,hi],mode:'normal'};
   }
-  const step=tempStep(temp,s.temperature&&s.temperature.steps);
-  return {style:'long',temp,equity:step.equity,mode:step.mode,step};
+  const steps=s.temperature&&s.temperature.steps,hi=Array.isArray(history)&&history.length>1?stepWithHysteresis(history,steps):null;
+  const step=hi==null?tempStep(temp,steps):{index:hi,max:steps[hi].max,equity:[...steps[hi].equity],mode:steps[hi].mode||'normal'};
+  return {style:'long',temp,equity:step.equity,mode:step.mode,step,held:hi!=null&&hi!==tempStep(temp,steps).index};
  }
  // 2026-12-10 安全設定: amounts are only suggested once the safety cash (cashFloor, 「安全金」) and style were confirmed.
  // setupAt = the day the 3-step setup (or the settings form) was saved; a floor above 0 also counts (set before the step existed).
@@ -332,7 +352,8 @@
  // All money in the same currency (TWD). The base is total assets = stocks + cash.
  // cashFloor only caps how much may be added; trimming is never limited.
  // mode 'pause' (hot step): adding is suggested as 0 and flagged as paused; trimming unchanged.
- function rebalance({stockValue,cash,equity,cashFloor=0,mode='normal'}){
+ // hotAction 'pause' (default, 2026-12-10): above the upper edge only pause adding, never suggest selling.
+ function rebalance({stockValue,cash,equity,cashFloor=0,mode='normal',hotAction='trim'}){
   if(![stockValue,cash].every(num)||stockValue<0||cash<0||!Array.isArray(equity))return null;
   const total=stockValue+cash;if(total<=0)return null;
   const [lo,hi]=equity,current=stockValue/total*100,targetLo=total*lo/100,targetHi=total*hi/100;
@@ -342,8 +363,23 @@
   else if(stockValue<targetLo){
    const need=targetLo-stockValue;out.action='add';out.amount=Math.min(need,available);
    out.limited=need>available;out.shortfall=out.limited?need-available:0;
-  }else if(stockValue>targetHi){out.action='trim';out.amount=stockValue-targetHi;}
+  }else if(stockValue>targetHi){out.action=hotAction==='pause'?'hot':'trim';out.amount=stockValue-targetHi;}
   return out;
+ }
+ // 長期投入 pacing (2026-12-10): reach the lower edge over `months` instead of at once. The monthly DCA (TWD) is
+ // assumed to come from new money each month (it does not reduce the counted cash), so it grows stocks and the total.
+ // Returns dcaMonths (months the DCA alone needs; null without DCA), covered (DCA alone is enough within `months`),
+ // extraTotal / extraMonthly (counted cash to add on top, capped by the safety cash) and limited.
+ function pacePlan({stockValue,cash,lo,cashFloor=0,monthlyDca=0,months=12}){
+  if(![stockValue,cash,lo].every(num)||!(months>0))return null;
+  const T=stockValue+cash,f=lo/100,M=num(monthlyDca)&&monthlyDca>0?monthlyDca:0,need=f*T-stockValue;
+  if(need<=0)return {dcaMonths:0,covered:true,extraTotal:0,extraMonthly:0,limited:false,gap:0};
+  const dcaMonths=M>0&&f<1?Math.ceil(need/(M*(1-f))):null;
+  if(dcaMonths!=null&&dcaMonths<=months)return {dcaMonths,covered:true,extraTotal:0,extraMonthly:0,limited:false,gap:need};
+  const avail=Math.max(0,cash-Math.max(0,cashFloor||0));
+  let extra=Math.max(0,f*(T+M*months)-stockValue-M*months);
+  const limited=extra>avail;if(limited)extra=avail;
+  return {dcaMonths,covered:false,extraTotal:extra,extraMonthly:extra/months,limited,gap:need};
  }
  /* ---------- Portfolio split and page-level temperature ---------- */
  const NON_STOCK=['現金','貸款'];
@@ -398,7 +434,7 @@
   return {value,parts,missing,level:{index:i,name:US_TEMP_NAMES[i]},short:!!parts.vix?.short};
  }
  root.MarketCore={heatmap,usTemperature,US_GROUP,defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
-  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
+  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,stepWithHysteresis,pacePlan,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
   EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
 })(globalThis);

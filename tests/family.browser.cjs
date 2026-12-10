@@ -26,7 +26,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.equal(await page.locator('#demoBanner').isVisible(),false);
   // New data gets neutral market defaults.
   assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),0);
-  assert.equal(await page.evaluate(()=>marketSettings.temperature.steps.length),5);
+  assert.equal(await page.evaluate(()=>marketSettings.temperature.steps.length),3,'2026-12-10: 3-step 長期投入 default');
   await card.getByRole('button',{name:'先看示範資料'}).click();
   assert.equal(await page.locator('#demoBanner').isVisible(),true);assert.equal(await page.locator('#hbody .empty-note').count(),0);
   assert.equal(await page.locator('#hbody tr[data-idx]').count(),6);

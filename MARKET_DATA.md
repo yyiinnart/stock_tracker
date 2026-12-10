@@ -208,3 +208,14 @@
 - 完成後：卡片上「已保留安全金 X 萬・修改」（`editRebalFloor`／`saveRebalFloor`，就地編輯）；選 0 時常駐黃字提醒；加碼金額超過可用現金一半時提醒分 3 次以上。
 - 展示模式：`startRebalSetup`、`finishRebalSetup`、`editRebalFloor`、`saveRebalFloor` 在 `PRIVACY_GUARDED`。
 - 測試：`tests/market.test.cjs`（`rebalanceReady`、`setupAt` 格式）、`tests/safety-setup.browser.cjs`（整個流程、就地修改、重新整理、展示模式、390 寬、舊資料免設定）。
+
+## 持股建議卡第 2 批（2026-12-10）
+
+- **版面**：結論（風格一行＋大標題＋副標）→ 為什麼（溫度、比例條、差距）→ 怎麼做（安全金一行、做法）→ 細節（`<details class="rebal-details">`：金額、現金帳戶、一次補足的金額、「重新設定（3 步）」；開合記在 `rebalDetailsOpen`）。風格切換移出卡片：「改風格」＝`startRebalSetup(3)`；設定頁「持股建議與溫度」最上面也有「重新設定（3 步）」（`rerunRebalSetup`）。
+- **長期投入每月節奏**：`MarketCore.pacePlan({stockValue,cash,lo,cashFloor,monthlyDca,months})`；定期定額每月總額＝`monthlyDcaTotal()`（`dca[]` 已開始、`amt`>0，單位 TWD），假設用每月新進的錢（不扣計入現金）。月數 `paceMonths(level)`：低溫、偏冷＝`rebalance.pace.cold`（預設 6）、中性＝`pace.neutral`（12）、偏熱以上 0（不額外加碼）；級距表該段是 `pause` 也不額外加碼。沒有定期定額時給「建成定期定額」（`openPlanAdd()`）。
+- **高於區間**：`rebalance.hotAction`（`pause` 預設／`trim`）；`MarketCore.rebalance(...,hotAction)` 在 `pause` 時回 `action:'hot'`（舊呼叫不帶參數仍是 `trim`）。
+- **長期投入遲滯**：`MarketCore.stepWithHysteresis(values,steps,2)`，`rebalanceBand(temp,settings,'long',history)` 帶 `allocSmoothedHistory(20)`（近 20 日平滑溫度）；沿用舊區間時 `band.held=true`，畫面寫「剛過分段邊界，先沿用原本的區間」。
+- **溫度調節**：預設容忍度 ±6（舊資料沒填照舊 ±5 的存檔值）；離區間邊緣不到 2 個百分點時加註「誤差範圍內，可以先不動」；加碼時「建議分 3 次以上買進」。
+- **新預設**：`defaults().temperature.steps` 改 3 段（≤30 → 90–100 加碼、≤70 → 85–95、>70 → 80–90 暫停加碼）；存檔中原封不動的舊 5 段預設由 `normalize()` 換成新預設；擁有者的不對稱表不受影響。
+- **風控溫度**：`showRisk`（新資料 `false`；舊存檔沒有這欄 → 顯示；唯讀連線只有明確 `true` 才顯示），`riskVisible()`；設定頁勾選。
+- 測試：`tests/market.test.cjs`（遲滯、`hot`、`pacePlan`、舊預設搬移、驗證）、`tests/advice-card.browser.cjs`。

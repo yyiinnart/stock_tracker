@@ -971,3 +971,23 @@ th .tip-btn{width:18px;height:18px;margin-left:1px;font-size:12px}
 .rs-summary dd{margin:0;font-size:14px;font-weight:600;text-align:right}
 .rs-nav{margin-top:6px}
 @media(min-width:700px){.rs-styles{grid-template-columns:1fr 1fr}}
+/* 2026-12-10 第 2 批：持股建議卡重排（結論 → 為什麼 → 怎麼做 → 細節） */
+.rebal-head{display:block}
+.rebal-style-line{display:block;font-size:12.5px;color:var(--ink2);margin-bottom:2px}
+.rebal-style-line .text-btn{margin-left:8px;font-size:12.5px}
+.rebal-sub{margin:4px 0 0;font-size:13.5px;color:var(--ink2);line-height:1.6}
+.rebal-sub .temp-note{display:block}
+.rebal-why{margin-top:10px}
+.rebal-do{margin:4px 0 8px}
+.rebal-how{margin:4px 0 8px;font-size:13.5px;color:var(--ink2)}
+.rebal-how .text-btn{font-size:13.5px}
+.rebal-lump{margin:4px 0 10px;font-size:13px;color:var(--ink2)}
+.rebal-details{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+.rebal-details>summary{cursor:pointer;font-size:13px;color:var(--ink2);min-height:36px;display:flex;align-items:center}
+.rebal-details[open]>summary{margin-bottom:8px}
+.rebal-details .temp-ratio{margin-bottom:8px}
+.rebal-reset{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:8px 0 2px;font-size:12.5px}
+.rerun-setup{align-items:center;margin-bottom:12px}
+.rerun-setup .muted{font-size:12.5px}
+.ts-check{display:flex!important;flex-direction:row!important;align-items:center;gap:8px}
+.ts-wide{grid-column:1/-1}

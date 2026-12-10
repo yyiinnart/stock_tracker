@@ -108,7 +108,7 @@ test('subscores: each source normalised separately; missing data gives null',()=
 test('temperature redistributes weights of missing parts and maps to a step',()=>{
  const s=M.defaults(),full={index:{value:80},foreign:{value:60},margin:{value:40},volume:{value:20}};
  const t=M.temperature(full,s);assert.equal(t.value,(80*30+60*25+40*25+20*20)/100);assert.deepEqual(t.missing,[]);
- assert.equal(t.step.index,2);assert.deepEqual(t.step.equity,[70,80]);assert.equal(t.step.mode,'normal');
+ assert.equal(t.step.index,1);assert.deepEqual(t.step.equity,[85,95]);assert.equal(t.step.mode,'normal');
  const part=M.temperature({index:{value:80},foreign:null,margin:{value:40},volume:null},s);
  assert.equal(part.value,(80*30+40*25)/55);assert.deepEqual(part.missing,['foreign','volume']);
  assert.ok(Math.abs(part.used.reduce((a,u)=>a+u.weight,0)-100)<1e-9);
@@ -117,7 +117,7 @@ test('temperature redistributes weights of missing parts and maps to a step',()=
  assert.deepEqual(M.temperature(full,zeroW).missing,[]);assert.equal(M.temperature(full,zeroW).value,60);
 });
 test('tempStep edges are inclusive of max; default steps are a plain ladder',()=>{
- assert.equal(M.tempStep(20).index,0);assert.equal(M.tempStep(20.01).index,1);assert.equal(M.tempStep(100).index,4);assert.equal(M.tempStep(0).index,0);assert.equal(M.tempStep(null),null);
+ assert.equal(M.tempStep(30).index,0);assert.equal(M.tempStep(30.01).index,1);assert.equal(M.tempStep(100).index,2);assert.equal(M.tempStep(0).index,0);assert.equal(M.tempStep(null),null);
  assert.equal(M.tempStep(10).mode,'add');assert.equal(M.tempStep(90).mode,'pause');
  assert.equal(M.tempStep(50,[{max:100,equity:[50,60]}]).mode,'normal','steps without mode default to normal');
 });
@@ -235,8 +235,8 @@ test('P3 美股溫度：設定相容、觀察清單、簡化溫度',()=>{
 });
 test('new data gets neutral defaults; saved settings never change (2026-12-03)',()=>{
  const d=M.defaults();
- assert.equal(d.rebalance.cashFloor,0);assert.equal(d.temperature.steps.length,5);
- assert.deepEqual(d.temperature.steps.map(x=>x.mode),['add','normal','normal','normal','pause']);
+ assert.equal(d.rebalance.cashFloor,0);assert.equal(d.temperature.steps.length,3,'2026-12-10: 3-step 長期投入 default');
+ assert.deepEqual(d.temperature.steps.map(x=>x.mode),['add','normal','pause']);
  assert.deepEqual(M.normalize(null),d,'no market section: neutral defaults');
  const again=M.normalize(JSON.parse(JSON.stringify(M.normalize(null))));
  assert.deepEqual(again,d,'neutral defaults survive save and reload without migration');
@@ -247,10 +247,10 @@ test('new data gets neutral defaults; saved settings never change (2026-12-03)',
 
 test('rebalance band: 長期投入 uses the step table, 再平衡 uses 100 − T÷2 ± tolerance (2026-12-09)',()=>{
  const d=M.defaults();assert.equal(d.rebalance.style,'balance');assert.equal(d.rebalance.smoothDays,5);
- assert.deepEqual(M.rebalanceBand(40,d).equity,[75,85]);assert.equal(M.rebalanceBand(40,d).target,80);
+ assert.deepEqual(M.rebalanceBand(40,d).equity,[74,86],'2026-12-10: default tolerance ±6');assert.equal(M.rebalanceBand(40,d).target,80);
  assert.deepEqual(M.rebalanceBand(40,{...d,rebalance:{...d.rebalance,tolerance:2.5}}).equity,[77.5,82.5]);
  assert.deepEqual(M.rebalanceBand(10,{...d,rebalance:{...d.rebalance,tolerance:10}}).equity,[85,100],'clamped to 100');
- const long=M.rebalanceBand(40,d,'long');assert.equal(long.style,'long');assert.deepEqual(long.equity,[80,90]);
+ const long=M.rebalanceBand(40,d,'long');assert.equal(long.style,'long');assert.deepEqual(long.equity,[85,95]);
  assert.equal(M.rebalanceBand(95,d,'long').mode,'pause');assert.equal(M.rebalanceBand(null,d),null);
  const saved=M.normalize({version:1,indexCode:'',extraWatch:[],rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:[]}});
  assert.equal(saved.rebalance.style,undefined,'settings saved before the style existed pick it at runtime');
@@ -263,4 +263,24 @@ test('safety setup: amounts wait for setupAt or a floor above 0 (2026-12-10)',()
  const old=M.defaults();old.rebalance.cashFloor=20000;assert.equal(M.rebalanceReady(old),true,'a floor set before the setup step counts');
  assert.equal(M.rebalanceReady(M.normalize({rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD'}})),true,'old owner data keeps its saved floor');
  assert.throws(()=>{const x=M.defaults();x.rebalance.setupAt='12/10';M.validate(x);},/設定日期/);
+});
+
+test('第 2 批: hysteresis, hot action, monthly pacing, migration (2026-12-10)',()=>{
+ const d=M.defaults(),st=d.temperature.steps;
+ assert.equal(M.stepWithHysteresis([25,31,31.9],st),0,'stays until 2 points past the boundary');assert.equal(M.stepWithHysteresis([25,32.1],st),1);
+ assert.equal(M.stepWithHysteresis([35,28.5],st),1);assert.equal(M.stepWithHysteresis([35,27.9],st),0);
+ const b=M.rebalanceBand(31,d,'long',[25,29,31]);assert.deepEqual(b.equity,[90,100]);assert.equal(b.held,true);
+ assert.equal(M.rebalance({stockValue:97,cash:3,equity:[85,95],hotAction:'pause'}).action,'hot');assert.equal(M.rebalance({stockValue:97,cash:3,equity:[85,95],hotAction:'trim'}).action,'trim');
+ assert.equal(M.rebalance({stockValue:97,cash:3,equity:[85,95]}).action,'trim','old callers keep trim');
+ const none=M.pacePlan({stockValue:600,cash:400,lo:70,cashFloor:0,monthlyDca:0,months:10});
+ assert.equal(none.dcaMonths,null);assert.equal(none.covered,false);assert.ok(Math.abs(none.extraTotal-100)<1e-9);assert.ok(Math.abs(none.extraMonthly-10)<1e-9);
+ const dcaOnly=M.pacePlan({stockValue:600,cash:400,lo:70,monthlyDca:100,months:12});assert.equal(dcaOnly.covered,true);assert.equal(dcaOnly.dcaMonths,4,'100 ÷ (100 × 0.3) → 4 months');
+ const mixed=M.pacePlan({stockValue:600,cash:400,lo:70,monthlyDca:10,months:6});assert.equal(mixed.covered,false);assert.ok(Math.abs(mixed.extraTotal-(0.7*1060-660))<1e-9);
+ const floor=M.pacePlan({stockValue:600,cash:400,lo:90,cashFloor:350,months:6});assert.equal(floor.limited,true);assert.equal(floor.extraTotal,50);
+ assert.equal(M.pacePlan({stockValue:800,cash:200,lo:70}).covered,true);
+ const old=M.normalize({rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null},temperature:{...M.defaultTemperature(),steps:[{max:20,equity:[90,100],mode:'add'},{max:40,equity:[80,90],mode:'normal'},{max:60,equity:[70,80],mode:'normal'},{max:80,equity:[60,70],mode:'normal'},{max:100,equity:[50,60],mode:'pause'}]}});
+ assert.equal(old.temperature.steps.length,3,'untouched old 5-step default moves to the new default');assert.equal(old.showRisk,undefined,'older settings keep showing 風控溫度');
+ assert.equal(d.showRisk,false);
+ for(const bad of [{hotAction:'sell'},{pace:{cold:0,neutral:12}},{pace:{cold:6}}])assert.throws(()=>M.validate({...d,rebalance:{...d.rebalance,...bad}}));
+ assert.throws(()=>M.validate({...d,showRisk:'yes'}));
 });

@@ -83,13 +83,13 @@ assert.deepEqual(await page.evaluate(()=>[marketSettings.alloc.params.socialA,ma
 assert.equal(await card.locator('.alloc-gauge[data-key="social"] small').innerText(),'VIX');
 // Rebalance: smoothed 持股溫度 and the style switch (new data defaults to 溫度調節; 2026-12-10 renamed from 再平衡).
 const rebal=page.locator('.temp-rebal');
-assert.match(await rebal.innerText(),/依持股溫度近 5 日平均 \d+\.\d（(低溫|偏冷|中性|偏熱|過熱)）ⓘ・目標 \d+\.\d%，上下各 5%/);
-assert.equal(await rebal.locator('.rebal-style button.on').innerText(),'溫度調節');
+assert.match(await rebal.innerText(),/依持股溫度近 5 日平均 \d+\.\d（(低溫|偏冷|中性|偏熱|過熱)）ⓘ・目標 \d+\.\d%，上下各 6%/);
+assert.match(await rebal.locator('.rebal-style-line').innerText(),/溫度調節風格的建議/);assert.equal(await rebal.locator('.rebal-style').count(),0,'2026-12-10 第 2 批: style switch moved out of the card');
 const smooth=await page.evaluate(()=>allocSmoothed());assert.equal(smooth.n,5);
-assert.deepEqual(await page.evaluate(()=>MarketCore.rebalanceBand(allocSmoothed().value,marketSettings).equity),await page.evaluate(()=>{const t=100-allocSmoothed().value/2;return [Math.round((t-5)*10)/10,Math.round((t+5)*10)/10];}));
-await rebal.getByRole('button',{name:'長期投入',exact:true}).click();
+assert.deepEqual(await page.evaluate(()=>MarketCore.rebalanceBand(allocSmoothed().value,marketSettings).equity),await page.evaluate(()=>{const t=100-allocSmoothed().value/2;return [Math.round((t-6)*10)/10,Math.round((t+6)*10)/10];}));
+await page.evaluate(()=>setRebalanceStyle('long'));
 assert.equal(await page.evaluate(()=>marketSettings.rebalance.style),'long');
-assert.match(await page.locator('.temp-rebal').innerText(),/套用自己的級距表/);assert.match(await page.locator('.temp-rebal').innerText(),/建議區間/);
+assert.match(await page.locator('.temp-rebal').innerText(),/套用級距表/);assert.match(await page.locator('.temp-rebal').innerText(),/建議區間/);
 await page.evaluate(()=>setRebalanceStyle('balance'));
 // Delete one record.
 await card.locator('.alloc-table tbody tr').first().getByRole('button',{name:'刪除這筆校準紀錄'}).click();

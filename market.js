@@ -267,16 +267,26 @@ function longRangeNote(){
  const lo=Math.min(...st.map(x=>x.equity[0])),hi=Math.max(...st.map(x=>x.equity[1]));
  return `目前的級距表：持股約 ${lo}–${hi}%。`;
 }
+// 2026-12-10 第 2 批: monthly DCA total (TWD) from 投資計畫 — schedules that have started.
+// 風控溫度 tile (2026-12-10 第 2 批): hidden for read-only connections and new data unless turned on in settings.
+function riskVisible(){const v=marketSettings.showRisk;return isMarketGuest()?v===true:v!==false;}
+function rerunSetupHtml(){return `<div class="setup-actions rerun-setup"><button class="btn" type="button" onclick="rerunRebalSetup()">重新設定（3 步）</button><span class="muted">從頭選一次要投資的現金、安全金與風格。</span></div>`;}
+function rerunRebalSetup(){setTab('market');if(typeof setMarketView==='function')setMarketView('temp');startRebalSetup(1);}
+function monthlyDcaTotal(){
+ const m=localISODate().slice(0,7);
+ return (typeof dca!=='undefined'&&Array.isArray(dca)?dca:[]).filter(p=>Number(p.amt)>0&&(!p.start||String(p.start).slice(0,7)<=m)).reduce((a,p)=>a+Number(p.amt),0);
+}
+// Months to reach the lower edge (長期投入) by temperature level: cold → pace.cold, neutral → pace.neutral, warm/hot → no extra.
+function paceMonths(level){const p=marketSettings.rebalance.pace||{cold:6,neutral:12};return level<=1?p.cold:level===2?p.neutral:0;}
 function rebalanceHtml(){
  if(rebalSetup)return rebalSetupHtml();
  const s=marketSettings,split=MarketCore.portfolioSplit(data,s),style=rebalanceStyle();
- const sm=typeof allocSmoothed==='function'?allocSmoothed():null,band=sm?MarketCore.rebalanceBand(sm.value,s,style):null;
- const tol=Number.isFinite(s.rebalance.tolerance)?s.rebalance.tolerance:5,floor=s.rebalance.cashFloor;
- const seg=`<div class="seg rebal-style" role="group" aria-label="風格">${MarketCore.REBAL_STYLES.map(k=>`<button class="${style===k?'on':''}" aria-pressed="${style===k}" onclick="setRebalanceStyle('${k}')">${STYLE_TEXT[k]}</button>`).join('')}</div>`;
+ const sm=typeof allocSmoothed==='function'?allocSmoothed():null;
+ const hist=style==='long'&&sm&&typeof allocSmoothedHistory==='function'?allocSmoothedHistory(20):null;
+ const band=sm?MarketCore.rebalanceBand(sm.value,s,style,hist):null;
+ const tol=Number.isFinite(s.rebalance.tolerance)?s.rebalance.tolerance:6,floor=s.rebalance.cashFloor,hotAction=s.rebalance.hotAction||'pause';
  const styleTip=style==='balance'?mTip('balanceStyle'):mTip('longStyle',safeText(longRangeNote()));
  const lv=sm?riskLevel(sm.value):null;
- const basis=sm?`依持股溫度近 ${sm.n} 日平均 <b>${sm.value.toFixed(1)}</b>（${lv.name}）${mTip('smooth')}${sm.n<sm.want?`（只有 ${sm.n} 天資料）`:''}・${style==='balance'?`目標 ${band.target.toFixed(1)}%，上下各 ${tol}%`:'套用自己的級距表'}`:'持股溫度資料不足，暫時沒有建議區間';
- const head=(action,cls='hold')=>`<div class="rebal-head"><div><small>${STYLE_TEXT[style]}風格的建議${styleTip}</small><p class="temp-action is-${cls}">${action}</p></div>${seg}</div><p class="muted rebal-basis">${basis}</p>`;
  const cashList=split.cashRows.map(c=>`<label class="temp-cash"><input type="checkbox" ${c.included?'checked':''} onchange="toggleMarketCash('${safeText(c.id)}',this.checked)"><span>${safeText(c.name||c.code)}</span><b>${ntd(c.value)}</b></label>`).join('');
  const picked=split.cashRows.filter(c=>c.included).length;
  const cashBlock=`<details class="temp-cash-list"><summary><span>計入的現金帳戶（${picked}／${split.cashRows.length}）${mTip('countedCash')}</span></summary>${cashList||'<p class="muted">持倉中沒有現金類別。</p>'}<p class="muted">只勾選願意拿來投資的帳戶。</p></details>`;
@@ -287,43 +297,74 @@ function rebalanceHtml(){
    <p class="rebal-locked-why">為了避免把生活費、緊急預備金也算進去，第一次使用要先完成 3 步：選要投資的現金、設定安全金${mTip('cashFloor')}、選持股風格。大約 30 秒。</p>
    <div class="setup-actions"><button class="btn primary" type="button" onclick="startRebalSetup()">開始設定（3 步）</button></div>${now}</div>`;
  }
+ // ① 結論：style line + headline (+ sub line). ② 為什麼：temperature, bar, gap. ③ 怎麼做：safety cash, how to act. ④ 細節（摺疊）.
+ const styleLine=`<small class="rebal-style-line">${STYLE_TEXT[style]}風格的建議${styleTip}<button class="text-btn" type="button" onclick="startRebalSetup(3)">改風格</button></small>`;
+ const head=(action,cls='hold',sub='')=>`<div class="rebal-head">${styleLine}<p class="temp-action is-${cls}">${action}</p>${sub?`<p class="rebal-sub">${sub}</p>`:''}</div>`;
  const floorLine=rebalFloorEdit?`<form class="rebal-floor is-edit" onsubmit="event.preventDefault();saveRebalFloor()"><label>安全金（TWD）<input id="rebalFloorInput" type="number" min="0" step="1000" value="${floor}"></label><button class="btn primary" type="submit">儲存</button><button class="text-btn" type="button" onclick="cancelRebalFloor()">取消</button></form>`
   :floor>0?`<p class="rebal-floor">已保留安全金 <b>${approxMoney(floor)}</b>${mTip('cashFloor')}<button class="text-btn" type="button" onclick="editRebalFloor()">修改</button></p>`
   :`<p class="rebal-floor is-warn">目前沒有保留安全金：建議金額會用到所有計入的現金${mTip('cashFloor')}<button class="text-btn" type="button" onclick="editRebalFloor()">設定</button></p>`;
  const total=split.stockValue+split.cash;
- if(!(total>0))return `<div class="temp-rebal">${head('沒有股票或計入的現金，無法試算')}${floorLine}${cashList?cashBlock:''}</div>`;
  const pctText=v=>Number.isInteger(v)?String(v):v.toFixed(1);
  const range=band?`${pctText(band.equity[0])}–${pctText(band.equity[1])}%`:'—';
- const grid=current=>`<div class="temp-ratio"><div><small>目前持股比例${mTip('currentRatio')}</small><b>${current.toFixed(1)}%</b></div><div><small>建議區間${mTip('band')}</small><b>${range}</b></div><div><small>股票市值</small><b>${ntd(split.stockValue)}</b></div><div><small>計入現金${mTip('countedCash')}</small><b>${ntd(split.cash)}</b></div></div>`;
- if(!band)return `<div class="temp-rebal">${head('等持股溫度有資料後再給建議')}${floorLine}${grid(split.stockValue/total*100)}${cashBlock}</div>`;
- const r=MarketCore.rebalance({stockValue:split.stockValue,cash:split.cash,equity:band.equity,cashFloor:floor,mode:band.mode});
- let action;
- if(r.action==='add')action=`低於區間下緣，可加碼約 <b>${approxMoney(r.amount)}</b>${mTip('addAmount','精確計算為 '+ntd(r.amount)+'。')}`+(r.limited?`<span class="temp-note">受安全金限制：保留 ${ntd(floor)} 現金，還差約 ${approxMoney(r.shortfall)} 才到下緣</span>`:'');
- else if(r.action==='pause')action=`過熱，依級距表暫停加碼<span class="temp-note">距區間下緣差約 ${approxMoney(r.toLow)}，降溫後再考慮</span>`;
- else if(r.action==='trim')action=`高於區間上緣約 <b>${approxMoney(r.amount)}</b>`;
+ const details=(current,extra='')=>`<details class="rebal-details"${rebalDetailsOpen?' open':''} ontoggle="rebalDetailsOpen=this.open"><summary>細節：金額、現金帳戶、重新設定</summary>
+  <div class="temp-ratio"><div><small>目前持股比例${mTip('currentRatio')}</small><b>${current==null?'—':current.toFixed(1)+'%'}</b></div><div><small>建議區間${mTip('band')}</small><b>${range}</b></div><div><small>股票市值</small><b>${ntd(split.stockValue)}</b></div><div><small>計入現金${mTip('countedCash')}</small><b>${ntd(split.cash)}</b></div></div>
+  ${extra}${cashBlock}<p class="rebal-reset"><button class="text-btn" type="button" onclick="startRebalSetup(1)">重新設定（3 步）</button><span class="muted">帶入目前的設定，只改想改的那步。</span></p></details>`;
+ if(!(total>0))return `<div class="temp-rebal">${head('沒有股票或計入的現金，無法試算')}${floorLine}${details(null)}</div>`;
+ if(!band)return `<div class="temp-rebal">${head('等持股溫度有資料後再給建議')}<p class="muted rebal-basis">持股溫度資料不足，暫時沒有建議區間</p>${floorLine}${details(split.stockValue/total*100)}</div>`;
+ const r=MarketCore.rebalance({stockValue:split.stockValue,cash:split.cash,equity:band.equity,cashFloor:floor,mode:band.mode,hotAction});
+ const lo=band.equity[0],nearEdge=style==='balance'&&(Math.abs(r.current-lo)<2||Math.abs(r.current-band.equity[1])<2);
+ const M=monthlyDcaTotal();
+ let action,sub='',how='',lump='';
+ if(r.action==='add'&&r.floorHit){action=`低於區間下緣，但現金已不高於安全金 ${ntd(floor)}，暫不加碼`;}
+ else if(r.action==='add'&&style==='long'){
+  // 長期投入: pace the gap over months, counting the monthly DCA first (2026-12-10).
+  const months=band.mode==='pause'?0:paceMonths(lv.index);
+  lump=`<p class="rebal-lump">一次補足約 ${approxMoney(r.amount)}${mTip('addAmount','精確計算為 '+ntd(r.amount)+'。長期投入不建議一次投入。')}</p>`;
+  if(!months){action=M>0?'偏熱，只維持定期定額，暫不額外加碼':'偏熱，暫不加碼';sub=`離目標還差約 ${approxMoney(r.amount)}，降溫後再分月補上`;}
+  else{
+   const p=MarketCore.pacePlan({stockValue:split.stockValue,cash:split.cash,lo,cashFloor:floor,monthlyDca:M,months});
+   if(p.covered){action=`照目前的定期定額，約 ${p.dcaMonths} 個月會補到目標`;sub='不用額外加碼'+mTip('pace');}
+   else{
+    action=M>0?`建議每月投入約 <b>${approxMoney(M+p.extraMonthly)}</b>，約 ${months} 個月補到目標`:`建議每月加碼約 <b>${approxMoney(p.extraMonthly)}</b>，分 ${months} 個月補到目標`;
+    sub=(M>0?`定期定額 ${approxMoney(M)}＋每月額外約 ${approxMoney(p.extraMonthly)}`:'還沒有定期定額')+mTip('pace')+(p.limited?'<span class="temp-note">受安全金限制，額外加碼只算到安全金以上的現金</span>':'');
+    if(!M)how=`<p class="rebal-how">固定每月投入比較不用看盤：<button class="text-btn" type="button" onclick="setTab('plans');openPlanAdd()">建成定期定額</button></p>`;
+   }
+  }
+ }
+ else if(r.action==='add'){
+  action=`低於區間下緣，可加碼約 <b>${approxMoney(r.amount)}</b>${mTip('addAmount','精確計算為 '+ntd(r.amount)+'。')}`+(r.limited?`<span class="temp-note">受安全金限制：保留 ${ntd(floor)} 現金，還差約 ${approxMoney(r.shortfall)} 才到下緣</span>`:'');
+  how=`<p class="rebal-after">加碼後持股約 <b>${((split.stockValue+r.amount)/total*100).toFixed(1)}%</b>，剩現金約 ${approxMoney(split.cash-r.amount)}${floor>0?`（安全金 ${approxMoney(floor)}）`:''}。建議分 3 次以上買進，不必一次到位。</p>`;
+ }
+ else if(r.action==='pause'){action='過熱，依級距表暫停加碼';sub=`距區間下緣差約 ${approxMoney(r.toLow)}，降溫後再考慮`;}
+ else if(r.action==='hot'){action='高於區間上緣，暫停加碼';sub='依你的設定，熱的時候不建議賣出'+mTip('hotAction');}
+ else if(r.action==='trim'){action=`高於區間上緣約 <b>${approxMoney(r.amount)}</b>`;sub='依你的設定可以考慮減碼；想改成只暫停加碼，在設定 → 市場資料調整'+mTip('hotAction');}
  else action='在區間內，維持即可';
- if(r.action==='add'&&r.floorHit)action=`低於區間下緣，但現金已不高於安全金 ${ntd(floor)}，暫不加碼`;
+ if(nearEdge&&['add','trim','hold'].includes(r.action))sub=(sub?sub+'・':'')+'接近區間邊緣（差不到 2 個百分點），誤差範圍內，可以先不動';
  const cur=Math.max(0,Math.min(100,r.current));
  // Highest ratio reachable while keeping the safety cash (安全金) (only shown when it cuts into the band).
  const reach=floor>0?(split.stockValue+Math.max(0,split.cash-floor))/total*100:100,capped=reach<band.equity[1]-0.05;
  const gap=r.current<band.equity[0]?`差 ${(band.equity[0]-r.current).toFixed(1)} 個百分點才到下緣`:r.current>band.equity[1]?`高出上緣 ${(r.current-band.equity[1]).toFixed(1)} 個百分點`:'在建議區間內';
- const after=r.action==='add'&&r.amount>0&&!r.floorHit?`<p class="rebal-after">加碼後持股約 <b>${((split.stockValue+r.amount)/total*100).toFixed(1)}%</b>，剩現金約 ${approxMoney(split.cash-r.amount)}${floor>0?`（安全金 ${approxMoney(floor)}）`:''}${r.amount>r.available*0.5?'。金額較大，建議分 3 次以上買進':''}</p>`:'';
- return `<div class="temp-rebal">${head(action,r.action)}${floorLine}
+ const basis=`依持股溫度近 ${sm.n} 日平均 <b>${sm.value.toFixed(1)}</b>（${lv.name}）${mTip('smooth')}${sm.n<sm.want?`（只有 ${sm.n} 天資料）`:''}・${style==='balance'?`目標 ${band.target.toFixed(1)}%，上下各 ${tol}%`:`套用級距表${band.held?'（剛過分段邊界，先沿用原本的區間）':''}`}`;
+ return `<div class="temp-rebal">${head(action,r.action,sub)}
+  <div class="rebal-why"><p class="muted rebal-basis">${basis}</p>
   <div class="ratio-wrap"><span class="ratio-now" style="left:clamp(34px,${cur}%,calc(100% - 34px))">目前 ${r.current.toFixed(1)}%</span>
   <div class="ratio-bar" role="img" aria-label="目前持股 ${r.current.toFixed(1)}%，建議區間 ${range}${capped?`，可達上限約 ${reach.toFixed(0)}%`:''}"><span class="ratio-range" style="left:${band.equity[0]}%;width:${band.equity[1]-band.equity[0]}%"></span>${capped?`<b class="ratio-cap" style="left:${Math.max(0,Math.min(100,reach))}%"></b>`:''}<i style="left:${cur}%"></i></div>
   <div class="ratio-scale" aria-hidden="true"><span style="left:0">0%</span><span style="left:50%">50%</span><span style="left:100%">100%</span></div></div>
-  <p class="ratio-gap">建議區間 ${range}・${gap}${capped?`<span class="ratio-cap-note">可達上限約 ${reach.toFixed(0)}%（受安全金限制）${mTip('maxReach')}</span>`:''}</p>
-  ${after}${grid(r.current)}${cashBlock}
+  <p class="ratio-gap">建議區間 ${range}・${gap}${capped?`<span class="ratio-cap-note">可達上限約 ${reach.toFixed(0)}%（受安全金限制）${mTip('maxReach')}</span>`:''}</p></div>
+  <div class="rebal-do">${floorLine}${how}</div>
+  ${details(r.current,lump)}
  </div>`;
 }
+let rebalDetailsOpen=false;
 /* ---------- 2026-12-10 安全設定：3 步（現金 → 安全金 → 風格）＋確認，畫在持股建議卡裡 ----------
    The draft lives in memory until 完成設定; nothing is saved halfway. */
 let rebalSetup=null,rebalFloorEdit=false;
 function localISODate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function rebalDraftSettings(){const n=JSON.parse(JSON.stringify(marketSettings));n.rebalance.cashIds=rebalSetup.cashIds.slice();n.rebalance.cashFloor=rebalSetup.none?0:(Number(rebalSetup.floor)||0);if(rebalSetup.style)n.rebalance.style=rebalSetup.style;return n;}
-function startRebalSetup(){
- const split=MarketCore.portfolioSplit(data,marketSettings),r=marketSettings.rebalance;
- rebalSetup={step:1,cashIds:split.cashRows.filter(c=>c.included).map(c=>c.id),floor:r.cashFloor>0?r.cashFloor:'',none:false,monthly:'',months:6,answer:null,style:null,error:''};
+// step: where to open (1 = from the start; 3 = 改風格). Redoing the setup starts from the current values (2026-12-10 第 2 批).
+function startRebalSetup(step=1){
+ const split=MarketCore.portfolioSplit(data,marketSettings),r=marketSettings.rebalance,done=MarketCore.rebalanceReady(marketSettings);
+ rebalSetup={step:[1,2,3].includes(step)?step:1,cashIds:split.cashRows.filter(c=>c.included).map(c=>c.id),floor:r.cashFloor>0?r.cashFloor:'',none:done&&!(r.cashFloor>0),monthly:'',months:6,answer:null,style:done?rebalanceStyle():null,error:''};
  rebalFloorEdit=false;renderMarketPage();rebalSetupFocus();
 }
 function rebalSetupFocus(){const el=document.querySelector('.rebal-setup');if(el){el.scrollIntoView({block:'nearest'});el.querySelector('h3')?.focus({preventScroll:true});}}
@@ -354,10 +395,11 @@ function rebalSetupStyle(k){const w=rebalSetup;if(!w||!MarketCore.REBAL_STYLES.i
 function rebalStylePreview(k){
  const n=rebalDraftSettings();n.rebalance.style=k;
  const sm=typeof allocSmoothed==='function'?allocSmoothed():null;if(!sm)return '溫度資料還不足，有資料後才會顯示建議。';
- const band=MarketCore.rebalanceBand(sm.value,n,k),split=MarketCore.portfolioSplit(data,n);
- const r=MarketCore.rebalance({stockValue:split.stockValue,cash:split.cash,equity:band.equity,cashFloor:n.rebalance.cashFloor,mode:band.mode});
+ const hist=k==='long'&&typeof allocSmoothedHistory==='function'?allocSmoothedHistory(20):null;
+ const band=MarketCore.rebalanceBand(sm.value,n,k,hist),split=MarketCore.portfolioSplit(data,n);
+ const r=MarketCore.rebalance({stockValue:split.stockValue,cash:split.cash,equity:band.equity,cashFloor:n.rebalance.cashFloor,mode:band.mode,hotAction:n.rebalance.hotAction||'pause'});
  if(!r)return '還沒有股票或計入的現金。';
- const act=r.action==='add'?(r.floorHit?'現金已不高於安全金，暫不加碼':`可加碼約 ${approxMoney(r.amount)}`):r.action==='trim'?`高於上緣約 ${approxMoney(r.amount)}`:r.action==='pause'?'過熱，暫停加碼':'在區間內，維持即可';
+ const act=r.action==='add'?(r.floorHit?'現金已不高於安全金，暫不加碼':k==='long'?`離目標約 ${approxMoney(r.amount)}，會建議分月慢慢補上`:`可加碼約 ${approxMoney(r.amount)}，建議分 3 次`):r.action==='trim'?`高於上緣約 ${approxMoney(r.amount)}，可考慮減碼`:r.action==='hot'?'高於上緣，暫停加碼':r.action==='pause'?'過熱，暫停加碼':'在區間內，維持即可';
  const f=v=>Number.isInteger(v)?v:v.toFixed(1);
  return `以現在的溫度（${sm.value.toFixed(1)}・${riskLevel(sm.value).name}）：建議區間 ${f(band.equity[0])}–${f(band.equity[1])}%，${act}。`;
 }
@@ -408,7 +450,7 @@ function saveRebalFloor(){
  try{MarketCore.validate(next);marketSettings=next;save();rebalFloorEdit=false;}catch(e){alert(e.message);}
  renderMarketPage();
 }
-if(typeof PRIVACY_GUARDED!=='undefined')PRIVACY_GUARDED.push('startRebalSetup','finishRebalSetup','editRebalFloor','saveRebalFloor');
+if(typeof PRIVACY_GUARDED!=='undefined')PRIVACY_GUARDED.push('startRebalSetup','finishRebalSetup','editRebalFloor','saveRebalFloor','rerunRebalSetup');
 // 風控溫度 details inside the overview card: scale, notes, four parts and the explanation.
 function riskDetailHtml(t,ok){
  const s=marketSettings,steps=s.temperature.steps;
@@ -430,16 +472,16 @@ function overviewCardHtml(){
  const s=marketSettings,t=MarketCore.marketTemperature(marketCache,s),u=s.us||{},hasUs=!!(u.indexCode||u.vixCode);
  const us=hasUs?MarketCore.usTemperature(marketCache,s):null,ar=typeof allocResult==='function'?allocResult():null;
  const ok=!!(marketCache?.market&&t.value!=null);
- let open=marketOverview;if(open==='us'&&!hasUs)open='alloc';if(open==='alloc'&&!ar)open='risk';
+ let open=marketOverview;if(open==='us'&&!hasUs)open='alloc';if(open==='alloc'&&!ar)open='risk';if(open==='risk'&&!riskVisible())open=ar?'alloc':hasUs?'us':'risk';
  const tab=(k,label,value,sub,cls,extra='')=>`<button type="button" role="tab" class="ov-tile${open===k?' is-on':''}" data-tile="${k}" aria-selected="${open===k}" aria-pressed="${open===k}" onclick="setMarketOverview('${k}')"><span class="ov-label">${label}${extra}</span><span class="ov-val"><b class="${k==='risk'?'temp-value':''}">${value}</b><small class="${cls}">${sub}</small></span></button>`;
  const avg=ar&&!ar.missing.length?(100-ar.holding)*2:null,lv=ok?riskLevel(t.value):null;
  const tabs=(ar?tab('alloc','持股溫度',ar.holding==null?'—':ar.holding.toFixed(1)+'<i>%</i>',avg==null?'資料不足':'溫度 '+avg.toFixed(1)+'・'+riskLevel(avg).name,'is-gold'):'')
-  +tab('risk','風控溫度',ok?t.value.toFixed(0):'—',ok?lv.name:'資料不足','us-level-'+(ok?lv.index:'none'),'<em class="ov-ref">對照</em>')
+  +(riskVisible()?tab('risk','風控溫度',ok?t.value.toFixed(0):'—',ok?lv.name:'資料不足','us-level-'+(ok?lv.index:'none'),'<em class="ov-ref">對照</em>'):'')
   +(hasUs?tab('us','美股溫度',us.value==null?'—':us.value.toFixed(0),us.value==null?'資料不足':us.level.name,'us-level-'+(us.level?.index??'none')):'');
  const detail=open==='risk'?riskDetailHtml(t,ok):open==='alloc'?allocDetailHtml():usDetailHtml(us);
  const gearTo={alloc:'allocBlock',risk:'marketTempBlock',us:'marketWatchBlock'}[open];
  return `<div class="market-temp-grid"><div class="card market-temp-card market-overview"><div class="section-heading"><h2>市場溫度</h2><button class="icon-action" title="溫度設定" aria-label="溫度設定" onclick="openMarketSettings('${gearTo}')">${SLIDERS_ICON}</button></div>
-  <div class="ov-tiles" role="tablist" aria-label="溫度" style="--ov-n:${1+(ar?1:0)+(hasUs?1:0)}">${tabs}</div>
+  <div class="ov-tiles" role="tablist" aria-label="溫度" style="--ov-n:${(riskVisible()?1:0)+(ar?1:0)+(hasUs?1:0)||1}">${tabs}</div>
   <div class="ov-detail" data-open="${open}">${detail}</div>
  </div>
  <div class="card market-rebal-card"><div class="section-heading"><h2>持股建議</h2><button class="icon-action" title="持股建議設定" aria-label="持股建議設定" onclick="openMarketSettings('marketTempBlock')">${SLIDERS_ICON}</button></div>${rebalanceHtml()}</div></div>`;
@@ -494,7 +536,7 @@ function renderMarketSettings(){
   <label>升溫區：20 日漲幅高於（%）<input id="ms_ret" type="number" step="any" value="${l.heatMinReturn20}"></label>
   <label>升溫區：量比高於<input id="ms_vol" type="number" step="any" value="${l.heatMinVolRatio}"></label>
   <div class="setup-actions"><button class="btn primary" type="submit">儲存門檻</button><button class="text-btn" type="button" onclick="resetMarketSettings()">恢復預設</button></div><p id="marketSettingsStatus" class="status-note" role="status"></p></form></section>
- <section class="setting-block" id="marketTempBlock"><h3>持股建議與溫度</h3>${temperatureSettingsForm()}</section>`+(typeof allocSettingsHtml==='function'?allocSettingsHtml():'')+(connected?familyBlockHtml():'');
+ <section class="setting-block" id="marketTempBlock"><h3>持股建議與溫度</h3>${rerunSetupHtml()}${temperatureSettingsForm()}</section>`+(typeof allocSettingsHtml==='function'?allocSettingsHtml():'')+(connected?familyBlockHtml():'');
  el.innerHTML=`<div class="setup-status"><strong>${connected?'已連接市場資料服務':'尚未連接市場資料服務'}</strong><p>觀察清單自動包含 ${held} 檔持倉${s.indexCode?'、大盤 1 檔':''}${s.extraWatch.length?`、自選 ${s.extraWatch.length} 檔`:''}。代號只傳給你自己的 Google 服務。</p>${connected?`<div class="setup-actions"><button class="btn" type="button" onclick="marketFormOpen=!marketFormOpen;renderMarketSettings()">${marketFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>`:''}${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>`+(connected?connection+blocks+tutorial:connection+tutorial+blocks);
 }
 function temperatureSettingsForm(){
@@ -502,9 +544,13 @@ function temperatureSettingsForm(){
  const stepRows=t.steps.map((st,i)=>`<div class="temp-step-row"><input id="ts_max_${i}" type="number" min="1" max="100" step="1" value="${st.max}" aria-label="第 ${i+1} 段溫度上限" ${i===t.steps.length-1?'readonly':''}><input id="ts_lo_${i}" type="number" min="0" max="100" step="1" value="${st.equity[0]}" aria-label="第 ${i+1} 段持股下緣"><input id="ts_hi_${i}" type="number" min="0" max="100" step="1" value="${st.equity[1]}" aria-label="第 ${i+1} 段持股上緣"><select id="ts_mode_${i}" aria-label="第 ${i+1} 段提示">${MarketCore.STEP_MODES.map(m=>`<option value="${m}" ${(st.mode||'normal')===m?'selected':''}>${MODE_TEXT[m]}</option>`).join('')}</select></div>`).join('');
  return `<form class="temp-settings-form" onsubmit="event.preventDefault();saveTemperatureSettings()">
   <label>風格<select id="ts_style">${MarketCore.REBAL_STYLES.map(k=>`<option value="${k}" ${style===k?'selected':''}>${STYLE_TEXT[k]}</option>`).join('')}</select></label>
-  <label>平滑天數（持股溫度取近幾日平均）<input id="ts_smooth" type="number" min="1" max="20" step="1" value="${r.smoothDays??5}"></label>
-  <label>溫度調節的容忍度（目標上下各 ±%）<input id="ts_tol" type="number" min="0" max="25" step="0.5" value="${r.tolerance??5}"></label>
   <label>安全金（TWD，加碼後至少保留的現金）<input id="ts_floor" type="number" min="0" step="1000" value="${r.cashFloor}"></label>
+  <label>平滑天數（持股溫度取近幾日平均）<input id="ts_smooth" type="number" min="1" max="20" step="1" value="${r.smoothDays??5}"></label>
+  <label>溫度調節的容忍度（目標上下各 ±%）<input id="ts_tol" type="number" min="0" max="25" step="0.5" value="${r.tolerance??6}"></label>
+  <label>高於建議區間時<select id="ts_hot"><option value="pause" ${(r.hotAction||'pause')==='pause'?'selected':''}>只暫停加碼，不建議賣出</option><option value="trim" ${r.hotAction==='trim'?'selected':''}>提示可以減碼</option></select></label>
+  <label>長期投入：偏冷時幾個月補齊<input id="ts_pace_cold" type="number" min="1" max="60" step="1" value="${r.pace?.cold??6}"></label>
+  <label>長期投入：中性時幾個月補齊<input id="ts_pace_neutral" type="number" min="1" max="60" step="1" value="${r.pace?.neutral??12}"></label>
+  <label class="ts-check ts-wide"><input id="ts_risk" type="checkbox" ${riskVisible()?'checked':''}> 在市場溫度卡顯示風控溫度（對照用）</label>
   <fieldset class="temp-steps"><legend>長期投入的級距表（持股溫度由低到高，最後一段上限固定 100）</legend><p class="muted temp-steps-note">這裡的「持股」包含債券類持倉（現金與貸款以外的投資都算）。</p><div class="temp-step-row temp-step-head" aria-hidden="true"><span>溫度上限</span><span>持股下緣 %</span><span>持股上緣 %</span><span>提示</span></div>${stepRows}</fieldset>
   <fieldset class="temp-weights"><legend>風控溫度（只供對照）：權重與回看天數</legend>${MarketCore.TEMP_KEYS.map(k=>`<label>${MarketCore.TEMP_NAMES[k]}<input id="ts_w_${k}" type="number" min="0" max="100" step="1" value="${w[k]}"></label>`).join('')}<label>回看天數<input id="ts_window" type="number" min="60" max="500" step="1" value="${t.window}"></label></fieldset>
   <div class="setup-actions"><button class="btn primary" type="submit">儲存溫度設定</button><button class="text-btn" type="button" onclick="resetTemperatureSettings()">恢復預設級距與權重</button></div><p id="temperatureSettingsStatus" class="status-note" role="status"></p></form>`;
@@ -515,6 +561,7 @@ function saveTemperatureSettings(){
   const next=JSON.parse(JSON.stringify(marketSettings)),t=next.temperature;
   next.rebalance.cashFloor=n('ts_floor');t.window=n('ts_window');t.minWindow=Math.min(t.minWindow,t.window);
   next.rebalance.style=document.getElementById('ts_style').value;next.rebalance.smoothDays=n('ts_smooth');next.rebalance.tolerance=n('ts_tol');
+  next.rebalance.hotAction=document.getElementById('ts_hot').value;next.rebalance.pace={cold:n('ts_pace_cold'),neutral:n('ts_pace_neutral')};next.showRisk=document.getElementById('ts_risk').checked;
   MarketCore.TEMP_KEYS.forEach(k=>{t.weights[k]=n('ts_w_'+k);});
   t.steps=t.steps.map((st,i)=>({max:n('ts_max_'+i),equity:[n('ts_lo_'+i),n('ts_hi_'+i)],mode:document.getElementById('ts_mode_'+i).value}));
   if(!('cashIds' in next.rebalance))next.rebalance.cashIds=null;
@@ -597,7 +644,7 @@ function applyGuestShared(shared){
 }
 function guestSettingsHtml(){
  return `<div class="setup-status"><strong>已用唯讀連線碼連接</strong><p>只讀取大盤資料，算出大盤溫度與持股建議；你的持倉只在這台裝置計算，不會送出去。資料每天 07:00、21:30 自動更新。</p><div class="setup-actions"><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>
- <section class="setting-block" id="marketTempBlock"><h3>持股建議與溫度</h3><p class="muted">「安全金」是一定要保留、不拿去投資的現金（例如緊急預備金）。加碼建議會扣掉這筆。</p>${temperatureSettingsForm()}</section>`+(typeof allocSettingsHtml==='function'?allocSettingsHtml():'');
+ <section class="setting-block" id="marketTempBlock"><h3>持股建議與溫度</h3>${rerunSetupHtml()}<p class="muted">「安全金」是一定要保留、不拿去投資的現金（例如緊急預備金）。加碼建議會扣掉這筆。</p>${temperatureSettingsForm()}</section>`+(typeof allocSettingsHtml==='function'?allocSettingsHtml():'');
 }
 function familyBlockHtml(){
  return `<section class="setting-block" id="marketFamilyBlock"><h3>分享唯讀連線碼</h3><p class="muted">對方用這組碼連上你的市場服務，只能讀大盤資料，看到大盤溫度，以及依他自己的持倉算出的持股建議；看不到你的持倉、觀察清單與熱力圖，也不能修改任何東西。對方不用自己部署。</p><div class="setup-actions"><button class="btn" type="button" onclick="openFamilyShare()">產生唯讀連線碼 QR</button></div></section>`;

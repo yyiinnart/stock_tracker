@@ -65,6 +65,7 @@ await page.locator('.market-toolbar .market-more > summary').click();assert.equa
 assert.equal(await page.locator('.market-temp-grid > .card').first().evaluate(e=>e.classList.contains('market-temp-card')),true);
 const temp=await page.locator('.market-temp-card').innerText();assert.match(temp,/風控溫度/);assert.match(temp,/缺 大盤位階（設定頁填大盤代號）/);assert.match(temp,/風控溫度\s*對照\s*\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);assert.match(temp,/四項指標（只供對照）/);
 // Rebalance follows the smoothed 持股溫度 (2026-12-09); without an index there is no range yet, but the current share still shows.
+await page.locator('.market-rebal-card .rebal-details > summary').click(); // 2026-12-10 第 2 批: amounts and cash accounts live under 細節
 const rebal=await page.locator('.market-rebal-card').innerText();assert.match(rebal,/持股溫度資料不足，暫時沒有建議區間/);
 // Rebalance uses stocks 118,200 and cash 100,000 → 54.2%; the 500k default floor blocks adding.
 assert.match(rebal,/54\.2%/);assert.match(rebal,/已保留安全金 50 萬/);

@@ -60,10 +60,10 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await page.waitForFunction(()=>typeof marketConnection!=='undefined'&&marketConnection&&marketConnection.role==='guest');
   assert.match(dialogs[0],/唯讀連線碼/);assert.match(dialogs[0],/不會送出去/);assert.doesNotMatch(dialogs[0],/自己的另一台裝置/);
   assert.equal(await page.evaluate(()=>quoteFromMarket()),true,'quotes switched on for a device with no quote service');
-  await page.evaluate(()=>setTab('market'));await page.locator('.market-temp-card .temp-value').first().waitFor();
+  await page.evaluate(()=>setTab('market'));await page.locator('.market-temp-card .ov-tile').first().waitFor();
   assert.equal(await page.locator('.market-views').count(),0,'family devices have no 溫度｜標的 switch');await page.evaluate(()=>setMarketOverview('risk'));
   const body=await page.locator('#marketBody').innerText();
-  assert.match(body,/風控溫度/);assert.doesNotMatch(body,/缺 大盤位階/,'index history arrived through the shared code');
+  assert.doesNotMatch(body,/風控溫度/,'2026-12-10 第 2 批: read-only devices hide 風控溫度');assert.doesNotMatch(body,/缺 位階/,'index history arrived through the shared code');
   assert.match(body,/唯讀連線碼只提供大盤溫度與持股建議/);
   assert.equal(await page.locator('.market-list-card').count(),0);assert.equal(await page.locator('.market-heat-card').count(),0);assert.equal(await page.locator('.market-more').count(),0);
   assert.doesNotMatch(body,/AAA|主人的股票/);

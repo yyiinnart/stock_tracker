@@ -55,6 +55,15 @@ function allocSmoothed(){
  const sm=AllocCore.smooth(days.map(x=>x.temp));
  return sm?{...sm,want,days,date:r.date}:null;
 }
+// Smoothed 持股溫度 for the last n trading days (oldest → newest, last = today's value); feeds the 長期投入 hysteresis (2026-12-10).
+function allocSmoothedHistory(n=20){
+ const r=allocResult();if(!r.date)return [];
+ const want=marketSettings.rebalance?.smoothDays||5,series=allocSeries();
+ const before=[...new Set([...series.index,...series.amount].map(x=>x[0]))].filter(d=>d<r.date).sort().slice(-(n+want-2));
+ const temps=[...before,r.date].map(d=>AllocCore.tempOf(d===r.date?r.holding:allocComputeAt(d,series).holding));
+ const out=[];for(let i=0;i<temps.length;i++){if(i<want-1&&temps.length>=want)continue;const sm=AllocCore.smooth(temps.slice(Math.max(0,i-want+1),i+1));if(sm)out.push(sm.value);}
+ return out;
+}
 function allocSaveSettings(mutate,note){
  const next=JSON.parse(JSON.stringify(marketSettings));next.alloc=JSON.parse(JSON.stringify(allocSettings()));
  mutate(next.alloc);
