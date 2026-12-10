@@ -133,28 +133,28 @@
 - 前端：`設定 → 報價 → 設定報價連線` 勾選「使用市場資料服務的報價」，選擇存在這台裝置（`portfolio_quote_source`）。要求報價前先送觀察清單（`syncMarketWatchlist`，沒變就不送）。更新後若有收盤價或抓不到的代號，以提示列出；抓不到的保留舊價。
 - 權限：服務多用到 Google 試算表；更新 Code.gs 後要在編輯器執行一次 `installTriggers` 完成授權，再「管理部署 → 新版本」。
 
-## 家人連線碼（2026-12-03）
+## 唯讀連線碼（2026-12-03）
 
-- **用途**：家人不用自己部署，就能看大盤風控溫度與「依自己持倉算」的建議持股比例。規劃與決策見專案文件 `claude/market-guest-plan.md`。
+- **用途**：唯讀使用者不用自己部署，就能看大盤風控溫度與「依自己持倉算」的建議持股比例。規劃與決策見專案文件 `claude/market-guest-plan.md`。
 - **服務端**（`market-service/Code.gs`）：
-  - 指令碼屬性 `MARKET_GUEST_TOKEN`（64 位十六進位），由主人的網頁呼叫 `guestToken`（沒有就產生）或 `rotateGuestToken`（換一組，舊碼立即失效）建立，不要手動貼。
-  - 主人驗證碼的 `info` 回傳 `role:'owner'`；家人碼的請求走 `guestRequest_`，只接受：
+  - 指令碼屬性 `MARKET_GUEST_TOKEN`（64 位十六進位），由擁有者的網頁呼叫 `guestToken`（沒有就產生）或 `rotateGuestToken`（換一組，舊碼立即失效）建立，不要手動貼。
+  - 擁有者驗證碼的 `info` 回傳 `role:'owner'`；唯讀碼的請求走 `guestRequest_`，只接受：
     - `info` → `role:'guest'`
     - `getMarket` → 只有 `market`（大盤序列）、`updatedAt`、以及 `shared` 角色（`tw`／`us`／`vix`）那幾檔的歷史；`watchlist`、其他 `history`、`errors` 一律不給。
     - `getQuotes` → 請求帶自己的 `items`（最多 30 檔，TW／US），服務即時向 Yahoo 查價（匯率用 `TWD=X`），不寫試算表、不寫任何屬性。
   - 其他操作（`setWatchlist`、`refresh`、`importMarket`、`guestToken`、`rotateGuestToken`）一律拒絕。
-  - `setWatchlist` 的項目可帶 `role`（只接受 `tw`／`us`／`vix`）；主人網頁只替大盤代號、美股指數、VIX 標上，持倉永遠不標。
+  - `setWatchlist` 的項目可帶 `role`（只接受 `tw`／`us`／`vix`）；擁有者網頁只替大盤代號、美股指數、VIX 標上，持倉永遠不標。
 - **網頁**（`market.js`、`connect-code.js`）：
-  - 連線時依 `info.role` 存 `marketConnection.role='guest'`；家人模式不送觀察清單、不 `refresh`，大盤與美股代號自動改用服務給的 `shared`（`applyGuestShared`）。
+  - 連線時依 `info.role` 存 `marketConnection.role='guest'`；唯讀模式不送觀察清單、不 `refresh`，大盤與美股代號自動改用服務給的 `shared`（`applyGuestShared`）。
   - 市場頁只顯示工具列、風控溫度（含再平衡試算）、美股溫度與一行說明；不顯示熱力圖、觀察標的、位階小點、「更多操作」。
-  - 設定 → 市場資料：家人看到「已用家人連線碼連接」與風控溫度設定（含禁買令說明）；主人多一塊「給家人的連線碼」（`openFamilyShare`）。
-  - 連線碼格式 `STG1.<市場部署 ID>.<家人碼 base64url>`；`ConnectCode.decode` 回傳 `family:true`，確認視窗改用家人文字。家人裝置沒有其他報價來源時，自動改用「市場資料服務的報價」（`enableMarketQuotesIfNone`）。
-- **測試**：`tests/market-guest.test.cjs`（服務端權限與過濾）、`tests/market-guest.browser.cjs`（主人產碼與換碼、家人掃碼後的畫面與請求）、`tests/connect-code.test.cjs`（STG1）。
+  - 設定 → 市場資料：唯讀使用者看到「已用唯讀連線碼連接」與風控溫度設定（含禁買令說明）；擁有者多一塊「分享唯讀連線碼」（`openFamilyShare`）。
+  - 連線碼格式 `STG1.<市場部署 ID>.<唯讀碼 base64url>`；`ConnectCode.decode` 回傳 `family:true`，確認視窗改用唯讀連線文字。唯讀使用者的裝置沒有其他報價來源時，自動改用「市場資料服務的報價」（`enableMarketQuotesIfNone`）。
+- **測試**：`tests/market-guest.test.cjs`（服務端權限與過濾）、`tests/market-guest.browser.cjs`（擁有者產碼與換碼、對方掃碼後的畫面與請求）、`tests/connect-code.test.cjs`（STG1）。
 
 ## 版面（2026-12-09）
 
-- **工具列**最前面是「溫度｜標的」切換（`marketView`，存本機 `portfolio_market_view`，預設溫度）。家人模式沒有切換，只看溫度。
-- **溫度**（2026-12-09 晚改版，「A＋B」）：監測與操作分成兩張平面的卡，包在 `.market-temp-grid`；視窗 1200px 以上左右並排（左 1.35、右 1），以下上下排。主人與家人同一套版面。
+- **工具列**最前面是「溫度｜標的」切換（`marketView`，存本機 `portfolio_market_view`，預設溫度）。唯讀模式沒有切換，只看溫度。
+- **溫度**（2026-12-09 晚改版，「A＋B」）：監測與操作分成兩張平面的卡，包在 `.market-temp-grid`；視窗 1200px 以上左右並排（左 1.35、右 1），以下上下排。擁有者與唯讀使用者同一套版面。
   - 「市場溫度」卡（`market-temp-card market-overview`）：底線分頁「持股溫度｜風控溫度（對照）｜美股溫度」（美股有設定才出現；`marketOverview`，存本機 `portfolio_market_overview`，預設持股溫度），分頁下方直接是細節，不再加框。卡片右上的設定圖示依目前分頁開對應設定。
   - 持股溫度細節：環形（中間顯示建議持股與溫度平均，不再顯示 app 級距，避免和再平衡區間混淆）、五個儀表、計算資料與校準紀錄兩條展開列。
   - 「再平衡」卡（`market-rebal-card`）：最上面是建議（最大字）與「長期投入｜再平衡」切換，再來是依據小字、比例條、四個數字、計入的現金帳戶；右上設定圖示開「再平衡與溫度」設定。
@@ -163,7 +163,7 @@
   - 清單一列一行：代號＋名稱（只有自選、已隱藏、證交所資料才加標記）｜位階條＋分級｜MA100、MA200｜標籤｜收盤（≥100 取 1 位、<100 取 2 位；資料日期和多數不同時才顯示）｜⋯。手機兩行，MA100 照常顯示。
   - 位階、熱力圖顏色、權重等說明收進標題旁的 ⓘ。
 - 持倉頁的位階小點會切到「標的」清單並標示該列。
-- 測試：`tests/market.browser.cjs`（兩個檢視、預設持股溫度）、`tests/heatmap.browser.cjs`（指數不列為標的、美股格子、記住檢視）、`tests/market-guest.browser.cjs`（家人沒有切換）。
+- 測試：`tests/market.browser.cjs`（兩個檢視、預設持股溫度）、`tests/heatmap.browser.cjs`（指數不列為標的、美股格子、記住檢視）、`tests/market-guest.browser.cjs`（唯讀使用者沒有切換）。
 
 ## 再平衡改看持股溫度（2026-12-09 晚）
 
@@ -172,7 +172,7 @@
 - **風格** `rebalance.style`：
   - `long` 長期投入：用自己的級距表（`temperature.steps`）查平滑後的溫度，提示模式（可加碼／正常／暫停加碼）照級距表。
   - `balance` 再平衡：目標＝100 − 平滑溫度 ÷ 2，上下各 `rebalance.tolerance`%（預設 5，0–25）。
-  - 新資料預設 `balance`；12/09 前存的設定沒有 `style`，主人用 `long`、家人連線碼的裝置用 `balance`（`rebalanceStyle()`）。舊設定也不會被補上 `smoothDays`／`tolerance`，執行時用預設值。
+  - 新資料預設 `balance`；12/09 前存的設定沒有 `style`，擁有者用 `long`、唯讀連線碼的裝置用 `balance`（`rebalanceStyle()`）。舊設定也不會被補上 `smoothDays`／`tolerance`，執行時用預設值。
 - 再平衡試算標題右側切換兩種風格（存進設定、跟著同步）；設定頁「再平衡與溫度」可調風格、平滑天數、容忍度、禁買令與長期投入的級距表；風控權重與回看天數改列為「只供對照」。
 - 持股溫度資料不足時，仍顯示目前持股比例與現金，但沒有建議區間。
 - 純函式：`MarketCore.rebalanceBand(temp, settings, style)`、`AllocCore.smooth`、`AllocCore.tempOf`。
@@ -190,7 +190,7 @@
   - 社交＝`socialA` − `socialB` × VIX；a、b 都留空＝未校準，用 `socialFixed`。VIX 取計算日期之前最近一個美股收盤（美股 D 日在台灣 D+1 清晨才收盤）。
   - 散戶、外資：校準後＝a ＋ b × 風控溫度的子分數百分位（散戶用融資 20 日變化，外資用外資現貨＋期貨），參數 `retailA/B`、`foreignA/B`；沒校準或缺資料時用固定值 `retail`、`foreign`。原始百分位由網頁 `allocRawAt(date)` 依當天以前的大盤資料計算，存進校準紀錄的 `inputs.retailRaw`、`foreignRaw`。
   - 預設固定值取 app 2026-12-09 14:05 的讀數：散戶 30.8、外資 51.1、社交 23.8。
-- **資料來源**（優先順序：手動 → 貼上 → 服務）：加權指數＝`history[indexCode]`；成交金額＝`market.volume`（服務本來就從 FMTQIK 抓）；VIX＝`history[us.vixCode]`。服務不需要修改。家人連線碼讀得到這三種資料。
+- **資料來源**（優先順序：手動 → 貼上 → 服務）：加權指數＝`history[indexCode]`；成交金額＝`market.volume`（服務本來就從 FMTQIK 抓）；VIX＝`history[us.vixCode]`。服務不需要修改。唯讀連線碼讀得到這三種資料。
 - **貼上證交所資料**：卡片「計算資料」可貼一或多份 FMTQIK 回應（`AllocCore.parseFmtqik`，民國日期、千分位），最多保留 80 天。
 - **儲存**：
   - 參數與校準紀錄存在 `market.alloc`（`{version:1, params, log}`），跟著本機儲存、JSON 備份／還原與同步；舊資料沒有 `alloc` 時用預設；不需要升 `SCHEMA`。

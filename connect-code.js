@@ -30,7 +30,7 @@
    if(!ID_RE.test(id)||!token)throw Error(name+'的連線資料不完整，請重新複製一次');
    return {url:`https://script.google.com/macros/s/${id}/exec`,token};
   };
-  if(p.length===3&&p[0]==='STG1'){const market=one(p[1],p[2],'家人連線碼');if(!market)throw Error('連線碼裡沒有任何連線');return {sync:null,market,family:true};}
+  if(p.length===3&&p[0]==='STG1'){const market=one(p[1],p[2],'唯讀連線碼');if(!market)throw Error('連線碼裡沒有任何連線');return {sync:null,market,family:true};}
   if(p.length!==5||p[0]!=='ST1')throw Error('這不是 StockTracker 的連線碼');
   const out={sync:one(p[1],p[2],'同步'),market:one(p[3],p[4],'市場資料')};
   if(!out.sync&&!out.market)throw Error('連線碼裡沒有任何連線');
@@ -82,7 +82,7 @@ async function applyConnectCode(raw,{confirmFirst=true}={}){
  if(globalThis.demoMode){say('示範資料中不能連線：請先按上方的「清除示範資料」。');return false;}
  let parsed;try{parsed=ConnectCode.decode(raw);}catch(e){say('✗ '+e.message);return false;}
  const what=[parsed.sync&&'同步',parsed.market&&'市場資料'].filter(Boolean).join('與');
- const ask=parsed.family?'要用這組家人連線碼連接市場資料嗎？\n\n連上後可以看大盤風控溫度與建議持股比例；你的持倉只在這台裝置計算，不會送出去。':`要用這組連線碼連接${what}嗎？\n\n只在連線碼是你從自己的另一台裝置產生的時候按確定。`;
+ const ask=parsed.family?'要用這組唯讀連線碼連接市場資料嗎？\n\n連上後可以看大盤溫度與持股建議；你的持倉只在這台裝置計算，不會送出去。':`要用這組連線碼連接${what}嗎？\n\n只在連線碼是你從自己的另一台裝置產生的時候按確定。`;
  if(confirmFirst&&!confirm(ask))return false;
  if(parsed.market){
   say('正在連接市場資料…');
@@ -95,7 +95,7 @@ async function applyConnectCode(raw,{confirmFirst=true}={}){
   cloudFormOpen=true;renderCloudSetup();
   document.getElementById('syncServiceUrl').value=parsed.sync.url;document.getElementById('syncServiceToken').value=parsed.sync.token;
   await connectDriveSync();
- }else say(marketConnection?.role==='guest'?'✓ 已用家人連線碼連接。到「市場」分頁看風控溫度與建議持股比例。':'✓ 已連接市場資料。');
+ }else say(marketConnection?.role==='guest'?'✓ 已用唯讀連線碼連接。到「市場」分頁看溫度與持股建議。':'✓ 已連接市場資料。');
  return true;
 }
 function renderConnectPanel(){
@@ -125,12 +125,12 @@ let familyCode='';
 async function openFamilyShare(){
  if(typeof privacyBlocked==='function'&&privacyBlocked())return;
  if(typeof marketConnection==='undefined'||!marketConnection||marketConnection.role==='guest'){alert('要先連上你自己的市場資料服務。');return;}
- openExtra('給家人的連線碼',`<div class="connect-share">
-  <p class="muted">家人用相機掃描，或在他的「設定 → 同步 → 有連線碼？」貼上。連上後他看得到大盤風控溫度，以及依他自己的持倉算出的建議持股比例。</p>
-  <p class="connect-note">這組碼只能讀大盤資料：看不到你的持倉、觀察清單與熱力圖，也不能修改任何東西。想停用時按「換一組」，舊的家人碼會全部失效。</p>
-  <div id="connectQr" class="connect-qr" aria-label="家人用 QR code"><p class="muted">產生中…</p></div>
-  <div class="connect-code-row"><input id="connectCodeText" readonly aria-label="家人連線碼" onclick="this.select()"><button class="btn" type="button" onclick="copyConnectCode()">複製</button></div>
-  <div class="setup-actions"><button class="text-btn" type="button" onclick="rotateFamilyCode()">換一組（舊的家人碼失效）</button></div>
+ openExtra('分享唯讀連線碼',`<div class="connect-share">
+  <p class="muted">對方用相機掃描，或在他的「設定 → 同步 → 有連線碼？」貼上。連上後對方看得到大盤溫度，以及依他自己的持倉算出的持股建議。</p>
+  <p class="connect-note">這組碼只能讀大盤資料：看不到你的持倉、觀察清單與熱力圖，也不能修改任何東西。想停用時按「換一組」，舊的唯讀碼會全部失效。</p>
+  <div id="connectQr" class="connect-qr" aria-label="唯讀連線碼 QR code"><p class="muted">產生中…</p></div>
+  <div class="connect-code-row"><input id="connectCodeText" readonly aria-label="唯讀連線碼" onclick="this.select()"><button class="btn" type="button" onclick="copyConnectCode()">複製</button></div>
+  <div class="setup-actions"><button class="text-btn" type="button" onclick="rotateFamilyCode()">換一組（舊的唯讀碼失效）</button></div>
   <p class="status-note" id="connectShareStatus" role="status"></p></div>`);
  await renderFamilyShare('guestToken');
 }
@@ -138,7 +138,7 @@ async function renderFamilyShare(method){
  const box=document.getElementById('connectQr'),text=document.getElementById('connectCodeText'),st=document.getElementById('connectShareStatus');
  try{
   const r=await callMarketService(method);
-  if(!/^[a-f0-9]{64}$/.test(r.guestToken||''))throw Error('市場服務沒有回傳家人連線碼');
+  if(!/^[a-f0-9]{64}$/.test(r.guestToken||''))throw Error('市場服務沒有回傳唯讀連線碼');
   familyCode=ConnectCode.encodeFamily({url:marketConnection.url,token:r.guestToken});
  }catch(e){
   const old=/不支援的操作/.test(e.message);
@@ -146,11 +146,11 @@ async function renderFamilyShare(method){
   return;
  }
  if(text)text.value=familyCode;
- if(st&&method==='rotateGuestToken')st.textContent='已換新的家人連線碼，舊的已失效。請把新的 QR 給家人重新連線。';
+ if(st&&method==='rotateGuestToken')st.textContent='已換新的唯讀連線碼，舊的已失效。請把新的 QR 給對方重新連線。';
  loadQrLib().then(()=>{const qr=qrcode(0,'M');qr.addData(connectShareLink(familyCode));qr.make();if(box)box.innerHTML=qr.createSvgTag({cellSize:4,margin:4,scalable:true});}).catch(e=>{if(box)box.innerHTML=`<p class="muted">${safeText(e.message)}；可以改用複製連線碼。</p>`;});
 }
 async function rotateFamilyCode(){
- if(!confirm('換一組家人連線碼？\n\n舊的碼會立刻失效，已連上的家人要重新掃新的 QR。'))return;
+ if(!confirm('換一組唯讀連線碼？\n\n舊的碼會立刻失效，已連上的人要重新掃新的 QR。'))return;
  const box=document.getElementById('connectQr');if(box)box.innerHTML='<p class="muted">產生中…</p>';
  await renderFamilyShare('rotateGuestToken');
 }

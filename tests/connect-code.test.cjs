@@ -30,6 +30,6 @@ test('family codes (STG1) carry only a market connection and are marked as famil
  const code=C.encodeFamily(market);assert.match(code,/^STG1\.AKfycbFamily_123-x\.[\w-]{43}$/);
  assert.deepEqual(C.decode(code),{sync:null,market,family:true});
  assert.deepEqual(C.decode('https://x.example/#connect='+code),{sync:null,market,family:true});
- assert.throws(()=>C.decode('STG1..'),/沒有任何連線/);assert.throws(()=>C.decode('STG1.AKfycbFamily_123-x.short'),/家人連線碼/);
+ assert.throws(()=>C.decode('STG1..'),/沒有任何連線/);assert.throws(()=>C.decode('STG1.AKfycbFamily_123-x.short'),/唯讀連線碼/);
  assert.equal(C.decode(C.encode({market})).family,undefined,'own-device codes are not family codes');
 });

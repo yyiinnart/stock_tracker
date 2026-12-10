@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="800f8cc9819ff25f">
+<meta name="app-version" content="a7f9bf92d0db5603">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -233,7 +233,7 @@
     .nm{font-size:10px}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=d0751addd0bdd99d">
+<link rel="stylesheet" href="interface.css?v=08e10f07ab7d2f79">
 </head>
 <body>
 <div class="wrap">
@@ -278,14 +278,14 @@
         <button class="icon-action" onclick="archiveNow()" id="archiveBtn" data-label="快照" data-icon="camera" title="儲存今日快照" aria-label="儲存今日快照"></button>
         <button class="icon-action" onclick="toggleReorder()" id="reorderBtn" data-label="排序" data-icon="sort" title="自訂排序" aria-label="自訂排序" aria-pressed="false"></button>
       </div>
-      <div class="holding-context"><span id="quoteStamp"></span></div>
+      <div class="holding-context"><span id="quoteStamp"></span><span id="sinceNote" hidden></span><span id="dotLegend" hidden></span></div>
       <div class="filt" id="filt" aria-label="持倉類別"></div>
       <div class="tscroll">
       <table id="htable">
         <thead><tr>
           <th class="l">標的</th><th class="hide-sm">類別</th><th class="hide-sm">股數</th><th class="hide-sm">現價</th>
-          <th>市值(TWD)</th><th>權重</th><th class="hide-sm">平均成本</th><th class="hide-sm">投入本金</th>
-          <th>損益(TWD)</th><th>報酬率</th>
+          <th>市值(TWD)</th><th>權重<span class="th-tip" data-tip-key="weight"></span></th><th class="hide-sm">平均成本</th><th class="hide-sm">投入本金<span class="th-tip" data-tip-key="principal"></span></th>
+          <th>損益(TWD)<span class="th-tip" data-tip-key="unrealized"></span></th><th>報酬率<span class="th-tip" data-tip-key="returnRate"></span></th>
         </tr></thead>
         <tbody id="hbody"></tbody>
         <tfoot id="hfoot"></tfoot>
@@ -872,12 +872,14 @@ function renderTable(){
     return;
   }
   const rows=arr.map((r,i)=>({r,i})).filter(o=>filter==='全部'||o.r.cls===filter);
-  const maxW=Math.max(...arr.map(r=>mv(r)/t.total));
+  // 2026-12-10: weight = share of total assets (cash counts, loans do not), so no negative weights.
+  const gross=arr.reduce((s,r)=>s+(r.cls==='貸款'?0:Math.max(0,mv(r))),0)||1;
+  const maxW=Math.max(...arr.map(r=>r.cls==='貸款'?0:mv(r)/gross));
   const clickable=isLive();
   const ro=reorderMode&&clickable;
   document.getElementById('htable').classList.toggle('reorder',ro);
   document.getElementById('hbody').innerHTML=rows.map(({r,i})=>{
-    const m=mv(r),w=m/t.total,p=pnl(r),rt=ret(r),wbar=Math.max(2,(w/maxW)*46);
+    const m=mv(r),w=r.cls==='貸款'?null:m/gross,p=pnl(r),rt=ret(r),wbar=w==null?0:Math.max(2,(w/maxW)*46);
     const marked=upThisMonth(r);
     const tick=(clickable&&!ro)
       ? `<span onclick="event.stopPropagation();toggleMarkRow(${i})" title="${marked?'本月已更新（點一下取消）':'點一下標記本月已更新'}" style="cursor:pointer;margin-left:5px;color:${marked?'var(--gain)':'var(--ink3)'}">${marked?'✓':'○'}</span>`
@@ -888,8 +890,8 @@ function renderTable(){
       <td class="hide-sm"><span class="chip c-${r.cls}">${r.cls}</span></td>
       <td class="hide-sm">${(r.cls==='現金'||r.cls==='貸款')?'—':(r.shares?qty(r.shares):'—')}</td>
       <td class="hide-sm">${(r.cls==='現金'||r.cls==='貸款')?'—':(r.price!=null?r.price.toLocaleString():'—')}</td>
-      <td>${r.cls==='貸款'?`<span title="欠款顯示為正數，計算淨資產時仍為負債">${fmt(Math.abs(m))}<span class="nm" style="display:block">剩餘欠款</span></span>`:fmt(m)}</td>
-      <td>${pct(w)}<span class="wt-bar" style="width:${wbar}px"></span></td>
+      <td>${r.cls==='貸款'?`<span title="欠款顯示為正數，計算淨資產時仍為負債">${fmt(Math.abs(m))}<span class="nm loan-note" style="display:block">剩餘欠款</span></span>`:fmt(m)}</td>
+      <td>${w==null?'—':pct(w)+`<span class="wt-bar" style="width:${wbar}px"></span>`}</td>
       <td class="hide-sm">${(r.cls==='現金'||r.cls==='貸款')?'—':(r.avg?(privacyMask?MASK:r.avg.toLocaleString(undefined,{maximumFractionDigits:2})):'—')}</td>
       <td class="hide-sm">${(r.cls==='現金'||r.cls==='貸款')?'—':fmt(r.prin)}</td>
       <td class="${p>=0?'pos':'neg'}">${p!=null?(p>=0?'+':'')+fmt(p):'—'}</td>
@@ -899,9 +901,9 @@ function renderTable(){
   document.getElementById('hfoot').innerHTML=`<tr>
     <td>合計（${filter}）</td><td class="hide-sm"></td><td class="hide-sm"></td><td class="hide-sm"></td>
     <td>${fmt(rows.reduce((s,o)=>s+mv(o.r),0))}</td>
-    <td>${pct(rows.reduce((s,o)=>s+mv(o.r),0)/t.total)}</td>
+    <td>${rows.every(o=>o.r.cls==='貸款')?'—':pct(rows.reduce((s,o)=>s+(o.r.cls==='貸款'?0:mv(o.r)),0)/gross)}</td>
     <td class="hide-sm"></td><td class="hide-sm">${fmt(rows.reduce((s,o)=>s+((o.r.cls==='現金'||o.r.cls==='貸款')?0:(o.r.prin||0)),0))}</td>
-    <td>${fmt(rows.reduce((s,o)=>s+(pnl(o.r)||0),0))}</td><td></td></tr>`;
+    <td>${fmt(rows.reduce((s,o)=>s+(pnl(o.r)||0),0))}</td><td>${(()=>{const inv=rows.filter(o=>!['現金','貸款'].includes(o.r.cls)&&o.r.prin>0),pr=inv.reduce((s,o)=>s+o.r.prin,0);return pr>0?pct(inv.reduce((s,o)=>s+(pnl(o.r)||0),0)/pr):'';})()}</td></tr>`;
 }
 function renderCal(){
   const nowM=(new Date().getMonth()+1)+"月";
@@ -1570,7 +1572,7 @@ function openSync(){
   document.getElementById('s_url').value=sheetUrl||'';
   const useMarket=document.getElementById('s_useMarket'),linked=typeof marketConnection!=='undefined'&&!!marketConnection;
   useMarket.checked=quoteSource==='market'&&linked;useMarket.disabled=!linked;
-  document.getElementById('s_marketHint').textContent=linked?(marketConnection.role==='guest'?'透過家人連線碼查價（Yahoo 最新價），代號不會被保存。':'用市場服務裡的 Google 試算表（GOOGLEFINANCE）抓價，不用另外部署報價服務。'):'要先在「設定 → 市場資料」連上市場服務，才能使用這個選項。';
+  document.getElementById('s_marketHint').textContent=linked?(marketConnection.role==='guest'?'透過唯讀連線碼查價（Yahoo 最新價），代號不會被保存。':'用市場服務裡的 Google 試算表（GOOGLEFINANCE）抓價，不用另外部署報價服務。'):'要先在「設定 → 市場資料」連上市場服務，才能使用這個選項。';
   renderSyncSource();
   document.getElementById('syncStatus').textContent=quoteFromMarket()?'目前使用市場服務的報價':sheetUrl?'目前已設定網址':'尚未設定';
   document.getElementById('ovSync').classList.add('show');
@@ -1929,7 +1931,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=cb92b3f9f9497512"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=280d94b8aed6ccbc"></script><script src="allocation.js?v=da30b84f393e0316"></script>
-<script src="connect-code.js?v=44f62ca75cddbab2"></script>
-<script src="guide.js?v=a580a308c84dfab6"></script></body>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=3afe6c5aa95699cd"></script><script src="glossary.js?v=a2b7a5825068c068"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=1c1f167650cf87ce"></script><script src="allocation.js?v=2fa2e4c5a049ef7c"></script>
+<script src="connect-code.js?v=0c2b916a86ce2a3b"></script>
+<script src="guide.js?v=7e23a935fbfc5f50"></script></body>
 </html>

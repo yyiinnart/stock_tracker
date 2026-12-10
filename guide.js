@@ -9,7 +9,7 @@ const GUIDE_TABS={hold:'持倉',analy:'比較分析',market:'市場',records:'�
 const PAGE_TIPS={
  hold:'這裡列出所有持倉。上方四個按鈕：新增、更新報價、存快照、排序；點名稱可以看詳細與修改。',
  analy:'比較兩個時間點的價格與資產配置。要先在持倉頁按「快照」存一份（建議每月一次）。',
- market:'依市場資料算出風控溫度與位階，只供參考。要先連上市場服務：自己部署，或掃家人給的連線碼。',
+ market:'看大盤溫度，以及依你的持倉算出的持股建議（要不要加碼、加多少），只供參考。要先連上市場服務：自己部署，或貼上別人分享的唯讀連線碼。名詞旁的 ⓘ 可以看說明。',
  records:'每次買賣、餘額更新都會記在這裡，可以修改或刪除；上方可以依類型篩選。',
  plans:'定期定額、固定收支放在這裡，到期後打開網頁會自動記錄。',
  settings:'同步、報價、備份都在這裡。新手提示可以在「說明」關掉或重看。'};
@@ -17,7 +17,7 @@ const TOUR_STEPS=[
  {tab:'hold',target:'.sync-entry',title:'同步狀態',text:'這裡顯示同步狀態。沒設定同步時，資料只存在這台裝置；要電腦手機共用，再到設定連接。'},
  {tab:'hold',target:'#addPositionBtn',title:'新增持倉',text:'新增股票、現金或貸款。之後的買進、賣出也從每一列的＋、－記錄。'},
  {tab:'hold',target:'#syncBtn',title:'更新報價',text:'按一下抓最新股價與匯率（要先在「設定 → 報價」連好報價來源）。'},
- {tab:'market',target:'#marketBody .market-temp-card, #marketBody .card',title:'市場',text:'風控溫度與持股區間依你的設定計算，只供參考，不是投資建議。'},
+ {tab:'market',target:'#marketBody .market-rebal-card, #marketBody .card',title:'市場',text:'「持股建議」依市場溫度與你的持倉，算出建議的持股比例與可加碼金額。名詞旁的 ⓘ 可以看說明；只供參考，不是投資建議。'},
  {tab:'records',target:'#page-records .card',title:'操作紀錄與投資計畫',text:'每次買賣都記在「操作紀錄」；定期定額放「投資計畫」，到期會自動記錄。'},
  {tab:'settings',target:'.settings-tabs',title:'設定',text:'同步、報價、備份都在這裡。新手提示可以在「說明」關掉或重看。連上市場資料後，記得設定「禁買令」（要保留的現金）。'}];
 function readGuide(){try{const g=JSON.parse(localStorage.getItem(GUIDE_KEY)||'null');return g&&typeof g==='object'&&!Array.isArray(g)?{enabled:g.enabled!==false,tourDone:!!g.tourDone,tips:g.tips&&typeof g.tips==='object'?g.tips:{}}:null;}catch{return null;}}
@@ -100,7 +100,7 @@ function renderGuideSettings(){
  box.innerHTML=`<label class="guide-toggle"><input type="checkbox" id="guideEnabled" ${guideState.enabled?'checked':''} onchange="setGuideEnabled(this.checked)"> 顯示新手提示</label>
  <p class="muted">關掉後不會再出現導覽與各分頁的小提示。只影響這台裝置。</p>
  <div class="setup-actions"><button class="btn" type="button" onclick="replayTour()">重新看一次導覽</button><button class="text-btn" type="button" onclick="resetPageTips()">重設分頁小提示</button></div>
- <p class="status-note" id="guideSettingsStatus" role="status"></p>`;
+ <p class="status-note" id="guideSettingsStatus" role="status"></p>${typeof glossaryHtml==='function'?glossaryHtml():''}`;
 }
 function setGuideEnabled(on){guideState.enabled=!!on;writeGuide();const st=document.getElementById('guideSettingsStatus');if(st)st.textContent=on?'已開啟新手提示。':'已關閉新手提示。';if(!on)document.querySelectorAll('.page-tip').forEach(el=>el.remove());}
 function replayTour(){guideState.enabled=true;writeGuide();renderGuideSettings();startTour();}

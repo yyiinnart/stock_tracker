@@ -1,0 +1,92 @@
+/* 名詞說明（2026-12-10，第 1 批：文案與說明）
+   - One source for every ⓘ bubble and the 設定 → 說明 名詞小辭典, so the same word is explained the same way everywhere.
+   - tipHtml(key, extra) returns a small ⓘ button. Desktop: hover or click; phone: tap. One bubble at a time; Esc, a tap
+     outside or scrolling closes it. extra is appended to the plain text (already-safe HTML only, e.g. a masked amount).
+   - Each entry: term, short (plain words first), more (optional 「進階：怎麼算」), group (for the dictionary). */
+const GLOSSARY_GROUPS=['持倉','市場溫度','持股建議','連線'];
+const GLOSSARY={
+ netWorth:{group:'持倉',term:'淨資產',short:'所有持股市值加上現金，再扣掉貸款。只算記在這裡的資產。'},
+ unrealized:{group:'持倉',term:'未實現損益',short:'現在的市值減掉投入本金。還沒賣出，所以是帳面上的賺賠；不含已領的股息。'},
+ principal:{group:'持倉',term:'投入本金',short:'你記錄的買進金額加總。現金與貸款不算。'},
+ returnRate:{group:'持倉',term:'報酬率',short:'未實現損益 ÷ 投入本金。例：投入 10 萬、現在帳面賺 1 萬，就是 +10%。'},
+ weight:{group:'持倉',term:'權重',short:'這一檔占全部資產的比例（現金算在內，貸款不算）。用來看錢是不是太集中在少數幾檔。'},
+ changeSince:{group:'持倉',term:'較快照漲跌',short:'現價旁的漲跌是跟最近一次快照比，不是今天的漲跌。'},
+ snapshot:{group:'持倉',term:'快照',short:'把某一天的持倉與價格存一份，之後可以跟現在比較。建議每月存一次（持倉頁的相機按鈕）。'},
+ positionDot:{group:'持倉',term:'名稱旁的小圓點',short:'顏色代表這檔股價在近一年的位置（位階）：綠色接近低點、紅色接近高點、灰色在中間。點一下會跳到市場分頁。'},
+ position:{group:'持倉',term:'位階（個股）',short:'股價在近一段時間（預設約一年）最高與最低之間的位置。0＝最低、100＝最高。',more:'用收盤價與還原權值價計算，會和看盤軟體略有差異。回看天數可在設定 → 市場資料調整。'},
+ zones:{group:'持倉',term:'價值區／升溫區',short:'價值區＝位階偏低；升溫區＝位階偏高，或短期漲多、量大。只是提醒，不代表接下來會漲或會跌。'},
+ allocTemp:{group:'市場溫度',term:'持股溫度',short:'用五項市場指標估出來的市場熱度，0 最冷、100 最熱。越熱代表市場越樂觀，追高的風險通常也越高。',more:'五項等權重平均。溫度換算持股＝100 − 溫度 ÷ 2（溫度 0 → 100%，溫度 100 → 50%）。這是用公開市場資料算出的近似估計，有誤差；校準紀錄會顯示目前的平均誤差。'},
+ tempLevel:{group:'市場溫度',term:'冷熱分段',short:'0–20 低溫、20–40 偏冷、40–60 中性、60–80 偏熱、80–100 過熱。'},
+ allocHolding:{group:'市場溫度',term:'溫度換算持股',short:'依目前溫度換算的一般持股比例：越冷越高、越熱越低（50–100%）。你自己的建議要看「持股建議」卡，會再依風格與現金調整。'},
+ retail:{group:'市場溫度',term:'散戶',short:'散戶借錢買股（融資）的熱度。越高代表散戶越積極。'},
+ foreign:{group:'市場溫度',term:'外資',short:'外資買賣的方向。越高代表外資越偏向買進。'},
+ posIndex:{group:'市場溫度',term:'位階（大盤）',short:'大盤指數在最近幾週高低之間的位置。越高代表近期漲得越多。'},
+ social:{group:'市場溫度',term:'社交',short:'市場整體的恐慌或樂觀程度，參考美股波動指數 VIX：VIX 越低（越安心），這項越高。'},
+ volume:{group:'市場溫度',term:'量能',short:'今天成交量跟最近一個月平均比，熱不熱絡。越高代表交易越熱。'},
+ source:{group:'市場溫度',term:'資料／固定／手動',short:'儀表下方的小標。資料＝用市場資料算出；固定＝還沒校準，先用固定值；手動＝手動輸入的值。固定值越多，溫度越不準。'},
+ riskTemp:{group:'市場溫度',term:'風控溫度',short:'另一套用四項指標（大盤位階、外資、融資、成交量）算的溫度。目前只供對照，持股建議不看它。'},
+ calib:{group:'市場溫度',term:'校準紀錄',short:'拿持股溫度跟參考讀數比對的紀錄，用來檢查誤差。一般使用不用理會。'},
+ smooth:{group:'持股建議',term:'近幾日平均溫度',short:'持股建議看的是最近幾天的平均溫度，避免一天的波動讓建議跳來跳去。天數可在設定調整。'},
+ longStyle:{group:'持股建議',term:'長期投入（風格）',short:'依你自己的級距表決定持股比例，通常設在比較高的水準，溫度只做小幅調整：冷的時候加碼，熱的時候暫停加碼。適合打算長期持有、很少出場的人。'},
+ balanceStyle:{group:'持股建議',term:'溫度調節（風格）',short:'持股比例跟著溫度大幅調整（約 50–100%）：冷的時候多買，熱的時候賣一部分換回現金。操作次數比較多，也比較依賴溫度準不準。'},
+ band:{group:'持股建議',term:'建議區間',short:'建議的持股比例範圍。在區間內就不用動；低於下緣才建議加碼，而且只加到下緣。'},
+ currentRatio:{group:'持股建議',term:'目前持股比例',short:'股票市值 ÷（股票市值＋計入的現金）。債券算在股票裡，貸款不算。'},
+ countedCash:{group:'持股建議',term:'計入現金',short:'只算你勾選的現金帳戶。生活費、緊急預備金這類不打算拿來投資的錢，不要勾。'},
+ cashFloor:{group:'持股建議',term:'禁買令',short:'加碼後至少要留下的現金（例如緊急預備金）。建議金額不會讓現金低於這條線，它也會限制持股最高能到多少。'},
+ maxReach:{group:'持股建議',term:'可達上限',short:'保留禁買令的現金後，持股比例最多只能到這裡。建議區間超過這條線的部分達不到。'},
+ addAmount:{group:'持股建議',term:'可加碼金額',short:'把持股比例補到建議區間下緣需要的金額，已扣掉禁買令。可以分幾次買，不必一次到位。'},
+ readonlyCode:{group:'連線',term:'唯讀連線碼',short:'別人分享的連線碼，只能讀大盤資料，用來看溫度與持股建議。你的持倉只在自己的裝置計算，不會送出去。'},
+ deviceCode:{group:'連線',term:'連接我的其他裝置',short:'只用在自己的電腦與手機之間同步，裡面含可以讀寫資料的驗證碼，不要給別人。'}
+};
+const tipEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function tipHtml(key,extra){
+ const g=GLOSSARY[key];if(!g)return '';
+ return `<button type="button" class="tip-btn" data-tip="${key}" aria-label="說明：${tipEsc(g.term)}" aria-expanded="false"${extra?` data-tip-extra="${tipEsc(extra)}"`:''}>ⓘ</button>`;
+}
+let tipOpen=null,tipPinned=false,tipHoverTimer=0;
+function tipBubble(){
+ let b=document.getElementById('tipBubble');
+ if(!b){b=document.createElement('div');b.id='tipBubble';b.className='tip-bubble';b.setAttribute('role','tooltip');b.hidden=true;document.body.appendChild(b);}
+ return b;
+}
+function showTip(btn,pinned){
+ const g=GLOSSARY[btn.dataset.tip];if(!g)return;
+ if(tipOpen&&tipOpen!==btn)tipOpen.setAttribute('aria-expanded','false');
+ const b=tipBubble(),extra=btn.dataset.tipExtra||'';
+ b.innerHTML=`<b>${tipEsc(g.term)}</b><p>${tipEsc(g.short)}${extra?' '+extra:''}</p>${g.more?`<details><summary>進階：怎麼算</summary><p>${tipEsc(g.more)}</p></details>`:''}`;
+ b.hidden=false;tipOpen=btn;tipPinned=!!pinned;btn.setAttribute('aria-expanded','true');
+ const r=btn.getBoundingClientRect(),w=Math.min(300,innerWidth-24);b.style.width=w+'px';
+ const left=Math.max(12,Math.min(innerWidth-w-12,r.left+r.width/2-w/2));
+ b.style.left=left+'px';
+ const below=r.bottom+8,h=b.offsetHeight;
+ b.style.top=(below+h>innerHeight-8&&r.top-h-8>8?r.top-h-8:below)+'px';
+}
+function hideTip(){if(!tipOpen)return;tipOpen.setAttribute('aria-expanded','false');tipOpen=null;tipPinned=false;const b=document.getElementById('tipBubble');if(b)b.hidden=true;}
+document.addEventListener('click',e=>{
+ const btn=e.target.closest&&e.target.closest('.tip-btn');
+ if(btn){e.preventDefault();e.stopPropagation();if(tipOpen===btn&&tipPinned)hideTip();else showTip(btn,true);return;}
+ if(tipOpen&&!(e.target.closest&&e.target.closest('#tipBubble')))hideTip();
+});
+const tipHover=typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
+document.addEventListener('mouseover',e=>{
+ if(!tipHover)return;
+ if(e.target.closest&&e.target.closest('#tipBubble')){clearTimeout(tipHoverTimer);return;}
+ const btn=e.target.closest&&e.target.closest('.tip-btn');
+ if(btn&&!tipPinned){clearTimeout(tipHoverTimer);showTip(btn,false);}
+});
+document.addEventListener('mouseout',e=>{
+ if(!tipHover||tipPinned||!tipOpen)return;const to=e.relatedTarget;
+ if(to&&to.closest&&(to.closest('.tip-btn')===tipOpen||to.closest('#tipBubble')))return;
+ clearTimeout(tipHoverTimer);tipHoverTimer=setTimeout(()=>{if(!tipPinned)hideTip();},150);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tipOpen){const b=tipOpen;hideTip();b.focus();}});
+addEventListener('scroll',()=>{if(tipOpen)hideTip();},{passive:true});
+addEventListener('resize',()=>{if(tipOpen)hideTip();});
+// 設定 → 說明：名詞小辭典
+function glossaryHtml(){
+ return `<section class="glossary"><h3>名詞小辭典</h3><p class="muted">畫面上的 ⓘ 也是同一份說明。</p>${GLOSSARY_GROUPS.map(gr=>`<details class="glossary-group"><summary>${gr}</summary><dl>${Object.values(GLOSSARY).filter(g=>g.group===gr).map(g=>`<div><dt>${tipEsc(g.term)}</dt><dd>${tipEsc(g.short)}${g.more?`<small>${tipEsc(g.more)}</small>`:''}</dd></div>`).join('')}</dl></details>`).join('')}</section>`;
+}
+// Header ⓘ in static HTML (holdings table) are filled once this file loads.
+document.querySelectorAll('.th-tip[data-tip-key]').forEach(el=>{el.innerHTML=tipHtml(el.dataset.tipKey);});
+// The holdings summary is first drawn before this file loads; draw it again so its ⓘ appear.
+if(typeof renderKPI==='function')try{renderKPI();}catch{}

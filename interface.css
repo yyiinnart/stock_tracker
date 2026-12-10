@@ -881,3 +881,50 @@ body:has(#ov.show) #toast,body:has(#ovPlan.show) #toast,body:has(#ovSync.show) #
   .ov-tile b{font-size:20px}.ov-tile .ov-label{font-size:12px}.ov-tile .ov-val small{font-size:11.5px}
   .rebal-head .temp-action,.rebal-head .temp-action b{font-size:17px}
 }
+/* 2026-12-10 第 1 批（文案與說明）：ⓘ 說明泡泡、名詞小辭典、持股建議比例條、持倉標示 */
+.tip-btn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;min-height:0;min-width:0;margin:0 0 0 3px;padding:0;border:0;border-radius:50%;background:none;color:var(--ink2);font:inherit;font-size:13px;font-weight:400;line-height:1;vertical-align:middle;cursor:help;flex:none;box-shadow:none}
+.tip-btn:hover,.tip-btn[aria-expanded=true]{color:var(--accent);background:none}
+.tip-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media(hover:none){.tip-btn{width:30px;height:30px;margin:-4px -4px -4px -1px}}
+.tip-bubble{position:fixed;z-index:60;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px;line-height:1.6;box-shadow:0 6px 18px rgba(0,0,0,.45);text-align:left}
+.tip-bubble b{display:block;margin-bottom:2px;font-size:13px}
+.tip-bubble p{margin:0}
+.tip-bubble details{margin-top:6px;color:var(--ink2)}
+.tip-bubble summary{cursor:pointer;font-size:12px}
+.tip-bubble details p{margin-top:4px;font-size:12.5px}
+th .tip-btn{width:18px;height:18px;margin-left:1px;font-size:12px}
+.glossary{margin-top:18px}
+.glossary h3{font-size:15px;margin:0 0 4px}
+.glossary-group{border-top:1px solid var(--line);padding:8px 0}
+.glossary-group>summary{cursor:pointer;font-weight:600;font-size:14px}
+.glossary dl{margin:8px 0 0;display:grid;gap:10px}
+.glossary dt{font-weight:600;font-size:13.5px}
+.glossary dd{margin:2px 0 0;font-size:13px;color:var(--ink2);line-height:1.6}
+.glossary dd small{display:block;margin-top:2px;font-size:12px;color:var(--ink3)}
+.alloc-plain{margin:6px 0;padding-left:18px;display:grid;gap:4px}
+.alloc-plain b{color:var(--ink)}
+.alloc-advanced{margin:6px 0}
+.alloc-advanced>summary{cursor:pointer;font-size:12.5px;color:var(--ink2)}
+.ratio-wrap{position:relative;padding-top:20px;margin-top:8px}
+.ratio-wrap .ratio-bar{margin:0}
+.ratio-now{position:absolute;top:0;transform:translateX(-50%);font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap}
+.ratio-cap{position:absolute;top:-5px;bottom:-5px;width:0;border-left:2px dashed var(--accent);transform:translateX(-1px)}
+.ratio-scale{position:relative;height:16px;margin-top:5px;font-size:11px;color:var(--ink3)}
+.ratio-scale span{position:absolute;transform:translateX(-50%)}
+.ratio-scale span:first-child{transform:none}
+.ratio-scale span:last-child{transform:translateX(-100%)}
+.ratio-gap{margin:2px 0 10px;font-size:12.5px;color:var(--ink2)}
+.ratio-cap-note{display:block;color:var(--accent)}
+.rebal-after{margin:0 0 12px;font-size:13.5px;color:var(--ink2)}
+.rebal-after b{color:var(--ink)}
+.temp-cash-list summary .tip-btn{margin-top:-2px}
+.holding-context{justify-content:flex-start;flex-wrap:wrap;column-gap:14px}
+#sinceNote,#dotLegend{display:inline-flex;align-items:center}
+#sinceNote[hidden],#dotLegend[hidden]{display:none}
+.price-since{display:block;font-size:11px;color:var(--ink3);font-family:var(--sans)}
+.kpi .delta b{font-weight:600}
+@media(max-width:880px){.loan-note{display:none!important}.kpi .delta{display:block;font-size:12px;margin-top:2px}}
+@media(min-width:881px){#htable .category-label{display:none}}
+.temp-cash-list>summary{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:2px}
+.temp-cash-list>summary>span+span{margin-left:8px}
+.temp-cash-list>summary>span{display:inline-flex;align-items:center}

@@ -44,11 +44,11 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.deepEqual(watch.filter(i=>i.role),[{code:'^TWII',market:'RAW',role:'tw'},{code:'USIDX',market:'US',role:'us'},{code:'^VIX',market:'RAW',role:'vix'}]);
   assert.ok(watch.find(i=>i.code==='AAA')&&!watch.find(i=>i.code==='AAA').role,'holdings are never shared');
   await page.evaluate(()=>{setTab('settings');showSettingsPanel('marketPanel');});
-  await page.locator('#marketFamilyBlock').getByRole('button',{name:'產生家人用 QR'}).click();
+  await page.locator('#marketFamilyBlock').getByRole('button',{name:'產生唯讀連線碼 QR'}).click();
   await page.locator('#connectQr svg').waitFor();
   familyCode=await page.inputValue('#connectCodeText');assert.match(familyCode,/^STG1\.TESTMARKET\.[\w-]{43}$/);
   assert.deepEqual(ConnectCodeDecode(familyCode),{url:serviceUrl,token:'e'.repeat(64)});
-  await page.getByRole('button',{name:/換一組/}).click();await page.getByText('已換新的家人連線碼').waitFor();
+  await page.getByRole('button',{name:/換一組/}).click();await page.getByText('已換新的唯讀連線碼').waitFor();
   const rotated=await page.inputValue('#connectCodeText');assert.notEqual(rotated,familyCode);familyCode=rotated;
   assert.deepEqual(errors,[]);await context.close();}
  // 2. Family: scans the QR on a new device with its own data.
@@ -58,13 +58,13 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   const page=await context.newPage(),errors=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
   await page.goto(url+'/#connect='+familyCode);
   await page.waitForFunction(()=>typeof marketConnection!=='undefined'&&marketConnection&&marketConnection.role==='guest');
-  assert.match(dialogs[0],/家人連線碼/);assert.match(dialogs[0],/不會送出去/);assert.doesNotMatch(dialogs[0],/自己的另一台裝置/);
+  assert.match(dialogs[0],/唯讀連線碼/);assert.match(dialogs[0],/不會送出去/);assert.doesNotMatch(dialogs[0],/自己的另一台裝置/);
   assert.equal(await page.evaluate(()=>quoteFromMarket()),true,'quotes switched on for a device with no quote service');
   await page.evaluate(()=>setTab('market'));await page.locator('.market-temp-card .temp-value').first().waitFor();
   assert.equal(await page.locator('.market-views').count(),0,'family devices have no 溫度｜標的 switch');await page.evaluate(()=>setMarketOverview('risk'));
   const body=await page.locator('#marketBody').innerText();
   assert.match(body,/風控溫度/);assert.doesNotMatch(body,/缺 大盤位階/,'index history arrived through the shared code');
-  assert.match(body,/家人連線碼只提供大盤溫度與建議持股比例/);
+  assert.match(body,/唯讀連線碼只提供大盤溫度與持股建議/);
   assert.equal(await page.locator('.market-list-card').count(),0);assert.equal(await page.locator('.market-heat-card').count(),0);assert.equal(await page.locator('.market-more').count(),0);
   assert.doesNotMatch(body,/AAA|主人的股票/);
   // Suggested share uses the family's own holdings: 5,000 stock + 15,000 cash = 25%.
@@ -77,7 +77,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await page.waitForFunction(()=>data.find(r=>r.code==='FAM').price===55);
   assert.ok(calls.includes('guest:getQuotes:FAM'));
   await page.evaluate(()=>{setTab('settings');showSettingsPanel('marketPanel');});
-  const settings=await page.locator('#marketSetupBody').innerText();assert.match(settings,/已用家人連線碼連接/);assert.match(settings,/禁買令/);assert.equal(await page.locator('#marketFamilyBlock').count(),0);
+  const settings=await page.locator('#marketSetupBody').innerText();assert.match(settings,/已用唯讀連線碼連接/);assert.match(settings,/禁買令/);assert.equal(await page.locator('#marketFamilyBlock').count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   assert.deepEqual(errors,[]);await context.close();}
  console.log('market guest browser checks passed');

@@ -1,7 +1,7 @@
 const fs=require('node:fs'),crypto=require('node:crypto');
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex').slice(0,16);
 let source=fs.readFileSync('index.html','utf8').replace(/(<(?:script|link)\b[^>]*(?:src|href)="[^"?]+)\?v=[a-f0-9]+/g,'$1').replace(/<meta name="app-version" content="[^"]*">\s*/g,'');
-const scripts=['strategy-core.js','market-core.js','allocation-core.js','strategies.js','portfolio-core.js','enhancements.js','cloud-sync.js','interface.js','dividends.js','market.js','allocation.js','connect-code.js','guide.js'];
+const scripts=['strategy-core.js','market-core.js','allocation-core.js','strategies.js','portfolio-core.js','enhancements.js','cloud-sync.js','interface.js','glossary.js','dividends.js','market.js','allocation.js','connect-code.js','guide.js'];
 const version=hash(source+['interface.css',...scripts,'sync-service/Code.gs','market-service/Code.gs'].map(f=>fs.readFileSync(f,'utf8')).join('\n'));
 source=source.replace('<head>','<head>\n<meta name="app-version" content="'+version+'">');
 // setup-assets.js only carries the two Apps Script services the settings page lets people copy (2026-12-08:

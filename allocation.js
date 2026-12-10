@@ -80,7 +80,10 @@ function allocGaugesHtml(r){
 }
 /* ---------- card ---------- */
 function allocHelpHtml(p){
- return `<div class="muted alloc-help" id="allocHelp" ${allocHelpOpen?'':'hidden'}><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：加權指數今日收盤在近 ${p.posDays} 個交易日（含今日）收盤高低之間的位置。量能：${p.volK} ×（當日成交金額 ÷ 近 ${p.volDays} 日平均，含今日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'尚未校準，用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'尚未校準，用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'尚未校準，用固定值'}（百分位來自風控溫度的資料）。再平衡看的是近幾日的平均溫度，在設定頁調整。</p><p>這是依外部 app 讀數反推的近似值；盤中讀數和收盤資料比對會有落差。只供參考，不是投資建議。</p></div>`;
+ // 2026-12-10 第 1 批：plain words first (shared with the glossary), the formulas under 「進階：怎麼算」.
+ const g=typeof GLOSSARY!=='undefined'?GLOSSARY:{};
+ const line=k=>g[k]?`<li><b>${g[k].term.replace(/（.*）/,'')}</b>：${g[k].short}</li>`:'';
+ return `<div class="muted alloc-help" id="allocHelp" ${allocHelpOpen?'':'hidden'}><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是持股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：加權指數今日收盤在近 ${p.posDays} 個交易日（含今日）收盤高低之間的位置。量能：${p.volK} ×（當日成交金額 ÷ 近 ${p.volDays} 日平均，含今日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'尚未校準，用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'尚未校準，用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'尚未校準，用固定值'}（百分位來自風控溫度的資料）。持股建議看的是近幾日的平均溫度，在設定頁調整。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（校準紀錄會顯示平均誤差）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div>`;
 }
 // The 持股溫度 details shown inside the market overview card (2026-12-09 layout).
 function allocDetailHtml(){
@@ -92,7 +95,7 @@ function allocDetailHtml(){
  if(r.date&&allocLocal.ov[r.date])notes.push('含手動值');
  const avg=r.missing.length?null:AllocCore.KEYS.reduce((a,k)=>a+r.values[k],0)/5;
  return `<div class="alloc-detail" id="allocCard">${head}${allocHelpHtml(p)}
-  <div class="alloc-main"><div class="alloc-dial">${allocRingSvg(r.holding)}<div class="alloc-dial-text"><small>建議持股</small><b>${allocF1(r.holding)}<i>%</i></b><span>${avg==null?'資料不足':'溫度平均 '+allocF1(avg)}</span></div></div>
+  <div class="alloc-main"><div class="alloc-dial">${allocRingSvg(r.holding)}<div class="alloc-dial-text"><small>溫度換算持股</small><b>${allocF1(r.holding)}<i>%</i></b><span>${avg==null?'資料不足':'溫度 '+allocF1(avg)+(typeof riskLevel==='function'?'・'+riskLevel(avg).name:'')}</span></div></div>
    <div class="alloc-side"><dl class="alloc-facts"><div><dt>資料日期</dt><dd>${allocMD(r.date)}</dd></div><div><dt>校準紀錄</dt><dd>${st.n?`${st.n} 筆・平均誤差 ${allocF1(st.holdingMae)}`:'尚無'}</dd></div></dl>${allocGaugesHtml(r)}</div></div>
   ${notes.length?`<p class="temp-notes">${notes.map(safeText).join('・')}</p>`:''}
   ${allocMessage?`<p class="status-note alloc-message" role="status">${safeText(allocMessage)}</p>`:''}
@@ -202,7 +205,7 @@ function allocApplyFit(){
 function allocSettingsHtml(){
  const p=allocSettings().params,n=k=>p[k]==null?'':p[k];
  const f=(k,label,attrs='step="any"')=>`<label>${label}<input id="allocP_${k}" type="number" ${attrs} value="${n(k)}"></label>`;
- return `<section class="setting-block" id="allocBlock"><h3>持股溫度</h3><p class="muted">依外部 app 讀數反推的近似公式；校準紀錄在市場分頁的卡片裡。</p>
+ return `<section class="setting-block" id="allocBlock"><h3>持股溫度</h3><p class="muted">持股溫度是用公開市場資料算出的近似估計，有誤差；校準紀錄（市場分頁的卡片裡）會顯示目前的平均誤差。一般使用不需要調整這些參數。</p>
  <form class="market-settings-form alloc-settings" onsubmit="event.preventDefault();allocSaveParams()">
   ${f('posDays','位階天數（含今日）','min="2" max="250" step="1"')}${f('volDays','量能均量天數（含今日）','min="2" max="250" step="1"')}
   ${f('volK','量能係數 k')}${f('volC','量能常數 c')}

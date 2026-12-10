@@ -67,13 +67,13 @@ const temp=await page.locator('.market-temp-card').innerText();assert.match(temp
 // Rebalance follows the smoothed 持股溫度 (2026-12-09); without an index there is no range yet, but the current share still shows.
 const rebal=await page.locator('.market-rebal-card').innerText();assert.match(rebal,/持股溫度資料不足，暫時沒有建議區間/);
 // Rebalance uses stocks 118,200 and cash 100,000 → 54.2%; the 500k default floor blocks adding.
-assert.match(rebal,/54\.2%/);assert.match(rebal,/禁買令 NT\$ 500,000/);
+assert.match(rebal,/54\.2%/);assert.match(rebal,/禁買令 500,000 TWD/);
 await page.locator('.temp-cash-list summary').first().click();await page.locator('.temp-cash input').uncheck();
 assert.match(await page.locator('.market-rebal-card').innerText(),/100\.0%/);assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),[]);
 await page.locator('.temp-cash input').check();assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),['c']);assert.match(await page.locator('.market-rebal-card').innerText(),/54\.2%/);
 await page.locator('.market-temp-card [aria-controls=tempHelp]').click();assert.equal(await page.locator('#tempHelp').isVisible(),true);
 // Settings show one category at a time; the gear on the card opens the market panel.
-await page.locator('.market-rebal-card [aria-label=再平衡設定]').click();
+await page.locator('.market-rebal-card [aria-label=持股建議設定]').click();
 assert.equal(await page.locator('#marketPanel').isVisible(),true);assert.equal(await page.locator('#cloudPanel').isVisible(),false);assert.equal(await page.locator('.settings-tab.on').innerText(),'市場資料');
 assert.equal(await page.locator('#marketSetupBody details').count(),1,'only the tutorial is collapsible');assert.equal(await page.locator('#marketServiceUrl').count(),0,'connected: form hidden');
 await page.locator('#marketSetupBody').getByRole('button',{name:'修改連線'}).click();assert.equal(await page.locator('#marketServiceUrl').inputValue(),serviceUrl);await page.locator('#marketSetupBody').getByRole('button',{name:'取消'}).click();
@@ -84,7 +84,7 @@ await page.evaluate(()=>focusSetting('marketPanel'));
 await page.locator('#ts_lo_0').fill('99');await page.locator('#ts_hi_0').fill('10');await page.getByRole('button',{name:'儲存溫度設定'}).click();assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/✗/);
 await page.locator('#ts_lo_0').fill('90');await page.locator('#ts_hi_0').fill('100');await page.locator('#ts_floor').fill('20000');await page.getByRole('button',{name:'儲存溫度設定'}).click();
 assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/已儲存/);assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),20000);
-await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card').innerText(),/禁買令 NT\$ 20,000/);
+await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card').innerText(),/禁買令 20,000 TWD/);
 // Cached data shows after reload without another call within the hour.
 const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.evaluate(()=>setMarketView('items'));await page.locator('.market-list-card .market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
 // Unchanged watchlist does not resend; manual read only fetches.
