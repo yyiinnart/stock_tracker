@@ -80,10 +80,10 @@ function allocSmoothedHistory(n=20){
 }
 /* ---------- gauges ---------- */
 // 2026-12-11: a thin 0–100 scale with the five levels; the marker is today's 台股溫度 (the ring moved to 持股建議).
-function allocScaleHtml(t){
+function allocScaleHtml(t,label='台股溫度'){
  const names=typeof RISK_LEVELS!=='undefined'?RISK_LEVELS:['低溫','偏冷','中性','偏熱','過熱'];
  const i=allocNum(t)?Math.min(4,Math.max(0,Math.floor((t>=100?99.9:t)/20))):-1;
- return `<div class="alloc-scale" role="img" aria-label="${i<0?'台股溫度資料不足':`台股溫度 ${t.toFixed(1)}，${names[i]}`}"><div class="alloc-scale-track">${names.map((n,k)=>`<span class="lv-${k}${k===i?' is-on':''}"></span>`).join('')}${i<0?'':`<b style="left:${Math.max(0,Math.min(100,t))}%"></b>`}</div><div class="alloc-scale-labels">${names.map((n,k)=>`<span class="${k===i?'is-on lv-'+k:''}">${n}</span>`).join('')}</div></div>`;
+ return `<div class="alloc-scale" role="img" aria-label="${i<0?label+'資料不足':`${label} ${t.toFixed(1)}，${names[i]}`}"><div class="alloc-scale-track">${names.map((n,k)=>`<span class="lv-${k}${k===i?' is-on':''}"></span>`).join('')}${i<0?'':`<b style="left:${Math.max(0,Math.min(100,t))}%"></b>`}</div><div class="alloc-scale-labels">${names.map((n,k)=>`<span class="${k===i?'is-on lv-'+k:''}">${n}</span>`).join('')}</div></div>`;
 }
 function allocGaugeSvg(v){
  const pt=(val,r)=>{const a=Math.PI*(1-val/100);return [(60+r*Math.cos(a)).toFixed(1),(58-r*Math.sin(a)).toFixed(1)];};

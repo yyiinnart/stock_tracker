@@ -233,7 +233,8 @@ function usDetailHtml(t){
  if(t.value==null)return `${head}<div class="ov-alert" role="note"><p>${isMarketGuest()?'指數或 VIX 的資料還不夠，分享者的市場服務補上後會自動出現。':`指數或 VIX 的資料還不夠（需要約 ${MarketCore.MIN_HISTORY} 個交易日）。`}</p>${fixBtn}</div>${how}`;
  const fix=isMarketGuest()?'分享者的市場服務還沒有這份資料，補上後會自動出現':'讀取最新資料，或等下次自動更新（07:00、21:30）';
  const notes=[t.missing.length?`還沒有${t.missing.map(k=>k==='index'?'美股指數':'VIX').join('、')}的歷史資料：${fix}`:'',t.short?'VIX 資料未滿一年，以較短期間計算':''].filter(Boolean);
- return `${head}<div class="us-parts">${part('指數位階 '+safeText(u.indexCode||''),t.parts.index)}${part('VIX（反向）',t.parts.vix,t.parts.vix?`・VIX 百分位 ${t.parts.vix.raw.toFixed(0)}`:'')}</div>${notes.length?`<div class="ov-alert" role="note"><p class="temp-notes">${notes.join('・')}</p>${t.missing.length?fixBtn:''}</div>`:''}${how}`;
+ const scale=typeof allocScaleHtml==='function'?allocScaleHtml(t.value,'美股溫度'):'';   // 2026-12-11: same level scale as 台股溫度
+ return `${head}${scale}<div class="us-parts">${part('指數位階 '+safeText(u.indexCode||''),t.parts.index)}${part('VIX（反向）',t.parts.vix,t.parts.vix?`・VIX 百分位 ${t.parts.vix.raw.toFixed(0)}`:'')}</div>${notes.length?`<div class="ov-alert" role="note"><p class="temp-notes">${notes.join('・')}</p>${t.missing.length?fixBtn:''}</div>`:''}${how}`;
 }
 /* ---------- Risk temperature and rebalance (P2) ---------- */
 const SLIDERS_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>';
@@ -372,11 +373,12 @@ function rebalanceHtml(){
  // Highest ratio reachable while keeping the safety cash (安全金) (only shown when it cuts into the band).
  const reach=floor>0?(split.stockValue+Math.max(0,split.cash-floor))/total*100:100,capped=reach<band.equity[1]-0.05;
  if(sig.change)alerts.unshift(sig.change);
- if(capped)alerts.push(`<p class="ratio-cap-note">受安全金 ${approxMoney(floor)} 限制，持股最多到約 ${reach.toFixed(0)}%${mTip('maxReach')}${fix(2)}</p>`);
- else if(limitNote)alerts.push(limitNote);
+ // 2026-12-11: the cap is a standing fact (the ring's orange tick and the basis line show it); the alert box only gets it when it
+ // changes today's suggestion (the add amount is cut by the safety cash).
+ if(limitNote)alerts.push(limitNote.replace('</p>',`${fix(2)}</p>`));
  if(sig.near)alerts.push(sig.near);
  const gap=r.current<band.equity[0]?`差 ${(band.equity[0]-r.current).toFixed(1)} 個百分點到下緣`:r.current>band.equity[1]?`高出上緣 ${(r.current-band.equity[1]).toFixed(1)} 個百分點`:'在建議區間內';
- const basis=`<p class="rebal-basis">依台股溫度 <b>${sm.value.toFixed(1)}</b>（${lv.name}）→ 建議 <b>${range}</b>${band.held?'（剛跨過邊界不到 2 點，先沿用原本那段）':''}・${gap}</p>`;
+ const basis=`<p class="rebal-basis">依台股溫度 <b>${sm.value.toFixed(1)}</b>（${lv.name}）→ 建議 <b>${range}</b>${band.held?'（剛跨過邊界不到 2 點，先沿用原本那段）':''}・${gap}${capped?`<span class="rebal-cap">・保留安全金 ${approxMoney(floor)}，持股最多約 ${reach.toFixed(0)}%${mTip('maxReach')}</span>`:''}</p>`;
  const ring=rebalRingHtml({current:r.current,lo:band.equity[0],hi:band.equity[1],cap:capped?reach:null,range});
  return `<div class="temp-rebal">${top(sig.badge)}
   <div class="rebal-main">${ring}<div class="rebal-text">${head(action,r.action,sub)}${basis}${how}${runway}</div></div>

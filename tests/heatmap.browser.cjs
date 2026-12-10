@@ -42,7 +42,7 @@ await page.locator('#marketWatchBlock').getByRole('button',{name:'儲存門檻',
 assert.deepEqual(await page.evaluate(()=>marketSettings.us),{indexCode:'USX',vixCode:'^VIX'});
 assert.equal(await page.evaluate(()=>MarketCore.watchlist(data,marketSettings).some(i=>i.code==='^VIX')),true,'VIX joins the service watchlist');
 await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);us=page.locator('.ov-tile[data-tile=us]');
-assert.match(await us.innerText(),/美股溫度\s*參考\s*\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);await us.click();assert.match(await page.locator('.ov-detail').innerText(),/VIX 百分位/);assert.equal(await page.locator('.market-overview .market-row').count(),0,'no rows in the overview');
+assert.match(await us.innerText(),/美股溫度\s*參考\s*\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);await us.click();assert.match(await page.locator('.ov-detail').innerText(),/VIX 百分位/);assert.match(await page.locator('.ov-detail .alloc-scale').getAttribute('aria-label'),/^美股溫度 \d+\.\d，(低溫|偏冷|中性|偏熱|過熱)$/,'2026-12-11: same level scale as 台股溫度');assert.equal(await page.locator('.market-overview .market-row').count(),0,'no rows in the overview');
 await page.evaluate(()=>setMarketView('items'));assert.equal(await page.locator('.heat-tile[data-code="^VIX"]').count(),0,'VIX is not an item');assert.equal(await page.locator('.heat-group h3 > span',{hasText:'美股大盤'}).count(),0);
 // Settings and heat size survive reload; no overflow on a phone.
 await page.reload();await page.evaluate(()=>{setTab('market');setMarketItemsView('heat');});await page.waitForTimeout(200);

@@ -51,6 +51,11 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   // One temperature on the page: the basis line, the market tile and the calc agree.
   const t=await page.locator('.ov-tile[data-tile=alloc] b').innerText();
   assert.match(await card.locator('.rebal-basis').innerText(),new RegExp(`^依台股溫度 ${t.replace('.','\\.')}（`));assert.match(calc,new RegExp(`÷ 5 ＝ ${t.replace('.','\\.')}`));
+  // 2026-12-11: the safety-cash cap is a quiet note in the basis line; the alert box only says it when it cuts today's amount.
+  await page.evaluate(()=>{const n=JSON.parse(JSON.stringify(marketSettings));n.rebalance.cashFloor=250000;marketSettings=n;renderMarketPage();});
+  assert.match(await card.locator('.rebal-basis').innerText(),/保留安全金 25 萬，持股最多約 75%/);
+  assert.doesNotMatch(await card.locator('.rebal-alerts').innerText(),/持股最多/);
+  assert.equal(await card.locator('.rebal-ring line.is-cap').count(),1);
   // The demo never touches the device log.
   await page.evaluate(()=>{localStorage.removeItem('portfolio_advice_log');globalThis.demoMode=true;renderMarketPage();});
   assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_advice_log')),null);
