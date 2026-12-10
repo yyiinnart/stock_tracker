@@ -60,6 +60,8 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await page.waitForFunction(()=>typeof marketConnection!=='undefined'&&marketConnection&&marketConnection.role==='guest');
   assert.match(dialogs[0],/唯讀連線碼/);assert.match(dialogs[0],/不會送出去/);assert.doesNotMatch(dialogs[0],/自己的另一台裝置/);
   assert.equal(await page.evaluate(()=>quoteFromMarket()),true,'quotes switched on for a device with no quote service');
+  await page.waitForFunction(()=>tab==='hold'&&!document.getElementById('startListHold').hidden); // 2026-12-10 第 3 批: lands on 持倉頁 with the next steps
+  assert.match(await page.locator('#startListHold').innerText(),/連上市場資料/);
   await page.evaluate(()=>setTab('market'));await page.locator('.market-temp-card .ov-tile').first().waitFor();
   assert.equal(await page.locator('.market-views').count(),0,'family devices have no 溫度｜標的 switch');await page.evaluate(()=>setMarketOverview('risk'));
   const body=await page.locator('#marketBody').innerText();

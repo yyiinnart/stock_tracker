@@ -95,7 +95,7 @@ await page.evaluate(()=>setRebalanceStyle('balance'));
 await card.locator('.alloc-table tbody tr').first().getByRole('button',{name:'刪除這筆校準紀錄'}).click();
 assert.equal(await page.evaluate(()=>marketSettings.alloc.log.length),6);
 // Smoothing days and tolerance are adjustable in the temperature settings.
-await page.evaluate(()=>openMarketSettings('marketTempBlock'));await page.locator('#ts_smooth').fill('3');await page.locator('#ts_tol').fill('2.5');
+await page.evaluate(()=>openMarketSettings('marketTempBlock',true));await page.locator('#ts_smooth').fill('3');await page.locator('#ts_tol').fill('2.5');
 await page.getByRole('button',{name:'儲存溫度設定',exact:true}).click();
 assert.deepEqual(await page.evaluate(()=>[marketSettings.rebalance.smoothDays,marketSettings.rebalance.tolerance]),[3,2.5]);
 await page.evaluate(()=>setTab('market'));assert.match(await page.locator('.temp-rebal').innerText(),/近 3 日平均.*上下各 2\.5%/);
@@ -123,9 +123,9 @@ await page.evaluate(()=>togglePrivacy(false));
 await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{setTab('market');allocOpen.data=true;allocOpen.calib=true;renderMarketPage();});await page.waitForTimeout(150);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no horizontal overflow at 390');
 fs.mkdirSync(path.join(root,'work'),{recursive:true});await page.locator('#allocCard').screenshot({path:path.join(root,'work','alloc-390.png')});
-// Family (guest) devices see the card and its settings too.
+// Read-only (guest) devices see the card; the model parameters stay with the owner (2026-12-10).
 await page.evaluate(()=>{marketConnection={url:'https://script.google.com/macros/s/TEST/exec',token:'a'.repeat(64),role:'guest'};setTab('market');});
 assert.equal(await page.locator('#allocCard').count(),1);assert.equal(await page.locator('.market-heat-card').count(),0);
-await page.evaluate(()=>{focusSetting('marketPanel');renderMarketSettings();});assert.equal(await page.locator('#allocBlock').count(),1);
+await page.evaluate(()=>{focusSetting('marketPanel');renderMarketSettings();});assert.equal(await page.locator('#allocBlock').count(),0,'2026-12-10 第 3 批: read-only devices do not see the model parameters');
 assert.deepEqual(errors,[]);console.log('PASS: alloc card, overrides, paste, calibration stats/red rows/fit, settings, backup, demo mode, family, 390 layout');
 }finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});

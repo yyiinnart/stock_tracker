@@ -4,7 +4,7 @@ const day=i=>new Date(Date.UTC(2026,0,1)+i*864e5).toISOString().slice(0,10);
 const series=(closes,vol=1000)=>closes.map((c,i)=>[day(i),c,typeof vol==='function'?vol(i):vol]);
 const ramp=(n,from,to)=>Array.from({length:n},(_,i)=>from+(to-from)*i/(n-1));
 
-test('defaults validate and contain no tickers',()=>{const d=M.defaults();M.validate(d);assert.equal(d.indexCode,'');assert.deepEqual(d.extraWatch,[]);});
+test('defaults validate and contain no stock tickers (public indices only, 2026-12-10)',()=>{const d=M.defaults();M.validate(d);assert.equal(d.indexCode,'^TWII');assert.deepEqual(d.us,{indexCode:'',vixCode:'^VIX'});assert.deepEqual(d.extraWatch,[]);assert.deepEqual(d.watch,[]);});
 test('normalize fills missing sections and keeps user values',()=>{const s=M.normalize({version:1,indexCode:'IDX',extraWatch:['ABC'],labels:{valueMaxPosition:25}});assert.equal(s.labels.valueMaxPosition,25);assert.equal(s.labels.heatMinPosition,70);assert.equal(s.position.lookback,250);assert.equal(s.rebalance.cashFloor,500000);assert.equal(s.rebalance.cashIds,null);});
 test('validate rejects bad settings',()=>{
  const bad=[{...M.defaults(),version:2},{...M.defaults(),indexCode:'bad code!'},{...M.defaults(),position:{lookback:50,bands:[20,40,60,80]}},{...M.defaults(),position:{lookback:250,bands:[40,20,60,80]}},{...M.defaults(),rebalance:{base:'total',cashFloor:-1,cashFloorCurrency:'TWD'}}];
@@ -13,7 +13,7 @@ test('validate rejects bad settings',()=>{
 });
 test('watchlist includes every holding except cash, loans and sold rows; adds index and extras once',()=>{
  const live=[{code:'AAA',cls:'台股',shares:10,fx:1,name:'甲'},{code:'USX',cls:'美股',shares:1,fx:32},{code:'CASH',cls:'現金',shares:1},{code:'LOAN',cls:'貸款'},{code:'SOLD',cls:'台股',shares:0,fx:1},{code:'AAA',cls:'台股',shares:5,fx:1},{code:'NOSH',cls:'台股',fx:1}];
- const list=M.watchlist(live,{...M.defaults(),indexCode:'^IDX',extraWatch:['AAA','1234']});
+ const list=M.watchlist(live,{...M.defaults(),indexCode:'^IDX',us:{indexCode:'',vixCode:''},extraWatch:['AAA','1234']});
  assert.deepEqual(list.map(i=>[i.code,i.market,i.source]),[['AAA','TW','holding'],['USX','US','holding'],['NOSH','TW','holding'],['^IDX','RAW','index'],['1234','TW','extra']]);
  assert.equal(M.signature(list),M.signature([...list].reverse()));
 });
@@ -197,7 +197,7 @@ test('hidden items stay in the service watchlist; removed ones leave it',()=>{
  assert.equal(M.watchlist(live,M.removeWatch(s,'AAA')).some(i=>i.code==='AAA'),true,'holdings cannot be removed');
 });
 test('holdings group by class until moved; moved holdings ignore later class changes',()=>{
- let s=M.normalize({...M.defaults(),indexCode:'IDX'});const items=M.watchlist(live,s),it=c=>items.find(i=>i.code===c);
+ let s=M.normalize({...M.defaults(),indexCode:'IDX',us:{indexCode:'',vixCode:''}});const items=M.watchlist(live,s),it=c=>items.find(i=>i.code===c);
  assert.deepEqual(items.map(i=>M.groupOf(i,s,live)),['台股','美股','債券','大盤']);
  s=M.setItemGroup(s,it('AAA'),'核心');assert.equal(M.groupOf(it('AAA'),s,live),'核心');assert.deepEqual(s.groups,['核心']);
  const moved=live.map(r=>r.code==='AAA'?{...r,cls:'美股'}:r);assert.equal(M.groupOf(it('AAA'),s,moved),'核心');

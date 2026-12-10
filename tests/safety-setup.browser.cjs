@@ -29,6 +29,9 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashIds),null,'nothing saved halfway');
   // 3. Step 2: an amount (or an explicit "no safety cash") is required; the helper fills months × monthly.
   await card.getByRole('button',{name:'下一步'}).click();
+  assert.match(await card.locator('.rs-error').innerText(),/請先選每月有沒有固定收入/);
+  await card.getByText('有固定收入（薪水等）').click();
+  await card.getByRole('button',{name:'下一步'}).click();
   assert.match(await card.locator('.rs-error').innerText(),/請填安全金金額/);
   await page.fill('#rsMonthly','20000');await page.selectOption('#rsMonths','6');await card.getByRole('button',{name:'算出金額'}).click();
   assert.equal(await page.inputValue('#rsFloor'),'120000');

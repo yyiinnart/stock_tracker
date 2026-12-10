@@ -96,6 +96,8 @@ async function applyConnectCode(raw,{confirmFirst=true}={}){
   document.getElementById('syncServiceUrl').value=parsed.sync.url;document.getElementById('syncServiceToken').value=parsed.sync.token;
   await connectDriveSync();
  }else say(marketConnection?.role==='guest'?'✓ 已用唯讀連線碼連接。到「市場」分頁看溫度與持股建議。':'✓ 已連接市場資料。');
+ // 2026-12-10 第 3 批: a read-only connection lands on 持倉頁 with the next steps listed.
+ if(!parsed.sync&&marketConnection?.role==='guest'&&typeof afterReadonlyConnect==='function')setTimeout(afterReadonlyConnect,50);
  return true;
 }
 function renderConnectPanel(){

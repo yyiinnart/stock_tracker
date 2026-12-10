@@ -219,3 +219,14 @@
 - **新預設**：`defaults().temperature.steps` 改 3 段（≤30 → 90–100 加碼、≤70 → 85–95、>70 → 80–90 暫停加碼）；存檔中原封不動的舊 5 段預設由 `normalize()` 換成新預設；擁有者的不對稱表不受影響。
 - **風控溫度**：`showRisk`（新資料 `false`；舊存檔沒有這欄 → 顯示；唯讀連線只有明確 `true` 才顯示），`riskVisible()`；設定頁勾選。
 - 測試：`tests/market.test.cjs`（遲滯、`hot`、`pacePlan`、舊預設搬移、驗證）、`tests/advice-card.browser.cjs`。
+
+## 第 3 批：新手流程與現金流狀態（2026-12-10）
+
+- **代號預設**：`defaults()` 的 `indexCode='^TWII'`、`us.vixCode='^VIX'`（公開指數，持股溫度需要）；美股指數仍空白（選用）。存檔中的設定不補（`normalize()` 對舊存檔用空白當底）。設定頁用 `codeField()`：輸入框＋一鍵選（^TWII、VOO、QQQ、^VIX、不使用）。美股溫度格只在有美股指數代號時出現（只有 VIX 不算）。
+- **市場設定版面**：已連線時依序「我的持股建議」（重新設定、收入狀態、風格、安全金、高於區間時、補齊月數、補生活費提示；`進階` 摺疊：平滑天數、容忍度、風控溫度顯示、級距表、風控權重）→「觀察與標籤」（代號；`進階`：位階與標籤門檻）→「進階：持股溫度參數」（摺疊）→ 連線 → 教學 → 分享唯讀連線碼。摺疊狀態在頁面開著時記在 `marketAdvOpen`；`openMarketSettings(id, adv)` 帶 `adv` 才打開該區塊的進階。唯讀使用者看不到模型參數與風控權重。
+- **現金流狀態**：`rebalance.income`（`salary`／`irregular`／`none`）、`MarketCore.INCOME_DEFAULTS`（安全金試算月數 6／12／24；補齊月數 {6,12}／{6,12}／{12,24}）。設定流程第 2 步必答；完成時寫入 `income`，`pace` 若仍是某個預設就換成該收入的預設。`none`：卡片顯示「現金可支應約 N 個月生活費」（所有現金帳戶 ÷ `MarketCore.monthlyNetOutflow(recurring)`）、不推定期定額；`irregular`：定期定額提示加「金額設保守一點」。`rebalance.refillHot`（預設關）：`none`＋偏熱以上＋所有現金低於安全金時提示可從股票補生活費。
+- **防呆**：沒勾任何現金帳戶、持倉沒有現金帳戶、安全金不低於計入現金時，卡片「怎麼做」區顯示提示。資料不足時，唯讀使用者看到「分享者的服務還在補資料」，擁有者看到檢查代號／讀取資料。
+- **第一次打開**（`guide.js`）：新裝置先出現 `showWelcome()`：貼唯讀連線碼（`welcomeConnect` → `applyConnectCode`）／先看示範（`startTour`）／直接開始記錄。唯讀連線成功（貼上或 QR）後 `afterReadonlyConnect()` 回持倉頁。
+- **開始使用清單**：`startItems()`（股票、現金帳戶、市場資料、持股建議設定），顯示在持倉頁 KPI 上方（`#startListHold`）與設定分類上方（`#startListSettings`，精簡版）；全部完成、示範中、展示模式或按「隱藏」（`portfolio_guide.startHidden`，設定 → 說明「重設小提示」會恢復）時不顯示。
+- **示範資料**：示範市場快取加 `^TWII`、`^VIX` 歷史；示範時（只在記憶體）補一份已完成的持股建議設定，示範卡片能看到完整建議。
+- 測試：`tests/onboarding.browser.cjs`；`guide.browser.cjs` 改成先選「先看示範」。

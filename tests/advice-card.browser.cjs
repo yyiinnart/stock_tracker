@@ -78,7 +78,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  {const {context,page,errors}=await open(fixture(),{width:390,height:844});
   assert.equal(await page.locator('.ov-tile[data-tile=risk]').count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
-  await page.evaluate(()=>openMarketSettings('marketTempBlock'));await page.locator('#ts_risk').check();
+  await page.evaluate(()=>openMarketSettings('marketTempBlock',true));await page.locator('#ts_risk').check();
   await page.getByRole('button',{name:'儲存溫度設定',exact:true}).click();await page.evaluate(()=>setTab('market'));
   assert.equal(await page.locator('.ov-tile[data-tile=risk]').count(),1);
   assert.deepEqual(errors,[]);await context.close();}

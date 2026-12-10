@@ -30,7 +30,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  await page.locator('#s_useMarket').check();assert.equal(await page.locator('#s_urlRow').isVisible(),false,'the URL field hides');
  await page.getByRole('button',{name:'測試連線'}).click();await page.locator('#syncStatus').getByText('連線成功').waitFor();
  assert.match(await page.locator('#syncStatus').innerText(),/抓到 2 檔報價　匯率 31.5/);
- assert.deepEqual(watch.map(i=>i.code).sort(),['AAA','NEWX','USX'],'the watchlist goes out first');
+ assert.deepEqual(watch.map(i=>i.code).filter(c=>!c.startsWith('^')).sort(),['AAA','NEWX','USX'],'the watchlist goes out first (plus the default index codes)');
  await page.getByRole('button',{name:'儲存',exact:true}).click();
  assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_quote_source')),'market');
  assert.equal(await page.evaluate(()=>sheetUrl),'','the old URL field is untouched');

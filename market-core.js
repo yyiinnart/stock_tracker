@@ -7,7 +7,8 @@
  const MIN_HISTORY=120;
  function defaults(){return {
   version:1,
-  indexCode:'',
+  // 2026-12-10 第 3 批: new data starts with the Taiwan index and VIX (持股溫度 needs both); US index stays optional.
+  indexCode:'^TWII',
   extraWatch:[],          // derived from watch; kept so older pages still see the extra codes
   watch:[],               // [{code,name,group,hidden,addedAt}] codes the user follows without holding them
   holdingView:{},         // {code:{group?,hidden?}} display overrides for holdings and the index
@@ -20,7 +21,7 @@
   rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null,style:'balance',smoothDays:5,tolerance:6,hotAction:'pause',pace:{cold:6,neutral:12}},
   temperature:defaultTemperature(),
   // US zone: an index-like code (e.g. a broad ETF) and a volatility index; both user-set, empty = off.
-  us:{indexCode:'',vixCode:''},
+  us:{indexCode:'',vixCode:'^VIX'},
   // 持股溫度（2026-12-09）: parameters and calibration log; rules live in allocation-core.js.
   alloc:allocCore().defaults(),
   // 2026-12-10 第 2 批: 風控溫度 only shows when asked (owners' older settings keep it, see normalize()).
@@ -64,6 +65,8 @@
   if(r.style!==undefined&&!REBAL_STYLES.includes(r.style))throw Error('再平衡風格不正確');
   if(r.smoothDays!==undefined&&(!Number.isInteger(r.smoothDays)||r.smoothDays<1||r.smoothDays>20))throw Error('平滑天數需為 1–20 的整數');
   if(r.tolerance!==undefined&&(!num(r.tolerance)||r.tolerance<0||r.tolerance>25))throw Error('容忍度需為 0–25');
+  if(r.income!==undefined&&!INCOMES.includes(r.income))throw Error('每月收入狀態不正確');
+  if(r.refillHot!==undefined&&typeof r.refillHot!=='boolean')throw Error('補生活費提示設定不正確');
   if(r.hotAction!==undefined&&!['pause','trim'].includes(r.hotAction))throw Error('過熱時的做法不正確');
   if(r.pace!==undefined&&(!r.pace||typeof r.pace!=='object'||!['cold','neutral'].every(k=>Number.isInteger(r.pace[k])&&r.pace[k]>=1&&r.pace[k]<=60)))throw Error('補齊月數需為 1–60 的整數');
   if(value.showRisk!==undefined&&typeof value.showRisk!=='boolean')throw Error('風控溫度顯示設定不正確');
@@ -114,6 +117,7 @@
   if(value==null)return defaults();
   // Existing settings fill gaps from the values that applied when they were saved.
   const d=defaults(),v=JSON.parse(JSON.stringify(value));
+  d.indexCode='';d.us={indexCode:'',vixCode:''}; // saved settings keep the codes they had (blank stays blank)
   d.rebalance.cashFloor=SAVED_CASH_FLOOR;d.temperature.steps=JSON.parse(JSON.stringify(SAVED_STEPS));delete d.rebalance.style;delete d.rebalance.smoothDays;delete d.rebalance.tolerance;delete d.rebalance.hotAction;delete d.rebalance.pace;delete d.showRisk;
   const t=v.temperature||{};
   // Before the P2 screen existed nobody could set the floor, so a stored 0 is the old default.
@@ -366,6 +370,14 @@
   }else if(stockValue>targetHi){out.action=hotAction==='pause'?'hot':'trim';out.amount=stockValue-targetHi;}
   return out;
  }
+ // 現金流狀態 (2026-12-10 第 3 批): one setting that brings different defaults — not a second engine.
+ // salary＝有固定收入、irregular＝收入不固定、none＝沒有固定收入（靠存款、退休金）.
+ const INCOMES=['salary','irregular','none'];
+ const INCOME_DEFAULTS={salary:{floorMonths:6,pace:{cold:6,neutral:12}},irregular:{floorMonths:12,pace:{cold:6,neutral:12}},none:{floorMonths:24,pace:{cold:12,neutral:24}}};
+ // Monthly net outflow (TWD) from 投資計畫 固定收支: expenses and loan payments minus income, enabled rows only.
+ function monthlyNetOutflow(recurring){
+  return (Array.isArray(recurring)?recurring:[]).filter(r=>r&&r.enabled!==false&&num(Number(r.amount))).reduce((a,r)=>a+(r.type==='income'?-1:1)*Math.abs(Number(r.amount)),0);
+ }
  // 長期投入 pacing (2026-12-10): reach the lower edge over `months` instead of at once. The monthly DCA (TWD) is
  // assumed to come from new money each month (it does not reduce the counted cash), so it grows stocks and the total.
  // Returns dcaMonths (months the DCA alone needs; null without DCA), covered (DCA alone is enough within `months`),
@@ -434,7 +446,7 @@
   return {value,parts,missing,level:{index:i,name:US_TEMP_NAMES[i]},short:!!parts.vix?.short};
  }
  root.MarketCore={heatmap,usTemperature,US_GROUP,defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
-  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,stepWithHysteresis,pacePlan,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
+  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,stepWithHysteresis,pacePlan,INCOMES,INCOME_DEFAULTS,monthlyNetOutflow,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
   EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
 })(globalThis);

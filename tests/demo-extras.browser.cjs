@@ -13,7 +13,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  assert.equal(await page.locator('#kpis').isVisible(),true);
  assert.equal(await page.locator('#demoBanner span').innerText(),'示範資料・修改不會儲存或同步');
  const state=await page.evaluate(()=>({snaps:Object.keys(archives).length,audit:audit.length,dca:dca.length,hist:Object.keys(marketCache?.history||{}).sort()}));
- assert.deepEqual(state,{snaps:1,audit:2,dca:1,hist:['AAA','BBB','BDX','USX']});
+ assert.deepEqual(state,{snaps:1,audit:2,dca:1,hist:['AAA','BBB','BDX','USX','^TWII','^VIX']});
  assert.ok(await page.locator('#hbody .pos-dot').count()>=3,'position dots from the demo market data');
  await page.evaluate(()=>setTab('market'));assert.match(await page.locator('#marketBody').innerText(),/持股溫度/);
  await page.evaluate(()=>{setMarketItemsView('list');setMarketView('items');});await page.locator('.market-list-card .term-tip summary').click();assert.match(await page.locator('.market-list-card .term-tip p').innerText(),/位階＝/);

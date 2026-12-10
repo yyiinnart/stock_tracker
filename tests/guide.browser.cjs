@@ -12,6 +12,10 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  // 1. Brand-new empty device: tour starts by itself with demo data, walks all 6 steps, then offers to clear the demo.
  {const context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('https://**/*',r=>r.abort());
   const page=await context.newPage(),errors=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{dialogs.push(d.message());d.accept();});await page.goto(url);
+  // 2026-12-10 第 3 批: a fresh device first chooses how to start; the demo tour is one of three choices.
+  await page.locator('#welcomeLayer').waitFor();const w=await page.locator('#welcomeLayer').innerText();
+  assert.match(w,/有人分享連線碼給你嗎/);assert.match(w,/先看示範/);assert.match(w,/直接開始記錄/);assert.equal(await page.evaluate(()=>globalThis.demoMode||false),false,'no demo before choosing');
+  await page.locator('#welcomeLayer').getByRole('button',{name:/先看示範/}).click();
   await page.locator('#guideLayer .guide-bubble').waitFor();
   assert.equal(await page.evaluate(()=>globalThis.demoMode),true,'tour brings demo data');
   assert.equal(await page.locator('#guideStep').innerText(),'1／6');assert.equal(await page.locator('#guidePrev').isVisible(),false);
@@ -34,6 +38,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  // 2. Esc / click outside ends the tour; tab tips appear once and stay dismissed; settings can turn it all off and replay.
  {const context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('https://**/*',r=>r.abort());
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());await page.goto(url);
+  await page.locator('#welcomeLayer').waitFor();await page.locator('#welcomeLayer').getByRole('button',{name:/先看示範/}).click();
   await page.locator('#guideLayer .guide-bubble').waitFor();await page.keyboard.press('Escape');
   assert.equal(await tourOpen(page),false);assert.equal((await guide(page)).tourDone,true);
   const tip=page.locator('#page-hold .page-tip');assert.equal(await tip.isVisible(),true,'skipping the tour leaves the tab tip');
@@ -67,7 +72,9 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  // 5. Phone width: the bubble fits and the page does not scroll sideways.
  {const context=await browser.newContext({viewport:{width:390,height:844}});await context.route('https://**/*',r=>r.abort());
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());await page.goto(url);
-  await page.locator('#guideLayer .guide-bubble').waitFor();
+  await page.locator('#welcomeLayer').waitFor();
+  {const b=await page.locator('.welcome-box').boundingBox();assert.ok(b.x>=0&&b.x+b.width<=391,'welcome fits the phone');}
+  await page.locator('#welcomeLayer').getByRole('button',{name:/先看示範/}).click();await page.locator('#guideLayer .guide-bubble').waitFor();
   for(let i=0;i<6;i++){const b=await page.locator('.guide-bubble').boundingBox();assert.ok(b.x>=0&&b.x+b.width<=391&&b.y>=0&&b.y+b.height<=845,'bubble inside the screen at step '+(i+1));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
    if(i<5)await page.locator('#guideNext').click();}

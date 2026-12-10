@@ -991,3 +991,43 @@ th .tip-btn{width:18px;height:18px;margin-left:1px;font-size:12px}
 .rerun-setup .muted{font-size:12.5px}
 .ts-check{display:flex!important;flex-direction:row!important;align-items:center;gap:8px}
 .ts-wide{grid-column:1/-1}
+/* 2026-12-10 第 3 批：歡迎分流、開始使用清單、代號快選、進階摺疊、現金流 */
+.welcome-layer{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.6)}
+.welcome-box{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:10px}
+.welcome-box h2{font-size:20px;margin:0}
+.welcome-box>p{margin:0 0 4px;font-size:13.5px;line-height:1.6}
+.welcome-choice{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font:inherit;cursor:pointer;min-height:0}
+.welcome-choice:hover{border-color:var(--accent)}
+.welcome-choice b{font-size:15px}
+.welcome-choice .muted{font-size:13px;line-height:1.55}
+.welcome-code{cursor:default}
+.welcome-code:hover{border-color:var(--line)}
+.welcome-code .connect-code-row{width:100%;margin-top:6px}
+.start-list{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;background:var(--panel);padding:12px 14px;margin:0 0 14px}
+.start-list-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.start-list-head b{font-size:14.5px}
+.start-list ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.start-list li{display:flex;align-items:center;gap:10px;font-size:13.5px;min-height:36px}
+.start-list li .btn{margin-left:auto;flex:none;min-height:32px;padding:4px 12px}
+.start-list li>small{margin-left:auto;flex:none}
+.start-mark{width:20px;height:20px;flex:none;border:1.5px solid var(--ink3);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.start-list li.is-done .start-mark{border-color:var(--accent);background:var(--accent);color:#1a1206}
+.start-list li.is-done .start-text{color:var(--ink3);text-decoration:line-through}
+.start-text small{display:block;font-size:12px;color:var(--ink3)}
+.start-list.is-compact{margin:0 0 12px}
+#startListHold[hidden],#startListSettings[hidden]{display:none}
+.code-field{display:flex;flex-direction:column;gap:4px}
+.code-field>label{font-size:13px;color:var(--ink2)}
+.code-chips{display:flex;flex-wrap:wrap;gap:6px}
+.code-chips .chip{border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--ink2);font:inherit;font-size:12px;padding:3px 10px;min-height:28px;cursor:pointer}
+.code-chips .chip:hover{border-color:var(--accent);color:var(--ink)}
+.code-field>small{font-size:12px}
+.adv-settings{border-top:1px solid var(--line);padding-top:6px;margin-top:4px}
+.adv-settings>summary,.adv-block>summary{cursor:pointer;font-size:13.5px;color:var(--ink2);min-height:36px;display:flex;align-items:center}
+.adv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 18px;margin-top:8px}
+.adv-grid .temp-steps,.adv-grid .temp-weights{grid-column:1/-1}
+.adv-block{border:1px solid var(--line);border-radius:10px;padding:6px 14px;margin:12px 0}
+.adv-block[open]{padding-bottom:12px}
+.rebal-runway{margin:6px 0;font-size:13.5px;color:var(--ink2)}
+.rebal-runway b{color:var(--ink)}
+.rebal-how.is-refill{color:var(--accent)}

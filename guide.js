@@ -20,7 +20,7 @@ const TOUR_STEPS=[
  {tab:'market',target:'#marketBody .market-rebal-card, #marketBody .card',title:'市場',text:'「持股建議」依市場溫度與你的持倉，算出建議的持股比例與可加碼金額。名詞旁的 ⓘ 可以看說明；只供參考，不是投資建議。'},
  {tab:'records',target:'#page-records .card',title:'操作紀錄與投資計畫',text:'每次買賣都記在「操作紀錄」；定期定額放「投資計畫」，到期會自動記錄。'},
  {tab:'settings',target:'.settings-tabs',title:'設定',text:'同步、報價、備份都在這裡。新手提示可以在「說明」關掉或重看。連上市場資料後，在「持股建議」卡完成 3 步設定（要投資的現金、安全金、風格），才會顯示建議金額。'}];
-function readGuide(){try{const g=JSON.parse(localStorage.getItem(GUIDE_KEY)||'null');return g&&typeof g==='object'&&!Array.isArray(g)?{enabled:g.enabled!==false,tourDone:!!g.tourDone,tips:g.tips&&typeof g.tips==='object'?g.tips:{}}:null;}catch{return null;}}
+function readGuide(){try{const g=JSON.parse(localStorage.getItem(GUIDE_KEY)||'null');return g&&typeof g==='object'&&!Array.isArray(g)?{enabled:g.enabled!==false,tourDone:!!g.tourDone,startHidden:!!g.startHidden,tips:g.tips&&typeof g.tips==='object'?g.tips:{}}:null;}catch{return null;}}
 function writeGuide(){try{localStorage.setItem(GUIDE_KEY,JSON.stringify(guideState));}catch{}}
 const guideLinked=()=>(typeof syncConnection!=='undefined'&&!!syncConnection)||(typeof marketConnection!=='undefined'&&!!marketConnection);
 let guideState=readGuide(),guideFresh=false,tourIndex=-1,tourLayer=null;
@@ -94,6 +94,62 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tourIndex>=0)endTou
 // Pressing anything outside the bubble ends the tour, so the page never feels locked.
 document.addEventListener('click',e=>{if(tourIndex>=0&&tourLayer&&!tourLayer.querySelector('.guide-bubble').contains(e.target))endTour(false);},true);
 addEventListener('resize',()=>placeTour());addEventListener('scroll',()=>placeTour(),{passive:true});
+/* ---------- 2026-12-10 第 3 批：第一次打開的分流、開始使用清單 ----------
+   - A fresh device sees a welcome with three ways in (a shared read-only code / the demo / start recording)
+     instead of jumping straight into the demo tour.
+   - 持倉頁 (and the top of 設定) lists the first steps until they are done: a stock, a cash account, market data,
+     and the 持股建議 setup. It hides itself once everything is done, or when the user hides it. */
+function showWelcome(){
+ if(document.getElementById('welcomeLayer'))return;
+ const el=document.createElement('div');el.id='welcomeLayer';el.className='welcome-layer';
+ el.innerHTML=`<div class="welcome-box" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+  <h2 id="welcomeTitle">歡迎使用</h2><p class="muted">記錄自己的持股，並依市場溫度給持股建議。資料只存在這個瀏覽器。要從哪裡開始？</p>
+  <div class="welcome-choice welcome-code"><b>有人分享連線碼給你嗎？</b><span class="muted">貼上唯讀連線碼，就能看大盤溫度與持股建議，不用自己部署。用手機相機掃對方給的 QR 也可以。</span>
+   <div class="connect-code-row"><input id="welcomeCode" placeholder="STG1.… 或整段連結" autocomplete="off" spellcheck="false" aria-label="貼上唯讀連線碼"><button class="btn primary" type="button" onclick="welcomeConnect()">連接</button></div><p class="status-note" id="welcomeStatus" role="status"></p></div>
+  <button class="welcome-choice" type="button" onclick="welcomeDemo()"><b>先看示範</b><span class="muted">用假資料走一遍畫面，大約 1 分鐘。</span></button>
+  <button class="welcome-choice" type="button" onclick="welcomeStart()"><b>直接開始記錄</b><span class="muted">新增自己的股票與現金；下一步會列在持倉頁上方。</span></button>
+ </div>`;
+ document.body.appendChild(el);el.querySelector('#welcomeCode').focus();
+}
+function closeWelcome(){document.getElementById('welcomeLayer')?.remove();guideState.tourDone=true;writeGuide();}
+function welcomeDemo(){document.getElementById('welcomeLayer')?.remove();startTour();}
+function welcomeStart(){closeWelcome();setTab('hold');renderStartList();}
+async function welcomeConnect(){
+ const v=(document.getElementById('welcomeCode')?.value||'').trim(),st=document.getElementById('welcomeStatus');
+ if(!v){if(st)st.textContent='請貼上對方給的連線碼。';return;}
+ closeWelcome();if(typeof focusSetting==='function')focusSetting('cloudPanel');
+ if(typeof applyConnectCode==='function')await applyConnectCode(v);
+}
+// After a read-only code connects (pasted or from a QR link): show the next steps on 持倉頁.
+function afterReadonlyConnect(){guideState.tourDone=true;writeGuide();setTab('hold');renderStartList();}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('welcomeLayer'))welcomeStart();});
+function startItems(){
+ const rows=typeof data!=='undefined'&&Array.isArray(data)?data:[];
+ const market=typeof marketConnection!=='undefined'&&!!marketConnection;
+ const ready=typeof MarketCore!=='undefined'&&typeof marketSettings!=='undefined'&&MarketCore.rebalanceReady(marketSettings);
+ const add="setTab('hold');document.getElementById('addPositionBtn')?.click()";
+ return [
+  {done:rows.some(r=>!['現金','貸款'].includes(r.cls)),text:'新增至少一檔股票',act:'新增',fn:add},
+  {done:rows.some(r=>r.cls==='現金'),text:'新增要拿來投資的現金帳戶',note:'持股建議要知道你有多少現金',act:'新增',fn:add},
+  {done:market,text:'連上市場資料',note:'貼上別人分享的唯讀連線碼（設定 → 同步 → 有連線碼？），或自己部署',act:'前往',fn:"focusSetting('cloudPanel')"},
+  {done:ready,text:'完成持股建議設定（安全金、風格）',act:'開始',fn:"setTab('market');if(typeof setMarketView==='function')setMarketView('temp');startRebalSetup(1)",wait:!market}];
+}
+function startListHtml(compact){
+ const items=startItems(),left=items.filter(i=>!i.done).length;
+ return `<div class="start-list${compact?' is-compact':''}" role="region" aria-label="開始使用"><div class="start-list-head"><b>開始使用：還有 ${left} 步</b><button class="text-btn" type="button" onclick="hideStartList()">隱藏</button></div><ol>${items.map(i=>`<li class="${i.done?'is-done':''}"><span class="start-mark" aria-hidden="true">${i.done?'✓':''}</span><span class="start-text">${i.text}${i.note&&!i.done?`<small>${i.note}</small>`:''}</span>${i.done?'<small class="muted">完成</small>':i.wait?'<small class="muted">先連上市場資料</small>':`<button class="btn" type="button" onclick="${i.fn}">${i.act}</button>`}</li>`).join('')}</ol></div>`;
+}
+function startListVisible(){
+ return guideEnabled()&&!guideState.startHidden&&typeof isLive==='function'&&isLive()&&!globalThis.demoMode&&startItems().some(i=>!i.done);
+}
+function renderStartList(){
+ const on=startListVisible();
+ for(const [id,before,compact] of [['startListHold','#kpis',false],['startListSettings','#page-settings .settings-tabs',true]]){
+  let el=document.getElementById(id);const anchor=document.querySelector(before);if(!anchor)continue;
+  if(!el){el=document.createElement('div');el.id=id;anchor.parentNode.insertBefore(el,anchor);}
+  el.hidden=!on;el.innerHTML=on?startListHtml(compact):'';
+ }
+}
+function hideStartList(){guideState.startHidden=true;writeGuide();renderStartList();}
 /* ---------- Settings: 說明 ---------- */
 function renderGuideSettings(){
  const box=document.getElementById('guideSettingsBody');if(!box)return;
@@ -104,10 +160,13 @@ function renderGuideSettings(){
 }
 function setGuideEnabled(on){guideState.enabled=!!on;writeGuide();const st=document.getElementById('guideSettingsStatus');if(st)st.textContent=on?'已開啟新手提示。':'已關閉新手提示。';if(!on)document.querySelectorAll('.page-tip').forEach(el=>el.remove());}
 function replayTour(){guideState.enabled=true;writeGuide();renderGuideSettings();startTour();}
-function resetPageTips(){guideState.tips={};guideState.enabled=true;writeGuide();renderGuideSettings();const st=document.getElementById('guideSettingsStatus');if(st)st.textContent='已重設，各分頁的小提示會再出現一次。';}
+function resetPageTips(){guideState.tips={};guideState.enabled=true;guideState.startHidden=false;writeGuide();renderGuideSettings();const st=document.getElementById('guideSettingsStatus');if(st)st.textContent='已重設，各分頁的小提示會再出現一次。';}
 const setTabBeforeGuide=setTab;
-setTab=function(t){const r=setTabBeforeGuide.apply(this,arguments);showPageTip(t);if(t==='settings')renderGuideSettings();return r;};
+setTab=function(t){const r=setTabBeforeGuide.apply(this,arguments);showPageTip(t);if(t==='settings')renderGuideSettings();renderStartList();return r;};
+if(typeof renderTable==='function'){const renderTableBeforeStartList=renderTable;renderTable=function(){const r=renderTableBeforeStartList.apply(this,arguments);renderStartList();return r;};}
 renderGuideSettings();
 // Auto start only on a fresh device, after the page settles.
-if(guideFresh&&guideEnabled()&&!data.length&&!guideLinked()&&!globalThis.connectFromLink)setTimeout(()=>{if((!data.length||globalThis.demoMode)&&!guideLinked())startTour();},400);
+// 2026-12-10 第 3 批: a fresh device first chooses how to start (welcome) instead of the demo tour.
+if(guideFresh&&guideEnabled()&&!data.length&&!guideLinked()&&!globalThis.connectFromLink)setTimeout(()=>{if(!data.length&&!globalThis.demoMode&&!guideLinked())showWelcome();},400);
 else if(typeof tab!=='undefined')showPageTip(tab);
+renderStartList();
