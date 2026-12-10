@@ -284,3 +284,21 @@ test('第 2 批: hysteresis, hot action, monthly pacing, migration (2026-12-10)'
  for(const bad of [{hotAction:'sell'},{pace:{cold:0,neutral:12}},{pace:{cold:6}}])assert.throws(()=>M.validate({...d,rebalance:{...d.rebalance,...bad}}));
  assert.throws(()=>M.validate({...d,showRisk:'yes'}));
 });
+test('第 4 批 可信度：stepBounds, trustLevel, adviceUpsert, adviceDiff (2026-12-10)',()=>{
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} ≈ ${b}`);
+ const steps=[{max:30,equity:[90,100]},{max:70,equity:[85,95]},{max:100,equity:[80,90]}];
+ assert.deepEqual(M.stepBounds(0,steps),{down:null,up:32});assert.deepEqual(M.stepBounds(1,steps),{down:28,up:72});assert.deepEqual(M.stepBounds(2,steps),{down:68,up:null});
+ assert.equal(M.stepBounds(5,steps),null);
+ assert.equal(M.trustLevel({missing:1,age:0}),'low');assert.equal(M.trustLevel({age:6}),'low');assert.equal(M.trustLevel({age:null}),'low');
+ assert.equal(M.trustLevel({age:1,fixed:0,mae:1.5}),'high');assert.equal(M.trustLevel({age:1,fixed:2,mae:1.5}),'mid');
+ assert.equal(M.trustLevel({age:1,fixed:0,mae:4}),'mid');assert.equal(M.trustLevel({age:1,mae:4.1}),'low');assert.equal(M.trustLevel({age:0,fixed:3}),'mid');
+ let log=M.adviceUpsert([],{d:'2026-12-09',t:50,lo:85,hi:95,cur:80,act:'add',kind:'monthly',amt:30000});
+ log=M.adviceUpsert(log,{d:'2026-12-10',t:47,lo:85,hi:95,cur:79,act:'add',kind:'monthly',amt:32000});
+ log=M.adviceUpsert(log,{d:'2026-12-10',t:46.5,lo:85,hi:95,cur:79,act:'add',kind:'monthly',amt:33000});
+ assert.deepEqual(log.map(x=>x.d),['2026-12-09','2026-12-10'],'one entry per day, the last write wins');
+ assert.equal(M.adviceUpsert(Array.from({length:130},(_,i)=>({d:`2026-${String(1+Math.floor(i/28)).padStart(2,'0')}-${String(1+i%28).padStart(2,'0')}`})),{d:'2026-12-31'}).length,120);
+ const d=M.adviceDiff(log[0],log[1]);
+ assert.equal(d.date,'2026-12-09');near(d.dt,-3.5);assert.equal(d.bandSame,true);assert.equal(d.actSame,true);assert.equal(d.damt,3000);near(d.dcur,-1);
+ assert.equal(M.adviceDiff(log[0],{...log[1],kind:'add'}).damt,null,'different kinds of amount are not compared');
+ assert.equal(M.adviceDiff(null,log[1]),null);
+});

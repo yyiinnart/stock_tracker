@@ -1,4 +1,4 @@
-/* 台股溫度（逆向工程版 v1）: pure calculations shared by the page and node tests.
+/* 台股溫度（逆向工程版 v1；2026-12-10 位階、量能改新公式）: pure calculations shared by the page and node tests.
    持股% = 100 − 五項溫度平均 ÷ 2. No tickers here: the index and VIX series come from the user's own
    market settings, and market amounts from the TWSE FMTQIK monthly report (元). */
 (function(root){
@@ -10,13 +10,19 @@
  const num=v=>typeof v==='number'&&Number.isFinite(v);
  const clamp=v=>Math.max(0,Math.min(100,v));
  const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
- // Fixed readings default to the app's readings of 2026-12-09 14:05 (散戶 30.8、外資 51.1、社交 23.8).
- // 外資／散戶 use the risk temperature's foreign-flow and margin percentiles (0–100) once a, b are fitted: a + b × 原始值.
- function defaultParams(){return {posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1,retailA:null,retailB:null,foreignA:null,foreignB:null};}
+ /* ===== 公式參數（擁有者在這裡更新；2026-12-10 起畫面上不能調） =====
+    位階 = posA + posB × z，z =（今日收盤 − 近 posDays 日收盤平均）÷ 近 posDays 日收盤母體標準差（含今日）。
+    量能 = volK ×（當日成交金額 ÷ 前 volDays 個交易日平均，不含當日）+ volC。兩項都限制在 0–100。
+    社交 = socialA − socialB × VIX（兩個都有值時），否則用 socialFixed。
+    散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值。 */
+ const MODEL={posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialA:null,socialB:null,socialFixed:46,retail:36,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null};
+ // 回測準確度（擁有者私下回測後更新）：持股% 的平均絕對誤差。inSample＝公式就是用這幾筆擬合的，實際誤差可能較大。
+ const ACCURACY={version:'2026-12-10',n:4,holdingMae:1.8,holdingMax:2.6,bias:-0.6,inSample:true};
+ function defaultParams(){return {...MODEL};}
  function defaults(){return {version:1,params:defaultParams(),log:[]};}
  // [min, max, integer?, nullable?]
- const PARAM_RULES={posDays:[2,250,true],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
- const PARAM_NAMES={posDays:'位階天數',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
+ const PARAM_RULES={posDays:[2,250,true],posA:[-1000,1000],posB:[-1000,1000],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
+ const PARAM_NAMES={posDays:'位階天數',posA:'位階常數 a',posB:'位階係數 b',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
  function validateParams(p){
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('台股溫度參數格式不正確');
   for(const [k,[lo,hi,int,nullable]] of Object.entries(PARAM_RULES)){
@@ -47,7 +53,13 @@
  }
  function normalize(v){
   if(v==null||typeof v!=='object'||Array.isArray(v))return defaults();
-  const out={version:1,params:{...defaultParams(),...(v.params&&typeof v.params==='object'?v.params:{})},log:Array.isArray(v.log)?JSON.parse(JSON.stringify(v.log)):[]};
+  const saved=v.params&&typeof v.params==='object'?{...v.params}:{};
+  // Saved before the 2026-12-10 formulas (no posA): untouched old defaults move to the new ones; tuned values stay.
+  if(v.params&&typeof v.params==='object'&&!('posA' in saved)){
+   if(saved.posDays===14)saved.posDays=13;
+   if(saved.volK===76&&saved.volC===-3.5){saved.volK=107.6;saved.volC=-31.0;}
+  }
+  const out={version:1,params:{...defaultParams(),...saved},log:Array.isArray(v.log)?JSON.parse(JSON.stringify(v.log)):[]};
   validate(out);return out;
  }
  /* ---------- series ---------- */
@@ -116,25 +128,27 @@
   const date=o.date&&DATE_RE.test(o.date)?o.date:latest;
   const inputs={},src={},temps={},missing=[];
   const pick=(key,auto)=>{if(num(oi[key])){src[key]='manual';return oi[key];}src[key]=auto==null?null:'data';return auto;};
-  // 位階: today's close within the last posDays closes (today included).
+  // 位階: z of today's close against the last posDays closes (today included, population standard deviation).
   if(date){
    const prev=lastBefore(index,date,p.posDays-1);
    inputs.close=pick('close',onDate(index,date));
-   const enough=prev.length>=p.posDays-1;
-   inputs.hi=pick('hi',enough&&num(inputs.close)?Math.max(inputs.close,...prev):null);
-   inputs.lo=pick('lo',enough&&num(inputs.close)?Math.min(inputs.close,...prev):null);
+   const win=prev.length>=p.posDays-1&&num(inputs.close)?[...prev,inputs.close]:null;
+   const mean=win?win.reduce((a,b)=>a+b,0)/win.length:null;
+   inputs.mean=pick('mean',mean);
+   inputs.sd=pick('sd',win?Math.sqrt(win.reduce((a,b)=>a+(b-mean)**2,0)/win.length):null);
    inputs.posCount=prev.length+(num(inputs.close)?1:0);
-   const prevA=lastBefore(amount,date,p.volDays-1);
+   // 量能: today's amount against the average of the volDays trading days before it (today not included).
+   const prevA=lastBefore(amount,date,p.volDays);
    inputs.amount=pick('amount',onDate(amount,date));
-   inputs.avg=pick('avg',prevA.length>=p.volDays-1&&num(inputs.amount)?(prevA.reduce((a,b)=>a+b,0)+inputs.amount)/p.volDays:null);
+   inputs.avg=pick('avg',prevA.length>=p.volDays?prevA.reduce((a,b)=>a+b,0)/p.volDays:null);
    // US day D closes at 05:00 Taiwan time on D+1, so a Taiwan date D uses the last US close before D.
    const v=vixRows.filter(r=>r[0]<date).at(-1);
    inputs.vix=pick('vix',v?v[1]:null);inputs.vixDate=src.vix==='data'?v[0]:null;
   }
   const set=(k,value,source,note)=>{temps[k]=num(value)?{value:clamp(value),source,...(note?{note}:{})}:null;};
-  if(num(inputs.close)&&num(inputs.hi)&&num(inputs.lo)){
-   const span=inputs.hi-inputs.lo;
-   set('position',span>0?(inputs.close-inputs.lo)/span*100:50,'data');
+  if(num(inputs.close)&&num(inputs.mean)&&num(inputs.sd)&&inputs.sd>=0){
+   inputs.z=inputs.sd>0?(inputs.close-inputs.mean)/inputs.sd:0;
+   set('position',p.posA+p.posB*inputs.z,'data');
   }else set('position',null);
   if(num(inputs.amount)&&num(inputs.avg)&&inputs.avg>0){inputs.ratio=inputs.amount/inputs.avg;set('volume',p.volK*inputs.ratio+p.volC,'data');}
   else set('volume',null);
@@ -160,10 +174,21 @@
  function makeRecord({at,date,app,result,note}){
   const tool=Object.fromEntries(KEYS.map(k=>[k,r2(result&&result.values[k])]));tool.holding=r2(result&&result.holding);
   const i=result&&result.inputs||{},inputs={};
-  for(const k of ['close','hi','lo','amount','avg','vix','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
+  for(const k of ['close','mean','sd','amount','avg','vix','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
   const out={at:String(at),...(date?{date}:{}),app:Object.fromEntries(VALUE_KEYS.map(k=>[k,Number(app[k])])),tool,inputs};
   if(note)out.note=String(note).slice(0,60);
   validateRecord(out);return out;
+ }
+ // One pasted line → {at, app}: "12/10 14:05 29.0/53.4/28.1/21.1/35.7 → 83.3" (散戶/外資/位階/社交/量能 → 持股).
+ // The year may be given (2026-12-10); without it a month later than now means last year.
+ function parseQuick(text,now=new Date()){
+  const m=String(text||'').trim().match(/^(?:(\d{4})[-/.])?(\d{1,2})[-/.](\d{1,2})[ T　]+(\d{1,2})[:：](\d{2})\s*(.*)$/);
+  if(!m)return null;
+  const nums=(m[6].match(/\d+(?:\.\d+)?/g)||[]).map(Number);
+  const mo=+m[2],d=+m[3],h=+m[4],mi=+m[5];
+  if(nums.length!==VALUE_KEYS.length||nums.some(v=>v>100)||mo<1||mo>12||d<1||d>31||h>23||mi>59)return null;
+  const y=m[1]?+m[1]:now.getFullYear()-(mo>now.getMonth()+1?1:0),z=n=>String(n).padStart(2,'0');
+  return {at:`${y}-${z(mo)}-${z(d)}T${z(h)}:${z(mi)}`,app:Object.fromEntries(VALUE_KEYS.map((k,i)=>[k,nums[i]]))};
  }
  // tool − app, per item and for 持股%.
  function errors(r){return Object.fromEntries(VALUE_KEYS.map(k=>[k,num(r.tool&&r.tool[k])&&num(r.app&&r.app[k])?r.tool[k]-r.app[k]:null]));}
@@ -195,6 +220,6 @@
  // Smoothed temperature for rebalancing: mean of the daily five-item averages that exist.
  function smooth(temps){const v=(temps||[]).filter(num);return v.length?{value:v.reduce((a,b)=>a+b,0)/v.length,n:v.length}:null;}
  const tempOf=holding=>num(holding)?(100-holding)*2:null;
- root.AllocCore={KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
+ root.AllocCore={ACCURACY,KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
  if(typeof module!=='undefined')module.exports=root.AllocCore;
 })(globalThis);

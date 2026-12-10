@@ -67,7 +67,8 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.match(await card.locator('.rebal-runway').innerText(),/現金可支應約 30 個月生活費/);
   assert.equal(await card.getByRole('button',{name:'建成定期定額'}).count(),0,'no DCA push without a fixed income');
   // Guard: no cash account checked.
-  await card.locator('.rebal-details > summary').click();await card.locator('.temp-cash-list > summary').click();await card.locator('.temp-cash input').uncheck();
+  await card.locator('.rebal-details > summary').click();await card.locator('.rebal-tabs').getByRole('tab',{name:/^現金帳戶/}).click();   // 2026-12-10 版面整理: 細節 tabs
+ await card.locator('.temp-cash input').uncheck();
   assert.match(await card.innerText(),/沒有勾選任何現金帳戶/);
   assert.deepEqual(errors,[]);await context.close();}
  console.log('onboarding browser checks passed');

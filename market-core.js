@@ -393,6 +393,29 @@
   const limited=extra>avail;if(limited)extra=avail;
   return {dcaMonths,covered:false,extraTotal:extra,extraMonthly:extra/months,limited,gap:need};
  }
+ /* ---------- 2026-12-10 第 4 批：可信度 ---------- */
+ // Temperatures where the 長期投入 step changes (with the hysteresis gap): at or below `down`, or above `up`.
+ function stepBounds(index,steps,gap=2){
+  if(!Array.isArray(steps)||!steps[index])return null;
+  return {down:index>0?steps[index-1].max-gap:null,up:index<steps.length-1?steps[index].max+gap:null};
+ }
+ // 可信度：高＝有校準且平均誤差 ≤2、沒有固定值；中＝誤差 ≤4 或還沒校準；低＝缺項、資料超過 5 天、或誤差 >4.
+ function trustLevel({missing=0,age=0,fixed=0,mae=null}={}){
+  if(missing>0||!num(age)||age>5)return 'low';
+  if(num(mae))return mae<=2&&fixed===0?'high':mae<=4?'mid':'low';
+  return 'mid';
+ }
+ // Daily advice log kept on this device: [{d,t,lo,hi,cur,act,kind,amt}], one entry per day, oldest first.
+ function adviceUpsert(log,e,max=120){
+  const l=(Array.isArray(log)?log:[]).filter(x=>x&&typeof x.d==='string'&&x.d!==e.d);
+  l.push(e);l.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);return l.slice(-max);
+ }
+ function adviceDiff(prev,cur){
+  if(!prev||!cur)return null;
+  const damt=prev.kind&&prev.kind===cur.kind&&num(prev.amt)&&num(cur.amt)?cur.amt-prev.amt:null;
+  return {date:prev.d,dt:num(prev.t)&&num(cur.t)?cur.t-prev.t:null,bandSame:prev.lo===cur.lo&&prev.hi===cur.hi,band:[prev.lo,prev.hi],
+   actSame:prev.act===cur.act,prevAct:prev.act,damt,dcur:num(prev.cur)&&num(cur.cur)?cur.cur-prev.cur:null};
+ }
  /* ---------- Portfolio split and page-level temperature ---------- */
  const NON_STOCK=['現金','貸款'];
  const rowValue=r=>Math.round((Number(r.shares)||0)*(Number(r.fx)||1)*(Number(r.price)||0));
@@ -446,7 +469,7 @@
   return {value,parts,missing,level:{index:i,name:US_TEMP_NAMES[i]},short:!!parts.vix?.short};
  }
  root.MarketCore={heatmap,usTemperature,US_GROUP,defaults,validate,normalize,watchlist,signature,metrics,band,labels,marketOf,staleDays,isStale,validateCache,BAND_NAMES,MIN_HISTORY,
-  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,stepWithHysteresis,pacePlan,INCOMES,INCOME_DEFAULTS,monthlyNetOutflow,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
+  defaultTemperature,validateTemperature,rebalanceBand,rebalanceReady,stepWithHysteresis,pacePlan,stepBounds,trustLevel,adviceUpsert,adviceDiff,INCOMES,INCOME_DEFAULTS,monthlyNetOutflow,REBAL_STYLES,percentileRank,trailingPercentile,rollingSum,changeRate,ratioToAverage,cleanSeries,subscores,temperature,tempStep,rebalance,TEMP_KEYS,TEMP_NAMES,STEP_MODES,portfolioSplit,marketTemperature,
   EXTRA_GROUP,INDEX_GROUP,validateWatch,groupOf,isHidden,groupOrder,addWatch,removeWatch,renameWatch,setItemGroup,setItemHidden,renameGroup,deleteGroup,addGroup,moveGroup};
  if(typeof module!=='undefined')module.exports=root.MarketCore;
 })(globalThis);

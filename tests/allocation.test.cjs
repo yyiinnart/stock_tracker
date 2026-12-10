@@ -6,8 +6,9 @@ const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} ≈ ${b}`);
 
 test('defaults validate, carry the agreed parameters and no codes',()=>{
  const d=A.defaults();A.validate(d);
- assert.deepEqual(d.params,{posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1,retailA:null,retailB:null,foreignA:null,foreignB:null});
+ assert.deepEqual(d.params,{posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialA:null,socialB:null,socialFixed:46,retail:36,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null},'2026-12-10: fixed values from the owner\'s back-test');
  assert.deepEqual(d.log,[]);
+ assert.equal(A.ACCURACY.n,4);assert.equal(A.ACCURACY.holdingMae,1.8);assert.equal(A.ACCURACY.inSample,true);
  assert.doesNotThrow(()=>A.validate(undefined));
 });
 test('holding = 100 − mean ÷ 2, bands follow the formula edges',()=>{
@@ -18,39 +19,42 @@ test('holding = 100 − mean ÷ 2, bands follow the formula edges',()=>{
  assert.deepEqual(A.band(85).equity,[85,100]);assert.deepEqual(A.band(84.9).equity,[70,85]);
  assert.deepEqual(A.band(70).equity,[70,85]);assert.deepEqual(A.band(65).equity,[60,70]);assert.deepEqual(A.band(50).equity,[50,60]);
 });
-test('position uses the last N closes including today; volume uses N-day average including today',()=>{
+test('position: posA + posB × z over the last 13 closes (population SD, today included); volume: today ÷ the 20 days before (2026-12-10)',()=>{
  const closes=[10,12,11,15,14,13,20,18,17,16,19,21,22,25,23];   // 15 days
  const amounts=Array.from({length:25},(_,i)=>100+i);
  const r=A.compute({index:series(closes),amount:series(amounts).slice(-25)});
  // index dates end at day 14, amount dates at day 24 → latest date is day 24 with no close.
  assert.equal(r.date,day(24));assert.equal(r.temps.position,null);assert.ok(r.missing.includes('position'));
  const r2=A.compute({index:series(closes),amount:series(amounts),date:day(14)});
- const w=closes.slice(-14),hi=Math.max(...w),lo=Math.min(...w);
- near(r2.temps.position.value,(23-lo)/(hi-lo)*100);
- assert.equal(r2.inputs.hi,25);assert.equal(r2.inputs.lo,11);
- assert.equal(r2.temps.volume,null,'only 15 amount days before day 15 → not enough for 20');
+ const w=closes.slice(-13),mean=w.reduce((a,b)=>a+b,0)/13,sd=Math.sqrt(w.reduce((a,b)=>a+(b-mean)**2,0)/13);
+ near(r2.inputs.mean,mean);near(r2.inputs.sd,sd);near(r2.inputs.z,(23-mean)/sd);
+ near(r2.temps.position.value,Math.max(0,Math.min(100,55.7+29.4*(23-mean)/sd)));
+ assert.equal(r2.temps.volume,null,'only 14 amount days before day 14 → not enough for 20');
  const r3=A.compute({index:series(closes),amount:series(amounts),date:day(24),overrides:{inputs:{close:24}}});
- assert.equal(r3.sources.close,'manual');assert.ok(r3.temps.position,'manual close on a day without index data still uses the 13 days before');
- const avg=amounts.slice(5,25).reduce((a,b)=>a+b,0)/20;
- near(r3.temps.volume.value,Math.max(0,Math.min(100,76*124/avg-3.5)));
+ assert.equal(r3.sources.close,'manual');assert.ok(r3.temps.position,'manual close on a day without index data still uses the 12 days before');
+ const avg=amounts.slice(4,24).reduce((a,b)=>a+b,0)/20;   // the 20 days before day 24, today not included
+ near(r3.inputs.avg,avg);near(r3.temps.volume.value,Math.max(0,Math.min(100,107.6*124/avg-31)));
+ const r4=A.compute({amount:series(amounts.slice(0,20)),date:day(19)});assert.equal(r4.temps.volume,null,'19 days before day 19 → not enough');
+ const r5=A.compute({amount:series(amounts.slice(0,21)),date:day(20)});near(r5.inputs.avg,amounts.slice(0,20).reduce((a,b)=>a+b,0)/20);
 });
-test('position: flat range is 50, parameters are adjustable, results clamp to 0–100',()=>{
- const flat=A.compute({index:series(Array(14).fill(10)),date:day(13)});
- assert.equal(flat.temps.position.value,50);
- const short=A.compute({index:series([1,2,3,4,5]),date:day(4),params:{posDays:5}});
- assert.equal(short.temps.position.value,100);
+test('position: flat window is posA (z = 0), parameters are adjustable, results clamp to 0–100',()=>{
+ const flat=A.compute({index:series(Array(13).fill(10)),date:day(12)});
+ near(flat.temps.position.value,55.7);
+ const short=A.compute({index:series([1,2,3,4,5]),date:day(4),params:{posDays:5,posA:50,posB:10}});
+ near(short.temps.position.value,50+10*(5-3)/Math.sqrt(2));
  const notEnough=A.compute({index:series([1,2,3,4,5]),date:day(4)});
  assert.equal(notEnough.temps.position,null);
- const hot=A.compute({amount:series([...Array(19).fill(100),500]),date:day(19)});
+ assert.equal(A.compute({index:series([...Array(12).fill(10),20]),date:day(12)}).temps.position.value,100,'clamped');
+ const hot=A.compute({amount:series([...Array(20).fill(100),500]),date:day(20)});
  assert.equal(hot.temps.volume.value,100);
- const cold=A.compute({amount:series([...Array(19).fill(100),1]),date:day(19)});
+ const cold=A.compute({amount:series([...Array(20).fill(100),1]),date:day(20)});
  assert.equal(cold.temps.volume.value,0);
- const k=A.compute({amount:series(Array(5).fill(100)),date:day(4),params:{volDays:5,volK:50,volC:10}});
+ const k=A.compute({amount:series(Array(6).fill(100)),date:day(5),params:{volDays:5,volK:50,volC:10}});
  near(k.temps.volume.value,60);
 });
 test('social: fixed until calibrated, then a − b × VIX (last US close before the Taiwan date)',()=>{
  const vix=[[day(0),20],[day(2),25],[day(5),30]];
- assert.deepEqual(A.compute({vix,date:day(3)}).temps.social,{value:23.8,source:'fixed'});
+ assert.deepEqual(A.compute({vix,date:day(3)}).temps.social,{value:46,source:'fixed'});
  const c=A.compute({vix,date:day(3),params:{socialA:100,socialB:3}});
  near(c.temps.social.value,25);assert.equal(c.inputs.vix,25);assert.equal(c.inputs.vixDate,day(2));assert.equal(c.temps.social.source,'vix');
  assert.equal(A.compute({vix,date:day(3),params:{socialA:10,socialB:3}}).temps.social.value,0);
@@ -64,8 +68,8 @@ test('temperature overrides win and every key reports its source',()=>{
  const r=A.compute({date:day(0),overrides:{temps:{position:47.6,volume:120}}});
  assert.deepEqual(r.temps.position,{value:47.6,source:'manual'});
  assert.equal(r.temps.volume.value,100);
- assert.equal(r.temps.retail.source,'fixed');assert.equal(r.temps.foreign.value,51.1);
- near(r.holding,100-(30.8+51.1+47.6+23.8+100)/5/2);
+ assert.equal(r.temps.retail.source,'fixed');assert.equal(r.temps.foreign.value,38);
+ near(r.holding,100-(36+38+47.6+46+100)/5/2);
 });
 test('parseFmtqik reads one or two pasted months, ROC dates and comma numbers',()=>{
  const mk=(m,rows)=>JSON.stringify({stat:'OK',fields:['日期','成交股數','成交金額','成交筆數','發行量加權股價指數','漲跌點數'],data:rows.map(([d,a,x])=>[`115/${m}/${d}`,'1,000',a,'10',x,'0.00'])});
@@ -105,7 +109,12 @@ test('validate rejects bad parameters and records; normalize fills gaps',()=>{
  for(const bad of [{...d,version:2},{...d,params:{...d.params,posDays:1}},{...d,params:{...d.params,posDays:14.5}},{...d,params:{...d.params,socialA:100}},{...d,params:{...d.params,retail:101}},{...d,log:'x'},{...d,log:[{at:'t'}]},{...d,log:Array(201).fill(null)}])
   assert.throws(()=>A.validate(bad));
  const n=A.normalize({version:1,params:{retail:40},log:[]});
- assert.equal(n.params.retail,40);assert.equal(n.params.posDays,14);
+ assert.equal(n.params.retail,40);assert.equal(n.params.posDays,13);
+ // Saved before the 2026-12-10 formulas: untouched old defaults move to the new ones, tuned values stay.
+ const old=A.normalize({version:1,params:{posDays:14,volK:76,volC:-3.5,volDays:20,retail:40},log:[]});
+ assert.deepEqual([old.params.posDays,old.params.posA,old.params.posB,old.params.volK,old.params.volC],[13,55.7,29.4,107.6,-31]);
+ const tuned=A.normalize({version:1,params:{posDays:10,volK:80,volC:-5},log:[]});assert.deepEqual([tuned.params.posDays,tuned.params.volK,tuned.params.volC],[10,80,-5]);
+ const nowSaved=A.normalize({version:1,params:{...A.defaultParams(),posDays:14},log:[]});assert.equal(nowSaved.params.posDays,14,'new-format params are kept as saved');
  assert.deepEqual(A.normalize(null),A.defaults());
 });
 test('market settings carry alloc through defaults, validate and normalize',()=>{
@@ -140,8 +149,15 @@ test('fit works per item with its own sign; smoothing averages the days that exi
 test('settings saved by an older version (no 外資／散戶 a, b yet) still validate, sync and normalize',()=>{
  const old={version:1,params:{posDays:14,volK:76,volC:-3.5,volDays:20,socialA:null,socialB:null,socialFixed:23.8,retail:30.8,foreign:51.1},log:[]};
  assert.doesNotThrow(()=>A.validate(old));
- assert.deepEqual(A.normalize(old).params,A.defaultParams());
+ assert.deepEqual(A.normalize(old).params,{...A.defaultParams(),socialFixed:23.8,retail:30.8,foreign:51.1},'saved values are kept in the data (the page ignores them since 2026-12-10)');
  assert.doesNotThrow(()=>M.validate({...M.defaults(),alloc:old}),'market settings from the cloud copy');
  assert.throws(()=>A.validate({...old,params:{...old.params,retailA:5}}),/散戶 a、b/,'half a pair is still refused');
  assert.throws(()=>A.validate({...old,params:{...old.params,posDays:'x'}}),/位階天數/);
+});
+test('parseQuick: one pasted line → time and the six app readings (2026-12-10)',()=>{
+ const now=new Date(2026,11,10,15,0);
+ assert.deepEqual(A.parseQuick('12/10 14:05  29.0/53.4/28.1/21.1/35.7 → 83.3',now),{at:'2026-12-10T14:05',app:{retail:29,foreign:53.4,position:28.1,social:21.1,volume:35.7,holding:83.3}});
+ assert.equal(A.parseQuick('2025-12-31 09:30 1 2 3 4 5 6',now).at,'2025-12-31T09:30');
+ assert.equal(A.parseQuick('12/31 09:30 1/2/3/4/5 -> 6',new Date(2027,0,2)).at,'2026-12-31T09:30','a later month means last year');
+ for(const bad of ['','12/10 29/53/28/21/35 → 83','12/10 14:05 1/2/3/4 → 5','12/10 14:05 1/2/3/4/5/6 → 7','12/10 14:05 101/2/3/4/5 → 6','13/10 14:05 1/2/3/4/5 → 6'])assert.equal(A.parseQuick(bad,now),null,bad);
 });

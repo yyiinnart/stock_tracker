@@ -1,11 +1,11 @@
 /* 台股溫度 (details in the market overview card + settings block), 2026-12-09.
-   Parameters and the calibration log live in market.alloc, so they follow local save, JSON backup and sync.
+   The formula lives in allocation-core.js (MODEL, ACCURACY); saved market.alloc params/log from older versions stay in the data unused.
    Pasted TWSE data, the chosen date and manual overrides stay in this browser only. */
 const ALLOC_LOCAL_KEY='portfolio_alloc_local';
 const ALLOC_SOURCE={data:'資料',manual:'手動',fixed:'固定',vix:'VIX'};
-const ALLOC_INPUTS=[['close','加權指數收盤',1],['hi','區間最高收盤',1],['lo','區間最低收盤',1],['amount','當日成交金額（億）',1e8],['avg','均量成交金額（億）',1e8],['vix','VIX',1]];
-let allocLocal=readAllocLocal(),allocHelpOpen=false,allocMessage='',allocFit=null;
-const allocOpen={data:false,calib:false};
+const ALLOC_INPUTS=[['close','加權指數收盤',1],['mean','近期收盤平均',1],['sd','近期收盤標準差',1],['amount','當日成交金額（億）',1e8],['avg','均量成交金額（億）',1e8],['vix','VIX',1]];
+let allocLocal=readAllocLocal(),allocHelpOpen=false,allocMessage='';
+const allocOpen={data:false};
 function readAllocLocal(){
  try{const o=JSON.parse(localStorage.getItem(ALLOC_LOCAL_KEY)||'null');
   if(o&&typeof o==='object')return {paste:o.paste&&Array.isArray(o.paste.rows)?o.paste:null,date:typeof o.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(o.date)?o.date:null,ov:o.ov&&typeof o.ov==='object'&&!Array.isArray(o.ov)?o.ov:{}};
@@ -39,10 +39,10 @@ function allocRawAt(date){
 }
 function allocComputeAt(date,series=allocSeries()){
  const ov=date&&allocLocal.ov[date];
- return AllocCore.compute({...series,params:allocSettings().params,date,raw:allocRawAt(date),...(ov?{overrides:ov}:{})});
+ return AllocCore.compute({...series,params:AllocCore.defaultParams(),date,raw:allocRawAt(date),...(ov?{overrides:ov}:{})});
 }
 function allocResult(){
- const series=allocSeries(),base=AllocCore.compute({...series,params:allocSettings().params,date:allocLocal.date});
+ const series=allocSeries(),base=AllocCore.compute({...series,params:AllocCore.defaultParams(),date:allocLocal.date});
  return base.date?allocComputeAt(base.date,series):base;
 }
 // Rebalancing looks at the average temperature of the last smoothDays trading days (up to the computed date).
@@ -55,6 +55,20 @@ function allocSmoothed(){
  const sm=AllocCore.smooth(days.map(x=>x.temp));
  return sm?{...sm,want,days,date:r.date}:null;
 }
+// 2026-12-10 第 4 批：how much to trust today's 台股溫度 — data date, fixed items, back-tested error (AllocCore.ACCURACY).
+function allocTrust(){
+ const r=allocResult(),acc=AllocCore.ACCURACY||{};
+ const fixed=AllocCore.KEYS.filter(k=>r.temps[k]&&r.temps[k].source==='fixed').length;
+ const today=typeof localISODate==='function'?localISODate():new Date().toISOString().slice(0,10);
+ const age=r.date?Math.round((Date.parse(today)-Date.parse(r.date))/864e5):null;
+ const mae=allocNum(acc.holdingMae)?acc.holdingMae:null;
+ return {date:r.date,age,fixed,missing:r.missing.length,n:acc.n||0,mae,inSample:!!acc.inSample,version:acc.version||'',level:MarketCore.trustLevel({missing:r.missing.length,age,fixed,mae})};
+}
+// One line about the formula and its back-tested accuracy (settings and the 台股溫度 details).
+function allocModelNote(){
+ const a=AllocCore.ACCURACY||{};
+ return allocNum(a.holdingMae)?`公式版本 ${allocMD(a.version)}・回測 ${a.n} 筆，換算持股平均差 ${a.holdingMae.toFixed(1)} 個百分點${a.inSample?'（樣本內，實際可能較大）':''}`:`公式版本 ${allocMD(a.version)}・還沒有回測資料`;
+}
 // Smoothed 台股溫度 for the last n trading days (oldest → newest, last = today's value); feeds the 長期投入 hysteresis (2026-12-10).
 function allocSmoothedHistory(n=20){
  const r=allocResult();if(!r.date)return [];
@@ -63,12 +77,6 @@ function allocSmoothedHistory(n=20){
  const temps=[...before,r.date].map(d=>AllocCore.tempOf(d===r.date?r.holding:allocComputeAt(d,series).holding));
  const out=[];for(let i=0;i<temps.length;i++){if(i<want-1&&temps.length>=want)continue;const sm=AllocCore.smooth(temps.slice(Math.max(0,i-want+1),i+1));if(sm)out.push(sm.value);}
  return out;
-}
-function allocSaveSettings(mutate,note){
- const next=JSON.parse(JSON.stringify(marketSettings));next.alloc=JSON.parse(JSON.stringify(allocSettings()));
- mutate(next.alloc);
- MarketCore.validate(next);marketSettings=next;save();
- if(note!==undefined)allocMessage=note;
 }
 /* ---------- gauges ---------- */
 function allocRingSvg(holding){
@@ -85,48 +93,49 @@ function allocGaugeSvg(v){
 }
 function allocGaugesHtml(r){
  return `<div class="alloc-gauges">${AllocCore.KEYS.map(k=>{const t=r.temps[k];
-  return `<button type="button" class="alloc-gauge${t?'':' is-missing'}" data-key="${k}" onclick="allocFocusOverride('${k}')" aria-label="${AllocCore.NAMES[k]} ${t?t.value.toFixed(1):'無資料'}，按一下手動修改">${allocGaugeSvg(t&&t.value)}<b>${t?t.value.toFixed(1):'—'}</b><span>${AllocCore.NAMES[k]}</span><small class="alloc-src is-${t?t.source:'none'}"${t?.note?` title="${safeText(t.note)}"`:''}>${t?ALLOC_SOURCE[t.source]+(t.note?'＊':''):'缺資料'}</small></button>`;}).join('')}</div>`;
+  return `<div class="alloc-gauge${t?'':' is-missing'}" data-key="${k}" role="img" aria-label="${AllocCore.NAMES[k]} ${t?t.value.toFixed(1):'無資料'}">${allocGaugeSvg(t&&t.value)}<b>${t?t.value.toFixed(1):'—'}</b><span>${AllocCore.NAMES[k]}</span><small class="alloc-src is-${t?t.source:'none'}"${t?.note?` title="${safeText(t.note)}"`:''}>${t?ALLOC_SOURCE[t.source]+(t.note?'＊':''):'缺資料'}</small></div>`;}).join('')}</div>`;
 }
 /* ---------- card ---------- */
 function allocHelpHtml(p){
  // 2026-12-10 第 1 批：plain words first (shared with the glossary), the formulas under 「進階：怎麼算」.
  const g=typeof GLOSSARY!=='undefined'?GLOSSARY:{};
  const line=k=>g[k]?`<li><b>${g[k].term.replace(/（.*）/,'')}</b>：${g[k].short}</li>`:'';
- return `<div class="muted alloc-help" id="allocHelp" ${allocHelpOpen?'':'hidden'}><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：加權指數今日收盤在近 ${p.posDays} 個交易日（含今日）收盤高低之間的位置。量能：${p.volK} ×（當日成交金額 ÷ 近 ${p.volDays} 日平均，含今日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'尚未校準，用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'尚未校準，用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'尚未校準，用固定值'}（百分位來自風控溫度的資料）。持股建議看的是近幾日的平均溫度，在設定頁調整。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（校準紀錄會顯示平均誤差）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div>`;
+ return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="disclosure-row"><span>這怎麼算</span></summary><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：${p.posA} ＋ ${p.posB} × z，z ＝（今日收盤 − 近 ${p.posDays} 日收盤平均）÷ 近 ${p.posDays} 日收盤標準差（母體，含今日）。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。兩項都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'用固定值'}（百分位來自風控溫度的資料）。持股建議看的是近幾日的平均溫度，在設定頁調整。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div></details>`;
 }
 // The 台股溫度 details shown inside the market overview card (2026-12-09 layout).
 function allocDetailHtml(){
- const r=allocResult(),p=r.params,alloc=allocSettings(),st=AllocCore.stats(alloc.log);
- const head=`<div class="ov-detail-head"><h3>五項溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${allocHelpOpen}" aria-controls="allocHelp" onclick="allocToggleHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h3></div>`;
+ const r=allocResult(),p=r.params,owner=!(typeof isMarketGuest==='function'&&isMarketGuest());
+ const head=`<div class="ov-detail-head"><h3>台股溫度・五項</h3></div>`;
  const notes=[];
- if(r.missing.length)notes.push('缺 '+r.missing.map(k=>AllocCore.NAMES[k]).join('、')+'：讀取市場資料，或在「計算資料」貼上證交所資料');
+ if(r.missing.length){const names=r.missing.map(k=>AllocCore.NAMES[k]).join('、');
+  notes.push(typeof isMarketGuest==='function'&&isMarketGuest()?`${names}暫時沒有資料：分享者的市場服務還在補，通常 1–2 天內會好，不用另外做什麼`
+   :`${names}暫時算不出來：大盤歷史還不夠（位階要 ${p.posDays} 天、量能要 ${p.volDays+1} 天）。先按「讀取最新資料」；還是不夠時，可在下方「進階：計算資料」貼上證交所資料`);}
  if(r.date&&r.latest&&r.date!==r.latest)notes.push(`使用指定日期 ${allocMD(r.date)}`);
  if(r.date&&allocLocal.ov[r.date])notes.push('含手動值');
  const avg=r.missing.length?null:AllocCore.KEYS.reduce((a,k)=>a+r.values[k],0)/5;
- return `<div class="alloc-detail" id="allocCard">${head}${allocHelpHtml(p)}
+ return `<div class="alloc-detail" id="allocCard">${head}
   <div class="alloc-main"><div class="alloc-dial">${allocRingSvg(r.holding)}<div class="alloc-dial-text"><small>溫度換算持股</small><b>${allocF1(r.holding)}<i>%</i></b><span>${avg==null?'資料不足':'溫度 '+allocF1(avg)+(typeof riskLevel==='function'?'・'+riskLevel(avg).name:'')}</span></div></div>
-   <div class="alloc-side"><dl class="alloc-facts"><div><dt>資料日期</dt><dd>${allocMD(r.date)}</dd></div><div><dt>校準紀錄</dt><dd>${st.n?`${st.n} 筆・平均誤差 ${allocF1(st.holdingMae)}`:'尚無'}</dd></div></dl>${allocGaugesHtml(r)}</div></div>
-  ${notes.length?`<p class="temp-notes">${notes.map(safeText).join('・')}</p>`:''}
+   <div class="alloc-side"><dl class="alloc-facts"><div><dt>資料日期</dt><dd>${allocMD(r.date)}</dd></div><div><dt>準確度</dt><dd>${allocNum(AllocCore.ACCURACY?.holdingMae)?`平均差約 ${AllocCore.ACCURACY.holdingMae.toFixed(1)}`:'尚無回測'}</dd></div></dl>${allocGaugesHtml(r)}</div></div>
+  ${notes.length?`<div class="ov-alert" role="note"><p class="temp-notes">${notes.map(safeText).join('・')}</p></div>`:''}
   ${allocMessage?`<p class="status-note alloc-message" role="status">${safeText(allocMessage)}</p>`:''}
-  ${allocDataHtml(r)}
-  ${allocCalibHtml(r,alloc,st)}
+  ${allocHelpHtml(p)}
+  ${owner?allocDataHtml(r):''}
  </div>`;
 }
-function allocToggleHelp(){allocHelpOpen=!allocHelpOpen;renderMarketPage();}
 function allocRerender(){const y=window.scrollY;renderMarketPage();window.scrollTo(0,y);}
 /* ---------- data and overrides ---------- */
 const allocMonthUrl=offset=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+offset);return `https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}01&response=json`;};
 function allocDataHtml(r){
  const ov=(r.date&&allocLocal.ov[r.date])||{inputs:{},temps:{}},i=r.inputs,p=r.params;
- const auto={close:i.close,hi:i.hi,lo:i.lo,amount:i.amount,avg:i.avg,vix:i.vix};
+ const auto={close:i.close,mean:i.mean,sd:i.sd,amount:i.amount,avg:i.avg,vix:i.vix};
  // Placeholders show the value from data, so an empty box means "use the data".
  const field=([k,label,unit])=>{const manual=ov.inputs?.[k],base=r.sources[k]==='manual'?null:auto[k];
   const ph=allocNum(base)?(unit>1?(base/unit).toFixed(1):(+base.toFixed(2)).toString()):'無資料';
-  return `<label>${label}${k==='hi'||k==='lo'?`（${p.posDays} 日）`:k==='avg'?`（${p.volDays} 日）`:''}<input id="allocIn_${k}" type="number" step="any" inputmode="decimal" placeholder="${ph}" value="${allocNum(manual)?(unit>1?manual/unit:manual):''}"></label>`;};
+  return `<label>${label}${k==='mean'||k==='sd'?`（${p.posDays} 日，含今日）`:k==='avg'?`（前 ${p.volDays} 日）`:''}<input id="allocIn_${k}" type="number" step="any" inputmode="decimal" placeholder="${ph}" value="${allocNum(manual)?(unit>1?manual/unit:manual):''}"></label>`;};
  const tempField=k=>`<label>${AllocCore.NAMES[k]}<input id="allocT_${k}" type="number" step="any" min="0" max="100" inputmode="decimal" placeholder="${allocF1(r.temps[k]?.value)}" value="${allocNum(ov.temps?.[k])?ov.temps[k]:''}"></label>`;
  const paste=allocLocal.paste;
  const vixNote=i.vixDate?`VIX 取 ${allocMD(i.vixDate)} 美股收盤`:r.sources.vix==='manual'?'VIX 為手動值':'沒有 VIX 資料（設定頁填 VIX 代號，或手動輸入）';
- return `<details class="alloc-details" id="allocData" ${allocOpen.data?'open':''} ontoggle="allocOpen.data=this.open"><summary>計算資料・${allocMD(r.date)}${r.date&&allocLocal.ov[r.date]?'・含手動值':''}</summary>
+ return `<details class="alloc-details" id="allocData" ${allocOpen.data?'open':''} ontoggle="allocOpen.data=this.open"><summary class="disclosure-row"><span>進階：計算資料</span><small>${allocMD(r.date)}${r.date&&allocLocal.ov[r.date]?'・含手動值':''}</small></summary>
   <div class="alloc-date"><label>計算日期<input id="allocDate" type="date" value="${allocLocal.date||''}" onchange="allocSetDate(this.value)"></label><span class="muted">空白＝最新資料日（${allocMD(r.latest)}）</span></div>
   <form class="alloc-form" onsubmit="event.preventDefault();allocApplyOverrides()">
    <fieldset><legend>市場數值<span class="muted">空白＝用資料</span></legend><div class="alloc-grid">${ALLOC_INPUTS.map(field).join('')}</div><p class="muted alloc-line">${safeText(vixNote)}${allocNum(i.ratio)?`・量比 ${i.ratio.toFixed(3)}`:''}</p></fieldset>
@@ -141,7 +150,6 @@ function allocDataHtml(r){
  </details>`;
 }
 function allocSetDate(v){allocLocal.date=v||null;writeAllocLocal();allocOpen.data=true;allocRerender();}
-function allocFocusOverride(k){allocOpen.data=true;allocRerender();const el=document.getElementById('allocT_'+k);if(el){el.scrollIntoView({block:'center'});el.focus();}}
 function allocApplyOverrides(){
  const r=allocResult();if(!r.date){allocMessage='沒有資料日期：先在「計算日期」選一天。';allocOpen.data=true;allocRerender();return;}
  const val=id=>{const s=document.getElementById(id)?.value.trim();return s===''||s==null?null:Number(s);};
@@ -166,76 +174,8 @@ function allocReadPaste(){
  allocOpen.data=true;allocRerender();
 }
 function allocClearPaste(){allocLocal.paste=null;writeAllocLocal();allocMessage='已清除貼上的資料。';allocOpen.data=true;allocRerender();}
-/* ---------- calibration log ---------- */
-const ALLOC_APP_KEYS=[...AllocCore.KEYS,'holding'];
-const ALLOC_SHORT={retail:'散戶',foreign:'外資',position:'位階',social:'社交',volume:'量能',holding:'持股'};
-function allocNowLocal(){const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;}
-function allocCalibHtml(r,alloc,st){
- const per=AllocCore.KEYS.map(k=>{const s=st.per[k];return `<span class="alloc-chip${st.worst===k?' is-worst':''}">${ALLOC_SHORT[k]} ${s?allocSigned(s.mean):'—'}${st.worst===k?'<em>優先改這項</em>':''}</span>`;}).join('');
- const rows=alloc.log.map((x,i)=>({x,i})).reverse().map(({x,i})=>{const e=AllocCore.errors(x),over=allocNum(e.holding)&&Math.abs(e.holding)>AllocCore.TOLERANCE;
-  return `<tr class="${over?'is-over':''}"><th scope="row">${safeText(x.at.replace('T',' ').slice(5,16).replace('-','/'))}${x.date&&x.date!==x.at.slice(0,10)?`<small>資料 ${allocMD(x.date)}</small>`:''}</th>${ALLOC_APP_KEYS.map(k=>`<td><span>${allocF1(x.app[k])}</span><span class="muted">${allocF1(x.tool[k])}</span><small class="${allocNum(e[k])&&Math.abs(e[k])>(k==='holding'?AllocCore.TOLERANCE:10)?'is-bad':''}">${allocSigned(e[k])}</small></td>`).join('')}<td><button class="icon-action" title="刪除這筆" aria-label="刪除這筆校準紀錄" onclick="allocDeleteRecord(${i})">${typeof actionIcon==='function'?actionIcon('trash'):'✕'}</button></td></tr>`;}).join('');
- const FIT_LABEL={social:['社交','VIX','−'],foreign:['外資','外資動向','＋'],retail:['散戶','融資變化','＋']};
- const fitBtns=Object.keys(FIT_LABEL).map(k=>{const n=AllocCore.fitCount(alloc.log,k),ok=n>=AllocCore.MIN_FIT;return `<button class="btn" type="button" onclick="allocRunFit('${k}')" ${ok?'':'disabled'} title="${ok?`用紀錄的${FIT_LABEL[k][1]}與 app ${FIT_LABEL[k][0]}讀數做最小平方法`:`需要 ${AllocCore.MIN_FIT} 筆以上含${FIT_LABEL[k][1]}的紀錄`}">擬合${FIT_LABEL[k][0]}<small>${n}／${AllocCore.MIN_FIT}</small></button>`;}).join('');
- const fl=allocFit&&FIT_LABEL[allocFit.key];
- const fitHtml=allocFit?`<div class="alloc-fit-result" role="status"><p>擬合結果（${allocFit.n} 筆）：${fl[0]} ＝ ${allocFit.a.toFixed(2)} ${fl[2]} ${Math.abs(allocFit.b).toFixed(3)} × ${fl[1]}，R² ${allocFit.r2.toFixed(2)}，${fl[0]}平均誤差 ${allocFit.mae.toFixed(1)}${st.per[allocFit.key]?`（目前 ${st.per[allocFit.key].mae.toFixed(1)}）`:''}</p><div class="setup-actions"><button class="btn primary" type="button" onclick="allocApplyFit()">套用</button><button class="text-btn" type="button" onclick="allocFit=null;allocRerender()">取消</button></div></div>`:'';
- return `<details class="alloc-details" id="allocCalib" ${allocOpen.calib?'open':''} ontoggle="allocOpen.calib=this.open"><summary>校準紀錄・${st.n} 筆${st.over?`・<span class="alloc-over">${st.over} 筆超過 ±${AllocCore.TOLERANCE}</span>`:''}</summary>
-  <form class="alloc-form alloc-add" onsubmit="event.preventDefault();allocAddRecord()"><p class="muted alloc-line">填入 app 當下的讀數，工具的計算值會一起存下。</p>
-   <div class="alloc-grid alloc-grid-add"><label>時間<input id="allocAt" type="datetime-local" value="${allocNowLocal()}"></label>${ALLOC_APP_KEYS.map(k=>`<label>${ALLOC_SHORT[k]}${k==='holding'?' %':''}<input id="allocApp_${k}" type="number" step="any" min="0" max="100" inputmode="decimal" required></label>`).join('')}</div>
-   <div class="setup-actions"><button class="btn primary" type="submit">新增紀錄</button><span class="muted">工具：${ALLOC_APP_KEYS.map(k=>`${ALLOC_SHORT[k]} ${allocF1(k==='holding'?r.holding:r.values[k])}`).join('・')}</span></div></form>
-  ${st.n?`<div class="alloc-stats"><div><small>平均絕對誤差</small><b>${allocF1(st.holdingMae)}</b></div><div><small>最大誤差</small><b>${allocSigned(st.holdingMax)}</b></div><div><small>超過 ±${AllocCore.TOLERANCE}</small><b>${st.over} 筆</b></div></div>
-  <p class="alloc-per"><span class="muted">各項平均誤差（工具 − app）</span>${per}</p>`:''}
-  <div class="setup-actions alloc-fit"><span class="muted">用紀錄擬合：</span>${fitBtns}</div>${fitHtml}
-  ${st.n?`<div class="alloc-table-wrap"><table class="alloc-table"><thead><tr><th scope="col">時間</th>${ALLOC_APP_KEYS.map(k=>`<th scope="col">${ALLOC_SHORT[k]}</th>`).join('')}<th scope="col" aria-label="操作"></th></tr></thead><tbody>${rows}</tbody></table><p class="muted alloc-line">每格：app／工具／誤差；持股誤差超過 ±${AllocCore.TOLERANCE} 整列標紅。</p></div>`:''}
- </details>`;
-}
-function allocAddRecord(){
- const r=allocResult(),app={};
- try{
-  for(const k of ALLOC_APP_KEYS){const s=document.getElementById('allocApp_'+k).value.trim(),v=Number(s);if(s===''||!Number.isFinite(v)||v<0||v>100)throw Error(ALLOC_SHORT[k]+'需為 0–100');app[k]=v;}
-  const at=document.getElementById('allocAt').value||allocNowLocal();
-  const rec=AllocCore.makeRecord({at,date:r.date,app,result:r});
-  allocSaveSettings(a=>{a.log.push(rec);if(a.log.length>AllocCore.LOG_MAX)a.log.splice(0,a.log.length-AllocCore.LOG_MAX);},`已新增：持股誤差 ${allocSigned(AllocCore.errors(rec).holding)}。`);
- }catch(e){allocMessage='✗ '+e.message;}
- allocOpen.calib=true;allocRerender();
-}
-function allocDeleteRecord(i){
- const x=allocSettings().log[i];if(!x||!confirm(`刪除 ${x.at.replace('T',' ')} 的校準紀錄？`))return;
- try{allocSaveSettings(a=>{a.log.splice(i,1);},'已刪除一筆校準紀錄。');}catch(e){allocMessage='✗ '+e.message;}
- allocOpen.calib=true;allocRerender();
-}
-function allocRunFit(key='social'){allocFit=AllocCore.fit(allocSettings().log,key);allocOpen.calib=true;allocRerender();}
-function allocApplyFit(){
- if(!allocFit)return;const {a,b}=allocFit;
- const k=allocFit.key||'social',name={social:'社交',foreign:'外資',retail:'散戶'}[k];
- try{allocSaveSettings(x=>{x.params[k+'A']=Math.round(a*100)/100;x.params[k+'B']=Math.round(b*1000)/1000;},`已套用擬合的${name}參數。`);allocFit=null;}catch(e){allocMessage='✗ '+e.message;}
- allocOpen.calib=true;allocRerender();
-}
-/* ---------- settings block ---------- */
+// 2026-12-10: calibration and parameter editing left the page; the owner tunes the formula in allocation-core.js
+// (MODEL, ACCURACY). Saved market.alloc.params／log stay in the data (validated, not shown, not used).
 function allocSettingsHtml(){
- const p=allocSettings().params,n=k=>p[k]==null?'':p[k];
- const f=(k,label,attrs='step="any"')=>`<label>${label}<input id="allocP_${k}" type="number" ${attrs} value="${n(k)}"></label>`;
- return `<section class="setting-block" id="allocBlock"><h3>台股溫度</h3><p class="muted">台股溫度是用公開市場資料算出的近似估計，有誤差；校準紀錄（市場分頁的卡片裡）會顯示目前的平均誤差。一般使用不需要調整這些參數。</p>
- <form class="market-settings-form alloc-settings" onsubmit="event.preventDefault();allocSaveParams()">
-  ${f('posDays','位階天數（含今日）','min="2" max="250" step="1"')}${f('volDays','量能均量天數（含今日）','min="2" max="250" step="1"')}
-  ${f('volK','量能係數 k')}${f('volC','量能常數 c')}
-  ${f('socialA','社交 a（留空＝未校準）')}${f('socialB','社交 b（留空＝未校準）')}
-  ${f('socialFixed','社交固定值（未校準時）','min="0" max="100" step="any"')}${f('retail','散戶固定值（未校準時）','min="0" max="100" step="any"')}${f('foreign','外資固定值（未校準時）','min="0" max="100" step="any"')}
-  ${f('retailA','散戶 a（＋ b × 融資變化，留空＝未校準）')}${f('retailB','散戶 b')}${f('foreignA','外資 a（＋ b × 外資動向，留空＝未校準）')}${f('foreignB','外資 b')}
-  <div class="setup-actions"><button class="btn primary" type="submit">儲存參數</button><button class="text-btn" type="button" onclick="allocResetParams()">恢復預設參數</button></div><p id="allocParamsStatus" class="status-note" role="status"></p></form></section>`;
+ return `<section class="setting-block" id="allocBlock"><h3>台股溫度</h3><p class="muted">用公開市場資料算出的近似估計，有誤差。${safeText(allocModelNote())}。公式由擁有者更新，這裡不用設定。</p></section>`;
 }
-function allocSaveParams(){
- const status=document.getElementById('allocParamsStatus'),val=k=>{const s=document.getElementById('allocP_'+k).value.trim();return s===''?null:Number(s);};
- try{
-  const next={...allocSettings().params};
-  for(const k of Object.keys(AllocCore.defaultParams())){const v=val(k);if(v===null&&!/[AB]$/.test(k))throw Error(AllocCore.PARAM_NAMES[k]+'不能空白');next[k]=v;}
-  AllocCore.validateParams(next);
-  allocSaveSettings(a=>{a.params=next;},'');renderMarketSettings();renderMarketPage();
-  document.getElementById('allocParamsStatus').textContent='已儲存。';
- }catch(e){status.textContent='✗ '+e.message;}
-}
-function allocResetParams(){
- if(!confirm('恢復預設的台股溫度參數？校準紀錄不變。'))return;
- allocSaveSettings(a=>{a.params=AllocCore.defaultParams();},'');renderMarketSettings();renderMarketPage();
-}
-// Demo mode blocks editing (interface.js wraps these at DOMContentLoaded).
-if(typeof PRIVACY_GUARDED!=='undefined')PRIVACY_GUARDED.push('allocAddRecord','allocDeleteRecord','allocApplyFit','allocSaveParams','allocResetParams');

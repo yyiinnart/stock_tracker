@@ -1,0 +1,69 @@
+// 第 4 批（2026-12-10）：持股建議卡的可信度：資料狀態、穩定度、跟上次比、怎麼算、建議歷史；版面整理後放在標題徽章、註記行、提醒框與細節分頁。
+const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('../work/browser/node_modules/playwright');
+const root=path.resolve(__dirname,'..');
+const M=require('../market-core.js');
+const days=[];for(let d=new Date(Date.UTC(2026,0,1));days.length<30;d=new Date(+d+864e5))if(d.getUTCDay()%6)days.push(d.toISOString().slice(0,10));
+const cache={api:1,updatedAt:new Date().toISOString(),fetchedAt:new Date().toISOString(),errors:[],market:{volume:days.map((d,i)=>[d,8e10+((i*13)%7)*1e9]),foreignNet:[],foreignFutOI:[],margin:[]},
+ history:{IDXT:{source:'yahoo',rows:days.map((d,i)=>[d,1000+((i*37)%50),0])},VIXT:{source:'yahoo',rows:days.map((d,i)=>[d,15+i*0.2,0])}}};
+// A table with the same range at every temperature keeps these checks independent of the synthetic temperature.
+const FLAT=[{max:40,equity:[85,95],mode:'normal'},{max:70,equity:[85,95],mode:'normal'},{max:100,equity:[85,95],mode:'normal'}];
+function fixture({style='long',stock=700000,cash=300000,dca=[],hotAction,steps=FLAT}={}){
+ const s=M.defaults();s.indexCode='IDXT';s.us.vixCode='VIXT';s.rebalance.cashFloor=50000;s.rebalance.style=style;s.rebalance.setupAt='2026-01-01';s.temperature.steps=steps;if(hotAction)s.rebalance.hotAction=hotAction;
+ // DCA starts next year so nothing is auto-recorded during the test.
+ return {live:[{_id:'a',code:'AAA',name:'測試股票',cls:'台股',shares:1,price:stock,fx:1,avg:stock,prin:stock},{_id:'c',code:'CASH',name:'測試現金',cls:'現金',shares:1,price:cash,fx:1}],market:s,archives:{},dca,cal:[],yield:[],recurring:[],notes:'',audit:[]};
+}
+const server=http.createServer((req,res)=>{const name=decodeURIComponent(req.url.split('?')[0]);const file=path.join(root,name==='/'?'index.html':name);if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}try{res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8');res.end(fs.readFileSync(file));}catch{res.writeHead(404).end();}});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;let browser;
+try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ const open=async(fx,viewport={width:1280,height:900})=>{
+  const context=await browser.newContext({viewport});await context.route('https://**/*',r=>r.abort());
+  await context.addInitScript(([seed,c])=>{if(!localStorage.getItem('portfolioDemo_v3')){localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));localStorage.setItem('portfolio_market_cache',JSON.stringify(c));localStorage.setItem('portfolio_guide',JSON.stringify({enabled:true,tourDone:true,tips:{hold:1,analy:1,market:1,records:1,plans:1,settings:1}}));}},[fx,cache]);
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  await page.goto(url);await page.evaluate(()=>setTab('market'));
+  return {context,page,errors,card:page.locator('.market-rebal-card'),head:()=>page.locator('.market-rebal-card .rebal-head').innerText()};
+ };
+
+ // 1. 長期投入: badge (可信度・穩定), data line, today's entry written to the device log (2026-12-10 layout).
+ {const {context,page,errors,card}=await open(fixture({steps:[{max:30,equity:[90,100],mode:'normal'},{max:70,equity:[85,95],mode:'normal'},{max:100,equity:[80,90],mode:'normal'}]}));
+  const badge=await card.locator('.rebal-badge').innerText();
+  assert.match(badge,/^可信度 低・(建議穩定|可能會變)/,'old fixture data → 低');
+  if(/可能會變/.test(badge))assert.match(await card.locator('.rebal-alerts').innerText(),/接近分段邊界：台股溫度.*就會換區間（目前 \d+\.\d、估計誤差 ±4）/);
+  else assert.equal(await card.locator('.rebal-alerts .rebal-stable').count(),0);
+  assert.match(await card.locator('.rebal-meta .rebal-trust').innerText(),/^資料 \d\d\/\d\d 收盤（\d+ 天前）$/);
+  const log=await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolio_advice_log')));
+  assert.equal(log.length,1);assert.equal(log[0].d,await page.evaluate(()=>localISODate()));assert.deepEqual([log[0].lo,log[0].hi].every(Number.isFinite),true);
+  assert.equal(await card.locator('.rebal-diff').count(),0,'nothing to compare on the first day');
+  // An earlier entry → 跟上次比 in the meta line; 細節 tabs: 怎麼算 with the user's numbers and the trust details, 歷史 chart.
+  await page.evaluate(()=>{const l=JSON.parse(localStorage.getItem('portfolio_advice_log'));const t=l[0];
+   localStorage.setItem('portfolio_advice_log',JSON.stringify([{...t,d:'2020-01-01',t:t.t+3,cur:t.cur+1,lo:t.lo-5,hi:t.hi-5,amt:t.amt==null?null:t.amt-5000},t]));renderMarketPage();});
+  assert.match(await card.locator('.rebal-diff').innerText(),/^較 01\/01：溫度 −3\.0、區間 \d+–\d+% → \d+–\d+%/);
+  await card.locator('.rebal-details > summary').click();
+  assert.deepEqual(await card.locator('.rebal-tabs [role=tab]').allInnerTexts(),['金額','怎麼算','歷史','現金帳戶 1／1']);
+  assert.equal(await card.locator('.rebal-pane .temp-ratio').count(),1,'金額 is the first tab');
+  await card.locator('.rebal-tabs').getByRole('tab',{name:'怎麼算'}).click();
+  const calc=await card.locator('.rebal-calc').innerText();
+  assert.match(calc,/台股溫度近 \d 日平均：（[\d. ＋]+）÷ \d ＝ \d+\.\d/);assert.match(calc,/級距表：溫度落在「.+」那段 → 建議區間/);
+  assert.match(calc,/目前持股比例 ＝ 股票市值 700,000 TWD ÷（股票市值 ＋ 計入現金 300,000 TWD）＝ 70\.0%/);
+  assert.match(await card.locator('.rebal-calc-trust').innerText(),/5 項中 3 項是固定值・公式回測 4 筆，平均差 1\.8 個百分點（樣本內）・可信度 低/);
+  await card.locator('.rebal-tabs').getByRole('tab',{name:'歷史'}).click();
+  assert.equal(await card.locator('.advice-chart svg polyline').count(),1);assert.match(await card.locator('.advice-chart figcaption').innerText(),/最近 2 天/);
+  // The demo never touches the device log.
+  await page.evaluate(()=>{localStorage.removeItem('portfolio_advice_log');globalThis.demoMode=true;renderMarketPage();});
+  assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_advice_log')),null);
+  await page.evaluate(()=>{globalThis.demoMode=false;});
+  assert.deepEqual(errors,[]);await context.close();}
+ // 2. 溫度調節: the error range (±4 from the back-test's 1.8) either keeps the action or goes to the alert box.
+ {const {context,page,errors,card}=await open(fixture({style:'balance',stock:500000,cash:500000}));
+  const badge=await card.locator('.rebal-badge').innerText();assert.match(badge,/^可信度 低・(建議穩定|可能會變)/);
+  if(/可能會變/.test(badge))assert.match(await card.locator('.rebal-alerts').innerText(),/考慮估計誤差 ±4，建議可能在/);
+  assert.deepEqual(errors,[]);await context.close();}
+ // 3. Read-only devices: simplified trust details.
+ {const {context,page,errors,card}=await open(fixture());
+  await page.evaluate(()=>{marketConnection={url:'https://script.google.com/macros/s/TEST/exec',token:'a'.repeat(64),role:'guest'};rebalDetailsOpen=true;rebalDetailTab='calc';renderMarketPage();});
+  assert.match(await card.locator('.rebal-badge').innerText(),/^可信度 低/);
+  assert.match(await card.locator('.rebal-calc-trust').innerText(),/^資料 \d\d\/\d\d 收盤（\d+ 天前）・可信度 低/);
+  assert.doesNotMatch(await card.innerText(),/固定值|回測/);
+  assert.deepEqual(errors,[]);await context.close();}
+ console.log('trust browser checks passed');
+}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});
