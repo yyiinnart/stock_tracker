@@ -32,18 +32,23 @@ async function syncMarketWatchlist(list=marketWatchlist()){
  try{localStorage.setItem(MARKET_SIG_KEY,sig);}catch{}
  return true;
 }
-/* Quotes from the market service's GOOGLEFINANCE sheet (2026-12-03): same shape as the old quote
-   service, so syncPrices() treats both alike. Codes the sheet cannot price come back marked close:true. */
+/* Quotes come from the market service only (2026-12-11; the old self-hosted Sheet quote service was removed).
+   Owner: the service's GOOGLEFINANCE sheet (Yahoo／證交所 fallback; codes it cannot price come back close:true).
+   Read-only code: the owner's service looks this device's codes up on Yahoo, at most GUEST_QUOTE_MAX per request. */
+const GUEST_QUOTE_MAX=30;   // same limit as market-service/Code.gs
+const guestQuoteItems=()=>marketWatchlist().filter(i=>i.source==='holding'&&(i.market==='TW'||i.market==='US')).map(({code,market})=>({code,market}));
 async function fetchMarketQuotes(){
- let extra={};
+ let extra={},over=[];
  if(isMarketGuest()){
   // Family code: send this device's own codes; the service looks them up on Yahoo and stores nothing.
-  const items=marketWatchlist().filter(i=>i.source==='holding'&&(i.market==='TW'||i.market==='US')).slice(0,30).map(({code,market})=>({code,market}));
+  const all=guestQuoteItems(),items=all.slice(0,GUEST_QUOTE_MAX);over=all.slice(GUEST_QUOTE_MAX).map(i=>i.code);
   if(!items.length)throw Error('沒有可以查報價的持倉');
   extra={items};
  }else await syncMarketWatchlist();
  const r=await callMarketService('getQuotes',extra,marketConnection,90000);
  if(!r.prices||typeof r.prices!=='object')throw Error('市場服務沒有回傳報價');
+ // Over the limit: the rest keep their old price; the toast and the settings say why.
+ if(over.length)r.overLimit=over.length;
  return r;
 }
 async function loadMarket({refresh=false}={}){
@@ -664,17 +669,17 @@ function renderMarketPage(){
 /* ---------- Settings panel ---------- */
 function renderMarketSettings(){
  const el=document.getElementById('marketSetupBody');if(!el)return;
- // 2026-12-11: settings tab 「市場與報價」 = service card (status, connection, tutorial, sharing) → 報價來源 → 市場設定 (#marketMineBody).
+ // 2026-12-11: settings tab 「市場與報價」 = service card (status incl. quotes, connection, tutorial, sharing) → 市場設定 (#marketMineBody).
  const mineEl=document.getElementById('marketMineBody');
  if(isMarketGuest()){el.innerHTML=guestSettingsHtml();if(mineEl)mineEl.innerHTML=guestMineHtml();return;}
  const s=marketSettings,l=s.labels,list=marketWatchlist(),held=list.filter(i=>i.source==='holding').length,connected=!!marketConnection;
  const connection=!connected||marketFormOpen?`<form class="private-link-form" onsubmit="event.preventDefault();connectMarketService()"><label for="marketServiceUrl">市場服務網址</label><input id="marketServiceUrl" type="url" value="${safeText(marketConnection?.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" required><label for="marketServiceToken">市場服務驗證碼</label><input id="marketServiceToken" type="password" autocomplete="off" spellcheck="false" placeholder="${connected?'未變更網址時，可留空沿用已保存驗證碼':'貼上 64 字元驗證碼'}"><div class="setup-actions"><button class="btn primary" type="submit">測試並儲存市場連線</button>${connected?'<button class="btn" type="button" onclick="marketFormOpen=false;renderMarketSettings()">取消</button>':''}</div><p id="marketConnectionStatus" class="status-note" role="status"></p></form>`:'';
  const tutorial=`<details class="instructions setup-guide" ${connected?'':'open'}><summary>${connected?'設定教學':'第一次設定市場資料服務'}</summary><ol class="setup-steps">
-  <li><h3>建立專用 Google 專案</h3><p>另開一個新的 Apps Script 專案，不要覆蓋報價服務或同步服務。只需要 Code.gs。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copyMarketCode()">複製服務程式</button><button class="text-btn" onclick="downloadMarketCode()">下載 Code.gs</button></div><p id="marketCopyStatus" class="status-note" role="status"></p></li>
+  <li><h3>建立專用 Google 專案</h3><p>另開一個新的 Apps Script 專案，不要覆蓋同步服務。只需要 Code.gs。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copyMarketCode()">複製服務程式</button><button class="text-btn" onclick="downloadMarketCode()">下載 Code.gs</button></div><p id="marketCopyStatus" class="status-note" role="status"></p></li>
   <li><h3>設定驗證碼</h3><button class="btn" onclick="generateMarketToken()">產生新驗證碼</button><input id="generatedMarketToken" readonly aria-label="新產生的市場服務驗證碼" onclick="this.select()"><p>到「專案設定 → 指令碼屬性」新增 MARKET_TOKEN，值貼上驗證碼。不要貼進程式碼。</p></li>
   <li><h3>授權並排程</h3><p>在編輯器上方選擇函式 installTriggers 並按「執行」，完成授權（會要求 Drive、外部連線與 Google 試算表權限；試算表用來抓報價）。它會建立每天 7 點與 21:30 的自動更新（依專案時區），並立即抓第一次資料。第一次會在背景分批補一年多的大盤資料，約 1–2 小時完成。</p></li>
   <li><h3>部署</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。複製 /exec 網址填到上方。電腦與手機各填一次。</p></li>
-  <li><h3>（選用）用這個服務抓報價</h3><p>到下方「報價來源 → 設定報價連線」勾選「使用市場資料服務的報價」，就不用另外部署報價服務。價格來自 Google 試算表的 GOOGLEFINANCE（約延遲 20 分鐘）；抓不到的會改用最近收盤價並提示。</p></li>
+  <li><h3>報價</h3><p>連上後，持倉頁的「更新報價」會自動用這個服務：價格來自 Google 試算表的 GOOGLEFINANCE（約延遲 20 分鐘）；抓不到的會改用 Yahoo 或最近收盤價並提示。</p></li>
   <li><h3>（選用）一次補齊大盤歷史</h3><p>不做也能用：服務會自己在背景慢慢補，補齊前溫度會顯示資料不足。想一次補齊，可以在自己的電腦裝 Node.js 後，在專案資料夾執行 <code>tools/seed-market.cjs</code>（步驟寫在檔案開頭），約 20–30 分鐘。</p></li></ol></details>`;
  const blocks=`<section class="setting-block" id="marketWatchBlock"><h3>觀察與標籤</h3><form class="market-settings-form" onsubmit="event.preventDefault();saveMarketSettings()">
   ${codeField('ms_index','大盤代號',s.indexCode,'台股溫度需要大盤代號',[['^TWII','台股加權指數']],'^TWII')}
@@ -691,7 +696,7 @@ function renderMarketSettings(){
   <div class="setup-actions"><button class="btn primary" type="submit">儲存門檻</button><button class="text-btn" type="button" onclick="resetMarketSettings()">恢復預設</button></div><p id="marketSettingsStatus" class="status-note" role="status"></p></form></section>`;
  const mine=`<section class="setting-block" id="marketTempBlock"><h3>我的持股建議</h3>${rerunSetupHtml()}${temperatureSettingsForm()}</section>`;
  const adv=typeof allocSettingsHtml==='function'?allocSettingsHtml():'';   // 2026-12-10: read-only note, the formula lives in allocation-core.js
- el.innerHTML=`<div class="setup-status"><strong>${connected?'已連接市場資料服務':'尚未連接市場資料服務'}</strong><p>觀察清單自動包含 ${held} 檔持倉${s.indexCode?'、大盤 1 檔':''}${s.extraWatch.length?`、自選 ${s.extraWatch.length} 檔`:''}。代號只傳給你自己的 Google 服務。</p>${connected?'':`<p class="muted">有別人分享的唯讀連線碼？不用自己部署：<button class="text-btn" type="button" onclick="focusSetting('cloudPanel')">到「同步」貼上</button></p>`}${connected?`<div class="setup-actions"><button class="btn" type="button" onclick="marketFormOpen=!marketFormOpen;renderMarketSettings()">${marketFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>`:''}${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>`+connection+tutorial+(connected?familyBlockHtml():'');
+ el.innerHTML=`<div class="setup-status"><strong>${connected?'已連接市場資料服務':'尚未連接市場資料服務'}</strong><p>觀察清單自動包含 ${held} 檔持倉${s.indexCode?'、大盤 1 檔':''}${s.extraWatch.length?`、自選 ${s.extraWatch.length} 檔`:''}。代號只傳給你自己的 Google 服務。</p><p class="muted">報價：${connected?'持倉頁的「更新報價」自動使用這個服務（約延遲 20 分鐘）。':'連上後，持倉頁的「更新報價」也會用這個服務。'}</p>${connected?'':`<p class="muted">有別人分享的唯讀連線碼？不用自己部署：<button class="text-btn" type="button" onclick="focusSetting('cloudPanel')">到「同步」貼上</button></p>`}${connected?`<div class="setup-actions"><button class="btn" type="button" onclick="marketFormOpen=!marketFormOpen;renderMarketSettings()">${marketFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>`:''}${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>`+connection+tutorial+(connected?familyBlockHtml():'');
  const mineHtml=mine+blocks+adv;
  if(mineEl)mineEl.innerHTML=mineHtml;else el.insertAdjacentHTML('beforeend',mineHtml);
 }
@@ -786,7 +791,6 @@ function marketDotHtml(code){
 }
 function openMarketRow(code){setMarketPref(MARKET_VIEW_KEY,marketView='items');setTab('market');focusMarketRow(code);}
 function refreshHoldingDots(){if(typeof renderTable==='function'&&typeof isLive==='function'&&isLive())renderTable();}
-renderMarketSettings();renderMarketPage();refreshHoldingDots();
 
 /* ---------- Family (guest) codes (2026-12-03) ----------
    The owner's service hands out one read-only family code. A family device sees market-wide data and the
@@ -804,13 +808,12 @@ function applyGuestShared(shared){
 }
 function guestMineHtml(){return `<section class="setting-block" id="marketTempBlock"><h3>我的持股建議</h3>${rerunSetupHtml()}<p class="muted">「安全金」是一定要保留、不拿去投資的現金（例如緊急預備金）。加碼建議會扣掉這筆。</p>${temperatureSettingsForm()}</section>`;}
 function guestSettingsHtml(){
- return `<div class="setup-status"><strong>已用唯讀連線碼連接</strong><p>只讀取大盤資料，算出大盤溫度與持股建議；你的持倉只在這台裝置計算，不會送出去。資料每天 07:00、21:30 自動更新。</p><div class="setup-actions"><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>`;
+ return `<div class="setup-status"><strong>已用唯讀連線碼連接</strong><p>只讀取大盤資料，算出大盤溫度與持股建議；你的持倉只在這台裝置計算，不會送出去。資料每天 07:00、21:30 自動更新。</p><p class="muted">報價：由分享者的服務代抓，一次最多 ${GUEST_QUOTE_MAX} 檔。${guestQuoteItems().length>GUEST_QUOTE_MAX?`<b class="guest-over">你有 ${guestQuoteItems().length} 檔，超過的 ${guestQuoteItems().length-GUEST_QUOTE_MAX} 檔不會自動更新；建議自己部署市場資料服務（請分享者協助）。</b>`:''}</p><div class="setup-actions"><button class="btn" type="button" onclick="disconnectMarketService()">中斷連線</button></div>${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}</div>`;
 }
 function familyBlockHtml(){
- return `<section class="setting-block" id="marketFamilyBlock"><h3>分享唯讀連線碼</h3><p class="muted">對方用這組碼連上你的市場服務，只能讀大盤資料，看到大盤溫度，以及依他自己的持倉算出的持股建議；看不到你的持倉、觀察清單與熱力圖，也不能修改任何東西。對方不用自己部署。</p><div class="setup-actions"><button class="btn" type="button" onclick="openFamilyShare()">產生唯讀連線碼 QR</button></div></section>`;
+ return `<section class="setting-block" id="marketFamilyBlock"><h3>分享唯讀連線碼</h3><p class="muted">對方用這組碼連上你的市場服務，只能讀大盤資料，看到大盤溫度，以及依他自己的持倉算出的持股建議；看不到你的持倉、觀察清單與熱力圖，也不能修改任何東西。對方不用自己部署。</p><p class="muted">對方的報價也由你的服務代抓：一次最多 ${GUEST_QUOTE_MAX} 檔，用量算在你的 Google 帳號。對方持股超過 ${GUEST_QUOTE_MAX} 檔時，建議請他自己部署市場資料服務。</p><div class="setup-actions"><button class="btn" type="button" onclick="openFamilyShare()">產生唯讀連線碼 QR</button></div></section>`;
 }
-// A family device with no quote service of its own uses the family code for quotes.
-function enableMarketQuotesIfNone(){
- if(typeof sheetUrl!=='undefined'&&sheetUrl)return;
- try{quoteSource='market';localStorage.setItem(QUOTE_SOURCE_KEY,'market');}catch{}
-}
+// 2026-12-11: quotes always come from the market service now; kept as a no-op for callers.
+function enableMarketQuotesIfNone(){}
+// First render at the end, so every const above (e.g. GUEST_NOTE) is initialized (2026-12-11 fix).
+renderMarketSettings();renderMarketPage();refreshHoldingDots();

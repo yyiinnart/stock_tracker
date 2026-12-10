@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="bbc24a245d682283">
+<meta name="app-version" content="c8c321045a286551">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -367,7 +367,6 @@
     <nav class="settings-links settings-tabs" role="tablist" aria-label="設定分類"><button class="settings-tab" role="tab" data-panel="cloudPanel" onclick="showSettingsPanel('cloudPanel')">同步</button><button class="settings-tab" role="tab" data-panel="marketPanel" onclick="showSettingsPanel('marketPanel')">市場與報價</button><button class="settings-tab" role="tab" data-panel="updatePanel" onclick="showSettingsPanel('updatePanel')">備份與更新</button><button class="settings-tab" role="tab" data-panel="helpPanel" onclick="showSettingsPanel('helpPanel')">說明</button></nav>
     <section class="card setting-row" id="cloudPanel" tabindex="-1"><div><h2>跨裝置同步</h2><p class="muted">電腦與手機共用持倉、快照、筆記和操作紀錄。</p></div><div id="cloudSetupBody"></div></section>
         <section class="card setting-row" id="marketPanel" tabindex="-1"><div><h2>市場資料服務</h2><p class="muted">提供大盤與觀察標的的歷史價格，也可以順便提供報價。獨立的 Google 服務，不讀取持倉金額。</p></div><div id="marketSetupBody"></div></section>
-    <section class="card setting-row" id="quotePanel" tabindex="-1"><div><h2>報價來源</h2><p class="muted">股價與美元匯率從哪裡來：最簡單是用市場資料服務；已有自己 Google Sheet 報價服務的也可以照舊用。這項連線不會同步你的持倉。</p></div><div><p id="quoteConnectionState"></p><button class="btn" onclick="openSync()" id="syncCfgBtn">設定報價連線</button><p class="muted">設定後回到持倉頁，按「更新報價」。資料仍以來源提供的報價時間為準。</p></div></section>
     <section class="card setting-row" id="marketMinePanel" tabindex="-1"><div><h2>市場設定</h2><p class="muted">持股建議等設定。平常從「市場」分頁持股建議卡上的「我的設定」也能直接調整。</p></div><div id="marketMineBody"></div></section>
     <section class="card setting-row" id="updatePanel" tabindex="-1"><div><h2>程式更新</h2><p class="muted">檢查網頁新版本，保留這台裝置的持倉、快照及操作紀錄。</p></div><div><p id="appVersionLabel" class="muted"></p><div class="setup-actions"><button class="btn" id="checkUpdateBtn" onclick="checkAppUpdate(true)">檢查更新</button><button class="btn primary" id="reloadUpdateBtn" onclick="reloadAppUpdate()" hidden>保存並重新載入新版</button></div><p id="appUpdateStatus" role="status" class="status-note"></p></div></section>
     <section class="card setting-row" id="backupPanel" tabindex="-1"><div><h2>備份與還原</h2><p class="muted">保存可還原的完整資料。JSON 包含快照和操作紀錄；Excel 用於檢視。</p></div><div>        <div class="iobar">
@@ -494,7 +493,7 @@
   <div class="modal" style="max-width:400px">
     <h3 id="yldTitle">新增殖利率標的</h3>
     <div class="msub">在這裡維護年配息與發放月份，行事曆會同步更新。</div>
-    <div class="fg"><label>代碼</label><input id="y_code" placeholder="例 00878"><div class="hint">要和報價來源的代碼一致，才會自動更新股價</div></div>
+    <div class="fg"><label>代碼</label><input id="y_code" placeholder="例 00878"><div class="hint">要和持倉的代碼一致，才會自動更新股價</div></div>
     <div class="fg"><label>策略板塊</label><select id="y_g"></select><div class="hint">決定簡評套用哪個板塊的門檻</div></div>
     <div class="fg"><label>名稱</label><input id="y_name" placeholder="例 國泰永續高股息"></div>
     <div class="fg"><label>年配息（每股／原幣）</label><input id="y_d" placeholder="例 1.2"><div class="hint">全年總額，非單次配息；可填近 12 個月實配合計。設定長期沿用，直到手動修改。</div></div>
@@ -545,34 +544,10 @@
     </div>
   </div>
 </div>
-<div class="ov" id="ovSync">
-  <div class="modal" style="max-width:460px">
-    <h3>設定報價連線</h3>
-    <div class="msub">只讀取股價與匯率更新到持倉，不會改動報價來源。</div>
-    <div class="fg"><label class="check-row"><input type="checkbox" id="s_useMarket" onchange="renderSyncSource()"> 使用市場資料服務的報價</label><div class="hint" id="s_marketHint"></div></div>
-    <div class="fg" id="s_urlRow">
-      <label>Web App 網址（Apps Script 部署後取得）</label>
-      <input id="s_url" placeholder="https://script.google.com/macros/s/..../exec">
-      <div class="hint">貼上既有報價服務的網址。此處只讀取價格，不同步持倉。</div>
-    </div>
-    <div id="syncStatus" style="font-size:11.5px;font-family:var(--mono);color:var(--ink2);min-height:18px;margin-bottom:8px"></div>
-    <div class="modal-actions">
-      <button class="btn" onclick="testSync()">測試連線</button>
-      <button class="btn" onclick="closeSync()">取消</button>
-      <button class="btn primary" onclick="saveSync()">儲存</button>
-    </div>
-  </div>
-</div>
-
 <div class="ov" id="ovQuoteMiss">
   <div class="modal quote-miss" style="max-width:460px" role="dialog" aria-labelledby="qm_title">
     <h3 id="qm_title">抓不到現價</h3>
     <div class="msub" id="qm_sub"></div>
-    <div class="qm-block qm-reco" id="qm_market">
-      <b>建議：改用市場服務的報價</b>
-      <p>市場服務會自動把新代號加進它的試算表，GOOGLEFINANCE 抓不到時再改用 Yahoo、證交所收盤價，不用自己去 Sheet 加列。</p>
-      <button class="btn primary" type="button" id="qm_useMarket" onclick="quoteMissUseMarket()">改用市場服務並重新抓價</button>
-    </div>
     <div class="qm-block" id="qm_check">
       <p>市場服務已經試過 GOOGLEFINANCE、Yahoo、證交所，都抓不到。請確認代號有沒有打錯（例如 00685L 的 L 要寫），或先手動填現價。</p>
     </div>
@@ -581,19 +556,6 @@
       <div class="qm-row"><input id="qm_price" inputmode="decimal" autocomplete="off" placeholder="例 25.6"><button class="btn" type="button" onclick="saveQuoteMissPrice()">填入</button></div>
       <div class="hint">之後按「更新股價」抓到報價時，會自動換成最新價。</div>
     </div>
-    <details class="qm-block" id="qm_sheet">
-      <summary>教我在 Google Sheet 加一列</summary>
-      <ol class="qm-steps">
-        <li>打開放報價的 Google 試算表（部署報價服務的那一份）。</li>
-        <li>在代號那一欄最下面新增一列：
-          <div class="qm-copy"><span>代號</span><code id="qm_codeText"></code><button class="mini-btn" type="button" onclick="copyQuoteMiss('qm_codeText',this)">複製</button></div>
-          <div class="qm-copy"><span>價格欄公式</span><code id="qm_formula"></code><button class="mini-btn" type="button" onclick="copyQuoteMiss('qm_formula',this)">複製</button></div>
-          <div class="hint">欄位位置照你原本的格式；其他列怎麼寫，這一列就怎麼寫。</div>
-        </li>
-        <li>回到這裡按「更新股價」，就會自動帶入。</li>
-      </ol>
-      <div class="hint">槓桿型、新掛牌或主動式 ETF，GOOGLEFINANCE 常常抓不到；這種情況建議改用市場服務。</div>
-    </details>
     <div id="qm_status" class="qm-status" role="status"></div>
     <div class="modal-actions"><button class="btn" type="button" onclick="closeQuoteMiss()">稍後再說</button></div>
   </div>
@@ -1392,8 +1354,8 @@ async function autoPullNew(code){
     const j=await fetchQuotes();
     if(!applyNewQuote(code,j.prices[code],'hold'))openQuoteMiss(code,'hold');
   }catch(err){
-    // 市場服務回錯誤（例如還沒部署到有報價功能的版本）才提醒；舊 Sheet 連不上維持靜默，按更新股價時會再試
-    if(quoteFromMarket())openQuoteMiss(code,'hold',err.message);
+    // 市場服務回錯誤（例如還沒部署到有報價功能的版本）
+    openQuoteMiss(code,'hold',err.message);
   }
 }
 // 把一檔報價寫回部位（hold）或殖利率表（yield）；報價無效回傳 false
@@ -1405,30 +1367,17 @@ function applyNewQuote(code,q,kind){
   if(r){r.price=px;r.quoteUpdatedAt=new Date().toISOString();const fxv=validNum(q.fx);if(fxv&&fxv>1.5)r.fx=fxv;save();render();}
   return true;
 }
-/* ===== 抓不到現價（2026-12-08）=====
-   - 有連市場服務、報價卻還走舊 Sheet → 推薦一鍵改用市場服務（自動加列＋Yahoo／證交所備援）
-   - 已經用市場服務 → 請使用者檢查代號
-   - 都可以先手動填現價；走舊 Sheet 時附加列教學與可複製的公式 */
+/* ===== 抓不到現價（2026-12-08；2026-12-11 報價一律來自市場服務）=====
+   - 請使用者檢查代號；服務是舊版時提示重新部署
+   - 可以先手動填現價 */
 let quoteMiss=null;
-function marketQuoteAvailable(){return typeof marketConnection!=='undefined'&&!!marketConnection;}
-function quoteMissFormula(code,kind){
-  const cls=kind==='yield'?'':(data.find(x=>x.code===code)||{}).cls;
-  return `=GOOGLEFINANCE("${cls==='美股'?'':'TPE:'}${code}","price")`;
-}
 function openQuoteMiss(code,kind,error){
   quoteMiss={code,kind};
-  const viaMarket=quoteFromMarket(),canSwitch=!viaMarket&&marketQuoteAvailable();
   document.getElementById('qm_title').textContent=`抓不到 ${code} 的現價`;
-  document.getElementById('qm_sub').textContent=error?`已新增 ${code}，但市場服務回報錯誤。`:viaMarket?`已新增 ${code}，但市場服務目前查不到這檔的報價。`:`已新增 ${code}，但你的 Google Sheet 目前沒有這檔的報價。`;
-  document.getElementById('qm_market').hidden=!canSwitch;
-  document.getElementById('qm_check').hidden=!viaMarket||!!error;
-  document.getElementById('qm_sheet').hidden=viaMarket;
-  document.getElementById('qm_sheet').open=!viaMarket&&!canSwitch;
-  document.getElementById('qm_codeText').textContent=code;
-  document.getElementById('qm_formula').textContent=quoteMissFormula(code,kind);
+  document.getElementById('qm_sub').textContent=error?`已新增 ${code}，但市場服務回報錯誤。`:`已新增 ${code}，但市場服務目前查不到這檔的報價。`;
+  document.getElementById('qm_check').hidden=!!error;
   document.getElementById('qm_price').value='';
   setQuoteMissStatus(error?quoteMissError(error):'');
-  document.getElementById('qm_useMarket').disabled=false;
   document.getElementById('ovQuoteMiss').classList.add('show');
 }
 /* 已記錄、但還沒抓到過報價的部位（沒有 quoteUpdatedAt，例如新增時抓不到、先用平均成本或手填價）：
@@ -1460,23 +1409,6 @@ function setQuoteMissStatus(text,ok){const el=document.getElementById('qm_status
 function quoteMissError(msg){
   return /不支援/.test(msg||'')?'市場服務還是舊版本，沒有報價功能。請到「設定 → 市場與報價 → 設定教學」重新部署（管理部署 → 新版本）後再試。':`錯誤：${msg}`;
 }
-async function quoteMissUseMarket(){
-  if(!quoteMiss)return;
-  const {code,kind}=quoteMiss,btn=document.getElementById('qm_useMarket'),prev=quoteSource;
-  btn.disabled=true;setQuoteMissStatus('改用市場服務，正在把代號加進清單並抓價（第一次約 10–20 秒）…',true);
-  quoteSource='market';
-  try{
-    const j=await fetchMarketQuotes();
-    try{localStorage.setItem(QUOTE_SOURCE_KEY,'market');}catch(e){}
-    const others=fillMissingQuotes(j.prices).filter(c=>c!==code);   // 其他之前抓不到的部位一起補
-    if(applyNewQuote(code,j.prices[code],kind)){closeQuoteMiss();showToast(`已改用市場服務的報價，${[code,...others].join('、')} 現價已帶入`,null);return;}
-    openQuoteMiss(code,kind);
-    setQuoteMissStatus('已改用市場服務的報價，但這檔還是查不到。',false);
-  }catch(err){
-    quoteSource=prev;   // 市場服務不能用就維持原本的報價來源，避免之後更新股價全部失敗
-    btn.disabled=false;setQuoteMissStatus(quoteMissError(err.message),false);
-  }
-}
 function saveQuoteMissPrice(){
   if(!quoteMiss)return;
   const px=validNum(document.getElementById('qm_price').value.trim());
@@ -1485,12 +1417,6 @@ function saveQuoteMissPrice(){
   if(kind==='yield'){const y=YIELD.find(x=>x.c===code);if(y){y.p=px;save();renderYield();}}
   else{const r=data.find(x=>x.code===code);if(r){r.price=px;save();render();}}
   closeQuoteMiss();showToast(`已填入 ${code} 現價`,null);
-}
-async function copyQuoteMiss(id,btn){
-  const text=document.getElementById(id).textContent;
-  try{await navigator.clipboard.writeText(text);}
-  catch(e){const r=document.createRange();r.selectNodeContents(document.getElementById(id));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);btn.textContent='已選取，請按 Ctrl+C';return;}
-  btn.textContent='已複製';setTimeout(()=>{btn.textContent='複製';},1500);
 }
 document.getElementById('ovQuoteMiss').addEventListener('click',e=>{if(e.target.id==='ovQuoteMiss')closeQuoteMiss();});
 document.getElementById('qm_price').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveQuoteMissPrice();}});
@@ -1568,63 +1494,17 @@ function dcaSave(){
 function dcaDel(){if(dcaEditIdx>=0&&confirm('刪除這個 DCA 標的？')){dca.splice(dcaEditIdx,1);save();closeDca();renderDCA();}}
 document.getElementById('ovPlan').addEventListener('click',e=>{if(e.target.id==='ovPlan')closePlanDialog();});
 
-/* ===== Google Sheet sync (read-only prices) ===== */
-function openSync(){
-  document.getElementById('s_url').value=sheetUrl||'';
-  const useMarket=document.getElementById('s_useMarket'),linked=typeof marketConnection!=='undefined'&&!!marketConnection;
-  useMarket.checked=quoteSource==='market'&&linked;useMarket.disabled=!linked;
-  document.getElementById('s_marketHint').textContent=linked?(marketConnection.role==='guest'?'透過唯讀連線碼查價（Yahoo 最新價），代號不會被保存。':'用市場服務裡的 Google 試算表（GOOGLEFINANCE）抓價，不用另外部署報價服務。'):'要先在「設定 → 市場與報價」連上市場服務，才能使用這個選項。';
-  renderSyncSource();
-  document.getElementById('syncStatus').textContent=quoteFromMarket()?'目前使用市場服務的報價':sheetUrl?'目前已設定網址':'尚未設定';
-  document.getElementById('ovSync').classList.add('show');
-}
-function closeSync(){document.getElementById('ovSync').classList.remove('show');}
-function saveSync(){
-  quoteSource=document.getElementById('s_useMarket').checked?'market':'';
-  try{if(quoteSource)localStorage.setItem(QUOTE_SOURCE_KEY,quoteSource);else localStorage.removeItem(QUOTE_SOURCE_KEY);}catch(e){}
-  if(!quoteSource)sheetUrl=document.getElementById('s_url').value.trim();
-  save();closeSync();
-  retryMissingQuotes({force:true});   // 換了報價來源，之前抓不到的部位馬上再試
-}
-/* 報價來源（2026-12-03）：自己的報價服務網址（sheetUrl），或市場服務的 GOOGLEFINANCE 試算表。
-   選擇只存在這台裝置，跟市場服務連線一樣。兩者回傳格式相同。 */
-const QUOTE_SOURCE_KEY='portfolio_quote_source';
-let quoteSource='';try{quoteSource=localStorage.getItem(QUOTE_SOURCE_KEY)||'';}catch(e){}
-function quoteFromMarket(){return quoteSource==='market'&&typeof marketConnection!=='undefined'&&!!marketConnection;}
-function quoteReady(){return quoteFromMarket()||!!sheetUrl;}
-function fetchQuotes(){return quoteFromMarket()?fetchMarketQuotes():fetchSheet(sheetUrl);}
-function renderSyncSource(){document.getElementById('s_urlRow').hidden=document.getElementById('s_useMarket').checked;}
-async function fetchSheet(url){
-  const ctrl=new AbortController();
-  const timer=setTimeout(()=>ctrl.abort(),20000);   // 20 秒逾時，避免 Apps Script 沒回應時卡死
-  let res;
-  try{res=await fetch(url,{method:'GET',signal:ctrl.signal});}
-  catch(e){throw new Error(e.name==='AbortError'?'連線逾時（20 秒），請稍後再試':e.message);}
-  finally{clearTimeout(timer);}
-  if(!res.ok)throw new Error('HTTP '+res.status);
-  const j=await res.json();
-  if(!j.ok)throw new Error(j.error||'回傳格式錯誤');
-  if(!j.prices||typeof j.prices!=='object')throw new Error('回傳沒有 prices 報價資料');
-  return j;
-}
+/* ===== 報價（2026-12-11）：一律來自市場資料服務。擁有者走服務的 GOOGLEFINANCE 試算表（Yahoo、證交所備援）；
+   用唯讀連線碼的裝置由分享者的服務代抓 Yahoo 報價（一次最多 30 檔）。舊的自建 Google Sheet 報價服務已移除；
+   資料裡的 sheetUrl 欄位保留（同步與備份格式不變），不再使用。 ===== */
+function quoteFromMarket(){return typeof marketConnection!=='undefined'&&!!marketConnection;}
+function quoteReady(){return quoteFromMarket();}
+function fetchQuotes(){return fetchMarketQuotes();}
 // 只接受「正數」報價，過濾 0／空字串／字串／NaN，避免洗掉舊價
 function validNum(v){const n=typeof v==='string'?parseFloat(v):v;return (typeof n==='number'&&isFinite(n)&&n>0)?n:null;}
-async function testSync(){
-  const url=document.getElementById('s_url').value.trim(),useMarket=document.getElementById('s_useMarket').checked;
-  const st=document.getElementById('syncStatus');
-  if(!useMarket&&!url){st.textContent='請先貼上網址';return;}
-  st.textContent='測試中…';
-  try{
-    const j=useMarket?await fetchMarketQuotes():await fetchSheet(url);
-    const n=Object.keys(j.prices||{}).length;
-    st.innerHTML=`<span style="color:var(--gain)">✓ 連線成功</span>　抓到 ${n} 檔報價　匯率 ${j.fxUSD||'—'}　(${j.updated||''})`;
-  }catch(err){
-    st.innerHTML=`<span style="color:var(--loss)">✗ 失敗：${err.message}</span>　請確認已部署且「誰可存取＝任何人」`;
-  }
-}
 async function syncPrices(){
   if(!isLive()){alert('請先回到「即時」再更新股價');return;}
-  if(!quoteReady()){openSync();return;}
+  if(!quoteReady()){focusSetting('marketPanel');showToast('先連上市場資料服務，才能自動更新報價',null);return;}
   const btn=document.getElementById('syncBtn');
   setQuoteButton('更新中',true);btn.disabled=true;
   try{
@@ -1665,15 +1545,14 @@ async function syncPrices(){
     const autoDcaCount=applyDueDCA();
     save();render();
     if(autoDcaCount)showToast(`已自動記錄 ${autoDcaCount} 筆排程，可在操作紀錄查看`,null);
-    else if(j.fallback?.length||j.missing?.length)showToast([j.fallback?.length?`${j.fallback.length} 檔用最近收盤價（${j.fallback.join('、')}）`:'',j.missing?.length?`${j.missing.length} 檔抓不到報價（${j.missing.join('、')}），已保留舊價`:''].filter(Boolean).join('；'),null);
+    else if(j.fallback?.length||j.missing?.length||j.overLimit)showToast([j.overLimit?`唯讀連線碼一次最多更新 ${GUEST_QUOTE_MAX} 檔，另 ${j.overLimit} 檔保留舊價（設定 → 市場與報價）`:'',j.fallback?.length?`${j.fallback.length} 檔用最近收盤價（${j.fallback.join('、')}）`:'',j.missing?.length?`${j.missing.length} 檔抓不到報價（${j.missing.join('、')}），已保留舊價`:''].filter(Boolean).join('；'),null);
     setQuoteButton(skip?`✓ 更新 ${hit}+${yHit} 檔（${skip} 檔報價無效已略過）`:`✓ 已更新 ${hit} 檔部位、${yHit} 檔殖利率標的`,false,true);
     setTimeout(()=>{setQuoteButton('更新報價');btn.disabled=false;},2500);
   }catch(err){
     setQuoteButton('更新報價');btn.disabled=false;
-    alert('更新失敗：'+err.message+'\n\n（舊的價格已保留，不會被清掉）\n請按 ⚙ 測試連線，或確認 Web App 已部署為「任何人皆可存取」。');
+    alert('更新失敗：'+err.message+'\n\n（舊的價格已保留，不會被清掉）\n請到「設定 → 市場與報價」確認市場資料服務的連線。');
   }
 }
-document.getElementById('ovSync').addEventListener('click',e=>{if(e.target.id==='ovSync')closeSync();});
 document.getElementById('ovImport').addEventListener('click',e=>{if(e.target.id==='ovImport')closeImport();});
 document.getElementById('ovSnap').addEventListener('click',e=>{if(e.target.id==='ovSnap')closeSnap();});
 
@@ -1932,7 +1811,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=54a6efc8a37173ae"></script><script src="glossary.js?v=07c91d59e669225f"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=5f653f69460be755"></script><script src="allocation.js?v=6350b5399890ff59"></script>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=3187cbca4d7c632b"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=53e8dbd8a3a4d1f5"></script><script src="glossary.js?v=07c91d59e669225f"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=bbb0d4a3eb1732f1"></script><script src="allocation.js?v=6350b5399890ff59"></script>
 <script src="connect-code.js?v=5a92422c1e5add11"></script>
-<script src="guide.js?v=3b42625746d37334"></script></body>
+<script src="guide.js?v=9e394c4148ce2570"></script></body>
 </html>

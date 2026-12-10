@@ -26,8 +26,8 @@ function focusSetting(id){setTab('settings');showSettingsPanel(id);const el=docu
 // Settings show one category at a time; the last one viewed is remembered for this browser session.
 const SETTINGS_PANEL_KEY='portfolio_settings_panel';
 function settingsPanels(){return [...document.querySelectorAll('#page-settings > .setting-row[id]')];}
-// 2026-12-11: four tabs; a tab shows its group of sections (old section ids still work, e.g. focusSetting('quotePanel')).
-const SETTINGS_GROUPS={cloudPanel:['cloudPanel'],marketPanel:['marketPanel','quotePanel','marketMinePanel'],updatePanel:['updatePanel','backupPanel'],helpPanel:['helpPanel']};
+// 2026-12-11: four tabs; a tab shows its group of sections (old section ids still work, e.g. focusSetting('backupPanel')).
+const SETTINGS_GROUPS={cloudPanel:['cloudPanel'],marketPanel:['marketPanel','marketMinePanel'],updatePanel:['updatePanel','backupPanel'],helpPanel:['helpPanel']};
 const settingsGroupOf=id=>Object.keys(SETTINGS_GROUPS).find(k=>SETTINGS_GROUPS[k].includes(id))||id;
 function showSettingsPanel(id){
  const panels=settingsPanels();if(!panels.some(p=>p.id===id))id=panels[0]?.id;if(!id)return;
@@ -371,7 +371,7 @@ function purgeAllAudit(){
 }
 function purgeAuditRecords(ids){try{const plan=PortfolioCore.purge(data,audit,ids);if(!confirm(`永久刪除 ${plan.roots} 筆已撤銷紀錄及相關歷程，共 ${plan.removed} 筆？\n持倉數字不變，其餘交易仍可修改或撤銷。這項刪除無法復原。`))return;audit=plan.audit;save();persistNow();renderAuditPage();showToast(`已永久刪除 ${plan.removed} 筆紀錄`,null);}catch(e){alert(e.message);}}
 
-function renderSettings(){if(!document.querySelector('#page-settings > .setting-row.is-off'))restoreSettingsPanel();document.getElementById('quoteConnectionState').textContent=quoteFromMarket()?'使用市場服務的報價':sheetUrl?'已設定報價來源':'尚未設定報價來源';renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
+function renderSettings(){if(!document.querySelector('#page-settings > .setting-row.is-off'))restoreSettingsPanel();renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
 let cloudFormOpen=false;
 function cloudNote(t){const el=document.getElementById('syncConnectionStatus')||document.getElementById('settingsCloudStatus');if(el)el.textContent=t;}
 function renderCloudSetup(){
@@ -434,7 +434,6 @@ for(const ov of document.querySelectorAll('.ov')){
 document.addEventListener('keydown',e=>{const ov=document.querySelector('.ov.show');if(!ov)return;const focusables=[...ov.querySelectorAll('button,input,select,textarea,a[href]')].filter(x=>!x.disabled&&x.getClientRects().length);if(e.key==='Escape'){e.preventDefault();ov.classList.remove('show');if(ov.id==='ovImport')pendingImport=null;}if(e.key==='Tab'&&focusables.length){const first=focusables[0],last=focusables.at(-1);if(e.shiftKey&&(document.activeElement===first||!ov.contains(document.activeElement))){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
 const statusBeforeUI=cloudStatus;
 cloudStatus=function(message){statusBeforeUI(message);const badge=document.getElementById('cloudState');if(badge)badge.dataset.state=/^已同步/.test(message)?'synced':/未完成|失敗|版本|離線|逾時/.test(message)?'error':/同步中|待同步|等待/.test(message)?'pending':'local';const detail=document.getElementById('settingsCloudStatus');if(detail)detail.textContent=message;const time=document.getElementById('lastCloudTime');if(time)time.textContent=cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未完成';};
-const saveSyncBeforeUI=saveSync;saveSync=function(){saveSyncBeforeUI();if(tab==='settings')renderSettings();};
 const archiveBeforeUI=archiveNow;archiveNow=function(){archiveBeforeUI();if(tab==='analy')refreshComparison();};
 // Keep all five pages initialized without changing their data.
 const autoRecCount=applyDueRecurring();
