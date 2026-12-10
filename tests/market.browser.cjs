@@ -57,16 +57,16 @@ assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.map(
 await page.evaluate(()=>setMarketView('temp'));
 assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.map(e=>e.className)),['market-toolbar','market-temp-grid'],'temperature view: toolbar → monitoring + rebalance');
 assert.deepEqual(await page.locator('.market-temp-grid > *').evaluateAll(els=>els.map(e=>e.className)),['card market-temp-card market-overview','card market-rebal-card'],'monitoring card, then the rebalance card');
-assert.equal(await page.locator('.market-overview .ov-tile.is-on').getAttribute('data-tile'),'alloc','持股溫度 opens by default');
+assert.equal(await page.locator('.market-overview .ov-tile.is-on').getAttribute('data-tile'),'alloc','台股溫度 opens by default');
 await page.locator('.market-overview .ov-tile[data-tile=risk]').click();
 assert.equal(await page.locator('.market-status-card').count(),0);assert.match(await page.locator('.market-toolbar').innerText(),/大盤資料至/);
 await page.locator('.market-toolbar .market-more > summary').click();assert.equal(await page.getByRole('button',{name:/請服務重新抓取/}).isVisible(),true);await page.locator('.market-toolbar .market-more > summary').click();
 // Temperature card sits above the list; without an index code the index part is reported missing.
 assert.equal(await page.locator('.market-temp-grid > .card').first().evaluate(e=>e.classList.contains('market-temp-card')),true);
 const temp=await page.locator('.market-temp-card').innerText();assert.match(temp,/風控溫度/);assert.match(temp,/缺 大盤位階（設定頁填大盤代號）/);assert.match(temp,/風控溫度\s*對照\s*\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);assert.match(temp,/四項指標（只供對照）/);
-// Rebalance follows the smoothed 持股溫度 (2026-12-09); without an index there is no range yet, but the current share still shows.
+// Rebalance follows the smoothed 台股溫度 (2026-12-09); without an index there is no range yet, but the current share still shows.
 await page.locator('.market-rebal-card .rebal-details > summary').click(); // 2026-12-10 第 2 批: amounts and cash accounts live under 細節
-const rebal=await page.locator('.market-rebal-card').innerText();assert.match(rebal,/持股溫度資料不足，暫時沒有建議區間/);
+const rebal=await page.locator('.market-rebal-card').innerText();assert.match(rebal,/台股溫度資料不足，暫時沒有建議區間/);
 // Rebalance uses stocks 118,200 and cash 100,000 → 54.2%; the 500k default floor blocks adding.
 assert.match(rebal,/54\.2%/);assert.match(rebal,/已保留安全金 50 萬/);
 await page.locator('.temp-cash-list summary').first().click();await page.locator('.temp-cash input').uncheck();

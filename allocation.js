@@ -1,4 +1,4 @@
-/* 持股溫度 (details in the market overview card + settings block), 2026-12-09.
+/* 台股溫度 (details in the market overview card + settings block), 2026-12-09.
    Parameters and the calibration log live in market.alloc, so they follow local save, JSON backup and sync.
    Pasted TWSE data, the chosen date and manual overrides stay in this browser only. */
 const ALLOC_LOCAL_KEY='portfolio_alloc_local';
@@ -55,7 +55,7 @@ function allocSmoothed(){
  const sm=AllocCore.smooth(days.map(x=>x.temp));
  return sm?{...sm,want,days,date:r.date}:null;
 }
-// Smoothed 持股溫度 for the last n trading days (oldest → newest, last = today's value); feeds the 長期投入 hysteresis (2026-12-10).
+// Smoothed 台股溫度 for the last n trading days (oldest → newest, last = today's value); feeds the 長期投入 hysteresis (2026-12-10).
 function allocSmoothedHistory(n=20){
  const r=allocResult();if(!r.date)return [];
  const want=marketSettings.rebalance?.smoothDays||5,series=allocSeries();
@@ -92,9 +92,9 @@ function allocHelpHtml(p){
  // 2026-12-10 第 1 批：plain words first (shared with the glossary), the formulas under 「進階：怎麼算」.
  const g=typeof GLOSSARY!=='undefined'?GLOSSARY:{};
  const line=k=>g[k]?`<li><b>${g[k].term.replace(/（.*）/,'')}</b>：${g[k].short}</li>`:'';
- return `<div class="muted alloc-help" id="allocHelp" ${allocHelpOpen?'':'hidden'}><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是持股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：加權指數今日收盤在近 ${p.posDays} 個交易日（含今日）收盤高低之間的位置。量能：${p.volK} ×（當日成交金額 ÷ 近 ${p.volDays} 日平均，含今日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'尚未校準，用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'尚未校準，用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'尚未校準，用固定值'}（百分位來自風控溫度的資料）。持股建議看的是近幾日的平均溫度，在設定頁調整。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（校準紀錄會顯示平均誤差）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div>`;
+ return `<div class="muted alloc-help" id="allocHelp" ${allocHelpOpen?'':'hidden'}><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：加權指數今日收盤在近 ${p.posDays} 個交易日（含今日）收盤高低之間的位置。量能：${p.volK} ×（當日成交金額 ÷ 近 ${p.volDays} 日平均，含今日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'尚未校準，用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'尚未校準，用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'尚未校準，用固定值'}（百分位來自風控溫度的資料）。持股建議看的是近幾日的平均溫度，在設定頁調整。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（校準紀錄會顯示平均誤差）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div>`;
 }
-// The 持股溫度 details shown inside the market overview card (2026-12-09 layout).
+// The 台股溫度 details shown inside the market overview card (2026-12-09 layout).
 function allocDetailHtml(){
  const r=allocResult(),p=r.params,alloc=allocSettings(),st=AllocCore.stats(alloc.log);
  const head=`<div class="ov-detail-head"><h3>五項溫度<button class="icon-action" data-icon="info" title="計算說明" aria-label="計算說明" aria-expanded="${allocHelpOpen}" aria-controls="allocHelp" onclick="allocToggleHelp()">${typeof actionIcon==='function'?actionIcon('info'):'ⓘ'}</button></h3></div>`;
@@ -214,7 +214,7 @@ function allocApplyFit(){
 function allocSettingsHtml(){
  const p=allocSettings().params,n=k=>p[k]==null?'':p[k];
  const f=(k,label,attrs='step="any"')=>`<label>${label}<input id="allocP_${k}" type="number" ${attrs} value="${n(k)}"></label>`;
- return `<section class="setting-block" id="allocBlock"><h3>持股溫度</h3><p class="muted">持股溫度是用公開市場資料算出的近似估計，有誤差；校準紀錄（市場分頁的卡片裡）會顯示目前的平均誤差。一般使用不需要調整這些參數。</p>
+ return `<section class="setting-block" id="allocBlock"><h3>台股溫度</h3><p class="muted">台股溫度是用公開市場資料算出的近似估計，有誤差；校準紀錄（市場分頁的卡片裡）會顯示目前的平均誤差。一般使用不需要調整這些參數。</p>
  <form class="market-settings-form alloc-settings" onsubmit="event.preventDefault();allocSaveParams()">
   ${f('posDays','位階天數（含今日）','min="2" max="250" step="1"')}${f('volDays','量能均量天數（含今日）','min="2" max="250" step="1"')}
   ${f('volK','量能係數 k')}${f('volC','量能常數 c')}
@@ -234,7 +234,7 @@ function allocSaveParams(){
  }catch(e){status.textContent='✗ '+e.message;}
 }
 function allocResetParams(){
- if(!confirm('恢復預設的持股溫度參數？校準紀錄不變。'))return;
+ if(!confirm('恢復預設的台股溫度參數？校準紀錄不變。'))return;
  allocSaveSettings(a=>{a.params=AllocCore.defaultParams();},'');renderMarketSettings();renderMarketPage();
 }
 // Demo mode blocks editing (interface.js wraps these at DOMContentLoaded).

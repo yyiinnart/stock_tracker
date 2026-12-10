@@ -7,7 +7,7 @@
  const MIN_HISTORY=120;
  function defaults(){return {
   version:1,
-  // 2026-12-10 第 3 批: new data starts with the Taiwan index and VIX (持股溫度 needs both); US index stays optional.
+  // 2026-12-10 第 3 批: new data starts with the Taiwan index and VIX (台股溫度 needs both); US index stays optional.
   indexCode:'^TWII',
   extraWatch:[],          // derived from watch; kept so older pages still see the extra codes
   watch:[],               // [{code,name,group,hidden,addedAt}] codes the user follows without holding them
@@ -16,13 +16,13 @@
   position:{lookback:250,bands:[20,40,60,80]},
   labels:{valueMaxPosition:30,valueMaxPremium:0.3,heatMinPosition:70,heatMinReturn20:15,heatMinVolRatio:1.5,premiumWarn:1},
   // cashIds: null = every cash row counts; an array lists the cash rows (by _id) that may be invested.
-  // style (2026-12-09): 'long' = own step table on the smoothed 持股溫度, 'balance' = 100 − T÷2 ± tolerance.
+  // style (2026-12-09): 'long' = own step table on the smoothed 台股溫度, 'balance' = 100 − T÷2 ± tolerance.
   // Settings saved before then have no style; the page falls back to 'long' (family devices: 'balance').
   rebalance:{base:'total',cashFloor:0,cashFloorCurrency:'TWD',cashIds:null,style:'balance',smoothDays:5,tolerance:6,hotAction:'pause',pace:{cold:6,neutral:12}},
   temperature:defaultTemperature(),
   // US zone: an index-like code (e.g. a broad ETF) and a volatility index; both user-set, empty = off.
   us:{indexCode:'',vixCode:'^VIX'},
-  // 持股溫度（2026-12-09）: parameters and calibration log; rules live in allocation-core.js.
+  // 台股溫度（2026-12-09）: parameters and calibration log; rules live in allocation-core.js.
   alloc:allocCore().defaults(),
   // 2026-12-10 第 2 批: 風控溫度 only shows when asked (owners' older settings keep it, see normalize()).
   showRisk:false
@@ -326,7 +326,7 @@
   const i=st.findIndex(x=>value<=x.max);const idx=i<0?st.length-1:i;
   return {index:idx,max:st[idx].max,equity:[...st[idx].equity],mode:st[idx].mode||'normal'};
  }
- // Rebalance range from the smoothed 持股溫度 (0–100). 'long': the user's step table; 'balance': 100 − T÷2 ± tolerance.
+ // Rebalance range from the smoothed 台股溫度 (0–100). 'long': the user's step table; 'balance': 100 − T÷2 ± tolerance.
  // 2026-12-10: 長期投入 steps change only after the smoothed temperature passes a boundary by `gap` points,
  // so a reading that hovers on a boundary does not flip the range back and forth. values: oldest → newest.
  function stepWithHysteresis(values,steps,gap=2){

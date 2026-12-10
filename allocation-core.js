@@ -1,4 +1,4 @@
-/* 持股溫度（逆向工程版 v1）: pure calculations shared by the page and node tests.
+/* 台股溫度（逆向工程版 v1）: pure calculations shared by the page and node tests.
    持股% = 100 − 五項溫度平均 ÷ 2. No tickers here: the index and VIX series come from the user's own
    market settings, and market amounts from the TWSE FMTQIK monthly report (元). */
 (function(root){
@@ -18,7 +18,7 @@
  const PARAM_RULES={posDays:[2,250,true],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
  const PARAM_NAMES={posDays:'位階天數',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
  function validateParams(p){
-  if(!p||typeof p!=='object'||Array.isArray(p))throw Error('持股溫度參數格式不正確');
+  if(!p||typeof p!=='object'||Array.isArray(p))throw Error('台股溫度參數格式不正確');
   for(const [k,[lo,hi,int,nullable]] of Object.entries(PARAM_RULES)){
    const v=p[k];
    // Missing keys come from data saved by an older version (another device, the cloud copy, a backup);
@@ -40,7 +40,7 @@
  }
  function validate(v){
   if(v==null)return;
-  if(typeof v!=='object'||Array.isArray(v)||v.version!==1)throw Error('持股溫度設定格式不正確');
+  if(typeof v!=='object'||Array.isArray(v)||v.version!==1)throw Error('台股溫度設定格式不正確');
   validateParams(v.params);
   if(!Array.isArray(v.log)||v.log.length>LOG_MAX)throw Error(`校準紀錄最多 ${LOG_MAX} 筆`);
   v.log.forEach(validateRecord);

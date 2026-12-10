@@ -1,4 +1,4 @@
-// 持股溫度: card, overrides, pasted TWSE data, calibration log (stats, red rows, fit), settings, backup, demo mode, family mode, 390 layout.
+// 台股溫度: card, overrides, pasted TWSE data, calibration log (stats, red rows, fit), settings, backup, demo mode, family mode, 390 layout.
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('../work/browser/node_modules/playwright');
 const root=path.resolve(__dirname,'..');
@@ -81,9 +81,9 @@ assert.match(await card.locator('.alloc-fit-result').innerText(),/社交 ＝ 100
 await card.locator('.alloc-fit-result').getByRole('button',{name:'套用',exact:true}).click();
 assert.deepEqual(await page.evaluate(()=>[marketSettings.alloc.params.socialA,marketSettings.alloc.params.socialB]),[100,3]);
 assert.equal(await card.locator('.alloc-gauge[data-key="social"] small').innerText(),'VIX');
-// Rebalance: smoothed 持股溫度 and the style switch (new data defaults to 溫度調節; 2026-12-10 renamed from 再平衡).
+// Rebalance: smoothed 台股溫度 and the style switch (new data defaults to 溫度調節; 2026-12-10 renamed from 再平衡).
 const rebal=page.locator('.temp-rebal');
-assert.match(await rebal.innerText(),/依持股溫度近 5 日平均 \d+\.\d（(低溫|偏冷|中性|偏熱|過熱)）ⓘ・目標 \d+\.\d%，上下各 6%/);
+assert.match(await rebal.innerText(),/依台股溫度近 5 日平均 \d+\.\d（(低溫|偏冷|中性|偏熱|過熱)）ⓘ・目標 \d+\.\d%，上下各 6%/);
 assert.match(await rebal.locator('.rebal-style-line').innerText(),/溫度調節風格的建議/);assert.equal(await rebal.locator('.rebal-style').count(),0,'2026-12-10 第 2 批: style switch moved out of the card');
 const smooth=await page.evaluate(()=>allocSmoothed());assert.equal(smooth.n,5);
 assert.deepEqual(await page.evaluate(()=>MarketCore.rebalanceBand(allocSmoothed().value,marketSettings).equity),await page.evaluate(()=>{const t=100-allocSmoothed().value/2;return [Math.round((t-6)*10)/10,Math.round((t+6)*10)/10];}));

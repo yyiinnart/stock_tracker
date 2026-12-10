@@ -598,7 +598,7 @@ function demoExtras(rows){
  const hist=(base,amp,period,trend)=>({source:'demo',rows:wave(0,base,amp,period,trend).map(([d,v])=>[d,v,1000])});
  const market={api:1,updatedAt:new Date().toISOString(),fetchedAt:new Date().toISOString(),errors:[],
   history:{AAA:hist(90,12,25,0.13),BBB:hist(33,2,30,0.004),USX:hist(170,20,40,0.15),BDX:hist(36,1.5,35,-0.01),
-   // 2026-12-10 第 3 批: index and VIX so 持股溫度 and the 持股建議 card show a full example.
+   // 2026-12-10 第 3 批: index and VIX so 台股溫度 and the 持股建議 card show a full example.
    '^TWII':hist(22000,900,11,3),'^VIX':hist(17,3,13,0)},
   market:{volume:wave(0,4e11,1e11,9),foreignNet:wave(0,0,2e10,7),margin:wave(0,3e8,2e7,40,1e5),foreignFutOI:wave(0,-2e4,1.5e4,20)}};
  return {archives:{[key(30)]:snap},audit,dca:[{code:'BBB',amt:5000,day:6,auto:true}],market};

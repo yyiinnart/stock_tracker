@@ -15,7 +15,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  const state=await page.evaluate(()=>({snaps:Object.keys(archives).length,audit:audit.length,dca:dca.length,hist:Object.keys(marketCache?.history||{}).sort()}));
  assert.deepEqual(state,{snaps:1,audit:2,dca:1,hist:['AAA','BBB','BDX','USX','^TWII','^VIX']});
  assert.ok(await page.locator('#hbody .pos-dot').count()>=3,'position dots from the demo market data');
- await page.evaluate(()=>setTab('market'));assert.match(await page.locator('#marketBody').innerText(),/持股溫度/);
+ await page.evaluate(()=>setTab('market'));assert.match(await page.locator('#marketBody').innerText(),/台股溫度/);
  await page.evaluate(()=>{setMarketItemsView('list');setMarketView('items');});await page.locator('.market-list-card .term-tip summary').click();assert.match(await page.locator('.market-list-card .term-tip p').innerText(),/位階＝/);
  await page.evaluate(()=>setTab('records'));
  assert.match(await page.locator('#page-records').innerText(),/示範股票/);
