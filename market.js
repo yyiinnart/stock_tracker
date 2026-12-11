@@ -520,7 +520,7 @@ function rebalCalcHtml({sm,band,style,tol,split,r,floor,M,months,plan,range,trus
  }
  if(r.action==='add'&&!r.floorHit&&style==='balance')rows.push(`加碼 ${ntd(r.amount)} 後持股約 ${((S+r.amount)/total*100).toFixed(1)}%，剩現金約 ${ntd(C-r.amount)}${floor>0?`（安全金 ${ntd(floor)}）`:''}`);
  if(r.action==='trim'||r.action==='hot')rows.push(`超出上緣 ＝ ${ntd(S)} − ${pct(band.equity[1])} × ${ntd(total)} ＝ ${ntd(Math.max(0,S-band.equity[1]/100*total))}`);
- const tr=trust&&isMarketGuest()?`資料 ${allocMD(trust.date)} 收盤（${trustWhen(trust)}）・可信度 ${TRUST_TEXT[trust.level]}`:trust?[`資料 ${allocMD(trust.date)} 收盤（${trustWhen(trust)}）`,trust.missing?`${trust.missing} 項缺資料`:'',trust.fixed?`5 項中 ${trust.fixed} 項是固定值`:'5 項都有資料',
+ const tr=trust&&isMarketGuest()?`資料 ${allocMD(trust.date)} 收盤（${trustWhen(trust)}）・可信度 ${TRUST_TEXT[trust.level]}`:trust?[`資料 ${allocMD(trust.date)} 收盤（${trustWhen(trust)}）`,trust.missing?`${trust.missing} 項缺資料`:'',trust.fixed?`5 項中 ${[trust.fixedOnly?`${trust.fixedOnly} 項固定值`:'',trust.approx?`${trust.approx} 項近似`:''].filter(Boolean).join('、')||`${trust.fixed} 項是估計值`}`:'5 項都有資料',
   Number.isFinite(trust.mae)?`公式回測 ${trust.n} 筆，平均差 ${trust.mae.toFixed(1)} 個百分點${trust.inSample?'（樣本內）':''}`:'公式還沒有回測資料',`可信度 ${TRUST_TEXT[trust.level]}`].filter(Boolean).join('・'):'';
  return `<details class="rebal-calc"${rebalOpen.calc?' open':''} ontoggle="rebalOpen.calc=this.open"><summary class="disclosure-row"><span>怎麼算出來的</span></summary>
   <ol>${rows.map(x=>`<li>${x}</li>`).join('')}</ol>${lump||''}${tr?`<p class="rebal-calc-trust">${tr}${mTip('trust')}</p>`:''}<p class="muted">結論上的金額取整到千或萬；這裡是精確值。</p></details>`;
@@ -561,12 +561,16 @@ function refreshAdviceSummary(){
  return rebalLast;
 }
 function paintHoldAdvice(a){
+ // 2026-12-11 方案 B: one line at the bottom of the KPI card (inside #kpis, spanning all columns); the dot's color is the action.
  const kpis=document.getElementById('kpis');if(!kpis)return;
  let el=document.getElementById('holdAdvice');
- if(!el){el=document.createElement('div');el.id='holdAdvice';kpis.parentNode.insertBefore(el,kpis);}
- const show=!!a&&typeof isLive==='function'&&isLive();
- el.hidden=!show;
- el.innerHTML=show?`<div class="hold-advice is-${a.cls||'hold'}" role="status"><span class="hold-advice-label">持股建議</span><span class="hold-advice-text"><b>${plainAdvice(a.text)}</b><small>${[a.note,a.date?`依 ${allocMD(a.date)} 收盤`:''].filter(Boolean).join('・')}</small></span><button class="text-btn link-btn" type="button" onclick="openAdviceCard()">查看</button></div>`:'';
+ if(!el){el=document.createElement('div');el.id='holdAdvice';}
+ if(el.parentNode!==kpis)kpis.appendChild(el);
+ const show=!!a&&typeof isLive==='function'&&isLive()&&!kpis.hidden;
+ const tone=!a?'hold':a.cls==='add'?'add':['pause','hot','trim'].includes(a.cls)?'warn':'hold';
+ el.hidden=!show;el.className=show?`kpi-advice is-${tone}`:'';el.setAttribute('role','status');
+ const small=[a&&a.note,a&&a.date?`依 ${allocMD(a.date)} 收盤`:''].filter(Boolean).join('・');
+ el.innerHTML=show?`<span class="kpi-advice-dot" aria-hidden="true"></span><span class="kpi-advice-label">持股建議</span><span class="kpi-advice-text"><b>${plainAdvice(a.text)}</b>${small?`<small>· ${small}</small>`:''}</span><button class="text-btn link-btn" type="button" onclick="openAdviceCard()">查看 ›</button>`:'';
  paintMarketDot(a);
 }
 function paintMarketDot(a){
@@ -584,6 +588,8 @@ function openAdviceCard(){
  card.scrollIntoView({block:'start',behavior:'instant'});card.classList.remove('is-flash');void card.offsetWidth;card.classList.add('is-flash');
 }
 window.addEventListener('DOMContentLoaded',()=>renderHoldAdvice());   // the first table render runs before allocation.js loads
+// renderKPI rebuilds #kpis → put the line back (no recompute).
+if(typeof renderKPI==='function'){const renderKPIBeforeAdvice=renderKPI;renderKPI=function(){const r=renderKPIBeforeAdvice.apply(this,arguments);paintHoldAdvice(rebalLast);return r;};}
 if(typeof renderTable==='function'){const renderTableBeforeAdvice=renderTable;renderTable=function(){const r=renderTableBeforeAdvice.apply(this,arguments);renderHoldAdvice();return r;};}
 function adviceChartHtml(log){
  const L=(log||[]).filter(x=>[x.cur,x.lo,x.hi].every(Number.isFinite)).slice(-90);

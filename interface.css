@@ -1188,14 +1188,6 @@ summary.disclosure-row:hover{background:var(--panel2)}
 @media(max-width:640px){.settings-links.settings-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.settings-links.settings-tabs button{padding:8px 4px;white-space:nowrap}}
 #marketMineBody>.setting-block:first-child{border-top:0;margin-top:0;padding-top:0}
 /* 第 5 批（2026-12-11）：持倉頁一句持股建議、市場分頁小圓點、跳到卡片時閃一下、快照管理的自動快照開關 */
-.hold-advice{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-left:3px solid var(--line);border-radius:10px;background:var(--panel);padding:10px 14px;margin:0 0 14px}
-.hold-advice.is-add{border-left-color:var(--loss)}.hold-advice.is-pause,.hold-advice.is-hot,.hold-advice.is-trim{border-left-color:var(--gain)}
-.hold-advice-label{flex:none;font-size:12.5px;color:var(--ink2)}
-.hold-advice-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.hold-advice-text b{font-size:14.5px;font-weight:600;line-height:1.45;font-variant-numeric:tabular-nums}
-.hold-advice-text small{font-size:12px;color:var(--ink2)}
-.hold-advice .link-btn{flex:none;margin-left:auto}
-@media(max-width:640px){.hold-advice{flex-wrap:wrap;gap:4px 10px}.hold-advice-label{width:100%}}
 .app-nav button.has-dot{position:relative}
 .app-nav button.has-dot::after{content:"";position:absolute;top:10px;right:-8px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
 @media(max-width:640px){.app-nav button.has-dot::after{top:12px;right:calc(50% - 22px)}}
@@ -1213,3 +1205,12 @@ div.service-code.is-warn>p:first-child{display:flex;flex-wrap:wrap;align-items:c
 div.service-code.is-warn ol{margin:0 0 6px;padding-left:20px;line-height:1.7}
 .service-code-note{font-size:12.5px;color:var(--ink2)}
 .market-code-warn{margin-left:8px;color:var(--accent)}
+/* 持倉頁持股建議＝KPI 卡底部一條（2026-12-11 方案 B；圓點顏色＝建議動作） */
+.kpi-advice{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;border-top:1px solid var(--line);padding:10px 22px;font-size:13.5px}
+.kpi-advice[hidden]{display:none}
+.kpi-advice-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ink2)}
+.kpi-advice.is-add .kpi-advice-dot{background:var(--loss)}.kpi-advice.is-warn .kpi-advice-dot{background:var(--accent)}
+.kpi-advice-label{flex:none;color:var(--ink2)}
+.kpi-advice-text{min-width:0;flex:1}.kpi-advice-text b{font-weight:600}.kpi-advice-text small{margin-left:6px;font-size:12.5px;color:var(--ink2)}
+.kpi-advice .link-btn{flex:none;margin-left:auto}
+@media(max-width:640px){.kpi-advice{padding:9px 16px}.kpi-advice-text{flex-basis:100%;order:3}.kpi-advice-text small{display:block;margin:2px 0 0}}

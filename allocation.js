@@ -2,7 +2,7 @@
    The formula lives in allocation-core.js (MODEL, ACCURACY); saved market.alloc params/log from older versions stay in the data unused.
    Pasted TWSE data, the chosen date and manual overrides stay in this browser only. */
 const ALLOC_LOCAL_KEY='portfolio_alloc_local';
-const ALLOC_SOURCE={data:'資料',manual:'手動',fixed:'固定',vix:'VIX'};
+const ALLOC_SOURCE={data:'資料',manual:'手動',fixed:'固定',vix:'VIX',approx:'近似'};
 const ALLOC_INPUTS=[['close','加權指數收盤',1],['mean','近期收盤平均',1],['sd','近期收盤標準差',1],['amount','當日成交金額（億）',1e8],['avg','均量成交金額（億）',1e8],['vix','VIX',1]];
 let allocLocal=readAllocLocal(),allocHelpOpen=false,allocMessage='';
 const allocOpen={data:false};
@@ -58,11 +58,11 @@ function allocSmoothed(){
 // 2026-12-10 第 4 批：how much to trust today's 台股溫度 — data date, fixed items, back-tested error (AllocCore.ACCURACY).
 function allocTrust(){
  const r=allocResult(),acc=AllocCore.ACCURACY||{};
- const fixed=AllocCore.KEYS.filter(k=>r.temps[k]&&r.temps[k].source==='fixed').length;
+ const fixedOnly=AllocCore.KEYS.filter(k=>r.temps[k]&&r.temps[k].source==='fixed').length,approx=AllocCore.KEYS.filter(k=>r.temps[k]&&r.temps[k].source==='approx').length,fixed=fixedOnly+approx;   // 2026-12-11: 近似 counts as an estimate too
  const today=typeof localISODate==='function'?localISODate():new Date().toISOString().slice(0,10);
  const age=r.date?Math.round((Date.parse(today)-Date.parse(r.date))/864e5):null;
  const mae=allocNum(acc.holdingMae)?acc.holdingMae:null;
- return {date:r.date,age,fixed,missing:r.missing.length,n:acc.n||0,mae,inSample:!!acc.inSample,version:acc.version||'',level:MarketCore.trustLevel({missing:r.missing.length,age,fixed,mae})};
+ return {date:r.date,age,fixed,fixedOnly,approx,missing:r.missing.length,n:acc.n||0,mae,inSample:!!acc.inSample,version:acc.version||'',level:MarketCore.trustLevel({missing:r.missing.length,age,fixed,mae})};
 }
 // One line about the formula and its back-tested accuracy (settings and the 台股溫度 details).
 function allocModelNote(){
@@ -100,7 +100,7 @@ function allocHelpHtml(p){
  // 2026-12-10 第 1 批：plain words first (shared with the glossary), the formulas under 「進階：怎麼算」.
  const g=typeof GLOSSARY!=='undefined'?GLOSSARY:{};
  const line=k=>g[k]?`<li><b>${g[k].term.replace(/（.*）/,'')}</b>：${g[k].short}</li>`:'';
- return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="disclosure-row"><span>這怎麼算</span></summary><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：${p.posA} ＋ ${p.posB} × z，z ＝（今日收盤 − 近 ${p.posDays} 日收盤平均）÷ 近 ${p.posDays} 日收盤標準差（母體，含今日）。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。兩項都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:'用固定值'}。散戶＝${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:'用固定值'}；外資＝${allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:'用固定值'}（百分位來自風控溫度的資料）。持股建議看的是當天的台股溫度。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div></details>`;
+ return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="disclosure-row"><span>這怎麼算</span></summary><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：${p.posA} ＋ ${p.posB} × z，z ＝（今日收盤 − 近 ${p.posDays} 日收盤平均）÷ 近 ${p.posDays} 日收盤標準差（母體，含今日）。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。兩項都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialPosK)&&allocNum(p.socialPosC)?`${p.socialPosK} × 位階 ${p.socialPosC<0?'−':'＋'} ${Math.abs(p.socialPosC)}（暫時的近似公式）`:allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:`固定 ${p.socialFixed}`}。外資：${allocNum(p.foreignPosK)&&allocNum(p.foreignPosC)?`${p.foreignPosC} ${p.foreignPosK<0?'−':'＋'} ${Math.abs(p.foreignPosK)} × 位階（暫時的近似公式）`:allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:`固定 ${p.foreign}`}。散戶：${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:`固定 ${p.retail}`}。社交、外資的近似公式用 2026/12/2～12/11 的 12 筆讀數擬合，都限制在 0–100；位階算不出來時改用固定值。持股建議看的是當天的台股溫度。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div></details>`;
 }
 // The 台股溫度 details shown inside the market overview card (2026-12-09 layout).
 function allocDetailHtml(){

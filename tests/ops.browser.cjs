@@ -27,7 +27,12 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  // 1. 持倉頁一句結論 → 查看 opens the card; 溫度調節 with a big gap suggests 3 buys; each recorded buy moves the progress.
  {const {context,page,errors,line,card}=await open(fixture(),{prefs:off});
   await line.waitFor();
-  assert.match(await line.innerText(),/持股建議\s*低於區間下緣，可加碼約 [\d.]+ 萬\s*建議分 3 次、每次約 [\d.]+ 萬・依 \d\d\/\d\d 收盤\s*查看/);
+  // 2026-12-11 方案 B: the line sits at the bottom of the KPI card; the dot is green (add).
+  assert.match(await line.innerText(),/持股建議\s*低於區間下緣，可加碼約 [\d.]+ 萬\s*· 建議分 3 次、每次約 [\d.]+ 萬・依 \d\d\/\d\d 收盤\s*查看 ›/);
+  assert.equal(await line.evaluate(e=>e.parentElement.id),'kpis');assert.equal(await line.evaluate(e=>e.classList.contains('is-add')),true);
+  // renderKPI rebuilds the card; the line comes back, and the net-worth figures have no decimals.
+  await page.evaluate(()=>renderKPI());assert.equal(await line.isVisible(),true);
+  assert.doesNotMatch(await page.locator('#kpis').innerText(),/\d\.\d{3,}/);
   await line.getByRole('button',{name:'查看'}).click();
   assert.equal(await page.evaluate(()=>tab),'market');await card.waitFor();
   assert.match(await card.locator('.rebal-sub').innerText(),/^加碼後約 \d+\.\d%，建議分 3 次、每次約 [\d.]+ 萬/);
@@ -50,7 +55,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.deepEqual(errors,[]);await context.close();}
  // 2. 不動區: 長期投入 0.5 point below the band → 差距很小，不用動 (card and holdings line).
  {const {context,page,errors,line,card}=await open(fixture({style:'long',stock:845000,cash:155000}),{prefs:off});
-  await line.waitFor();assert.match(await line.innerText(),/差距很小，不用動/);
+  await line.waitFor();assert.match(await line.innerText(),/差距很小，不用動/);assert.equal(await line.evaluate(e=>e.classList.contains('is-hold')),true);
   await page.evaluate(()=>setTab('market'));
   assert.match(await card.locator('.rebal-head').innerText(),/^差距很小，不用動\s*離下緣約 [\d.,]+ (萬|千|元)，不到總資產的 1%/);
   assert.equal(await card.locator('.rebal-head .tip-btn[data-tip=noMove]').count(),1);

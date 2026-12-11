@@ -3,6 +3,11 @@
    - tipHtml(key, extra) returns a small ⓘ button. Desktop: hover or click; phone: tap. One bubble at a time; Esc, a tap
      outside or scrolling closes it. extra is appended to the plain text (already-safe HTML only, e.g. a masked amount).
    - Each entry: term, short (plain words first), more (optional 「進階：怎麼算」), group (for the dictionary). */
+// 2026-12-11: 散戶／外資／社交 wording follows allocation-core.js MODEL (the owner edits the coefficients there).
+const ALLOC_APPROX=(()=>{const p=typeof AllocCore!=='undefined'?AllocCore.defaultParams():{},n=v=>typeof v==='number'&&Number.isFinite(v),sg=v=>v<0?'−':'＋',FIT='這是暫時的近似公式，用 2026/12/2～12/11 的 12 筆讀數擬合。';
+ return {social:n(p.socialPosK)&&n(p.socialPosC)?`目前用位階換算：${p.socialPosK} × 位階 ${sg(p.socialPosC)} ${Math.abs(p.socialPosC)}（0–100）。${FIT}`:n(p.socialA)?'參考美股波動指數 VIX：VIX 越低（越安心），這項越高。':`目前先用固定值 ${p.socialFixed??''}。`,
+  foreign:n(p.foreignPosK)&&n(p.foreignPosC)?`目前用位階換算：${p.foreignPosC} ${sg(p.foreignPosK)} ${Math.abs(p.foreignPosK)} × 位階（0–100）。${FIT}`:n(p.foreignA)?'':`目前先用固定值 ${p.foreign??''}。`,
+  retail:n(p.retailA)?'':`目前先用固定值 ${p.retail??''}。`};})();
 const GLOSSARY_GROUPS=['持倉','市場溫度','持股建議','連線'];
 const GLOSSARY={
  netWorth:{group:'持倉',term:'淨資產',short:'所有持股市值加上現金，再扣掉貸款。只算記在這裡的資產。'},
@@ -15,15 +20,19 @@ const GLOSSARY={
  positionDot:{group:'持倉',term:'名稱旁的小圓點',short:'顏色代表這檔股價在近一年的位置（位階）：綠色接近低點、紅色接近高點、灰色在中間。點一下會跳到市場分頁。'},
  position:{group:'持倉',term:'位階（個股）',short:'股價在近一段時間（預設約一年）最高與最低之間的位置。0＝最低、100＝最高。',more:'用收盤價與還原權值價計算，會和看盤軟體略有差異。回看天數可在設定 → 市場與報價調整。'},
  zones:{group:'持倉',term:'價值區／升溫區',short:'價值區＝位階偏低；升溫區＝位階偏高，或短期漲多、量大。只是提醒，不代表接下來會漲或會跌。'},
- allocTemp:{group:'市場溫度',term:'台股溫度',short:'用五項指標（台股的散戶、外資、位階、量能，加上美股 VIX）估出來的台股熱度（舊稱「持股溫度」）。持股建議就是看它。0 最冷、100 最熱。越熱代表市場越樂觀，追高的風險通常也越高。',more:'五項等權重平均。溫度換算持股＝100 − 溫度 ÷ 2（溫度 0 → 100%，溫度 100 → 50%）。這是用公開市場資料算出的近似估計，有誤差；校準紀錄會顯示目前的平均誤差。'},
+ allocTemp:{group:'市場溫度',term:'台股溫度',short:'用五項指標（散戶、外資、位階、量能、社交）估出來的台股熱度（舊稱「持股溫度」）。持股建議就是看它。0 最冷、100 最熱。越熱代表市場越樂觀，追高的風險通常也越高。',more:'五項等權重平均。溫度換算持股＝100 − 溫度 ÷ 2（溫度 0 → 100%，溫度 100 → 50%）。這是用公開市場資料算出的近似估計，有誤差；校準紀錄會顯示目前的平均誤差。'},
  tempLevel:{group:'市場溫度',term:'冷熱分段',short:'0–20 低溫、20–40 偏冷、40–60 中性、60–80 偏熱、80–100 過熱。'},
  allocHolding:{group:'市場溫度',term:'溫度換算持股',short:'依目前溫度換算的一般持股比例：越冷越高、越熱越低（50–100%）。你自己的建議要看「持股建議」卡，會再依風格與現金調整。'},
- retail:{group:'市場溫度',term:'散戶',short:'散戶借錢買股（融資）的熱度。越高代表散戶越積極。'},
- foreign:{group:'市場溫度',term:'外資',short:'外資買賣的方向。越高代表外資越偏向買進。'},
+ retail:{group:'市場溫度',term:'散戶',short:`散戶借錢買股（融資）的熱度。越高代表散戶越積極。${ALLOC_APPROX.retail}`},
+
+ foreign:{group:'市場溫度',term:'外資',short:`外資買賣的方向。越高代表外資越偏向買進。${ALLOC_APPROX.foreign}`},
+
  posIndex:{group:'市場溫度',term:'位階（大盤）',short:'大盤指數在最近幾週高低之間的位置。越高代表近期漲得越多。'},
- social:{group:'市場溫度',term:'社交',short:'市場整體的恐慌或樂觀程度，參考美股波動指數 VIX：VIX 越低（越安心），這項越高。'},
+ social:{group:'市場溫度',term:'社交',short:`市場整體的恐慌或樂觀程度。${ALLOC_APPROX.social}`},
+
  volume:{group:'市場溫度',term:'量能',short:'今天成交量跟最近一個月平均比，熱不熱絡。越高代表交易越熱。'},
- source:{group:'市場溫度',term:'資料／固定／手動',short:'儀表下方的小標。資料＝用市場資料算出；固定＝這一項目前用固定值（公式還沒用到即時資料）；手動＝手動輸入的值。固定值越多，溫度越不準。'},
+ source:{group:'市場溫度',term:'資料／近似／固定／手動',short:'儀表下方的小標。資料＝用市場資料算出；近似＝用其他項目換算的暫時公式；固定＝這一項目前用固定值；手動＝手動輸入的值。近似和固定越多，溫度越不準。'},
+
  riskTemp:{group:'市場溫度',term:'風控溫度',short:'另一套估台股熱度的舊算法，用四項指標（大盤位階、外資、融資、成交量）。目前只用來對照台股溫度準不準，持股建議不看它，所以新裝置預設隱藏（設定 → 市場與報價 → 進階可以打開）。'},
  longStyle:{group:'持股建議',term:'長期投入（風格）',short:'依你自己的級距表決定持股比例，通常設在比較高的水準，溫度只做小幅調整：冷的時候加碼，熱的時候暫停加碼。適合打算長期持有、很少出場的人。'},
  balanceStyle:{group:'持股建議',term:'溫度調節（風格）',short:'持股比例跟著溫度大幅調整（約 50–100%）：冷的時候多買，熱的時候賣一部分換回現金。操作次數比較多，也比較依賴溫度準不準。'},

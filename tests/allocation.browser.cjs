@@ -29,7 +29,9 @@ assert.equal(await page.locator('.ov-tile[data-tile=alloc] b').innerText(),temp.
 assert.equal(await card.locator('.alloc-gauge').count(),5);assert.equal(await card.locator('button.alloc-gauge').count(),0);
 assert.deepEqual(await card.locator('.alloc-gauge span').allInnerTexts(),['散戶','外資','位階','社交','量能']);
 assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),expected.temps.position.value.toFixed(1));
-assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'36.0');
+assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'33.0');   // 2026-12-11: 散戶 fixed 33; 社交／外資 approximated from 位階
+assert.equal(await card.locator('.alloc-gauge[data-key="social"] small').innerText(),'近似');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"] small').innerText(),'近似');
+assert.equal(await card.locator('.alloc-gauge[data-key="social"] b').innerText(),Math.max(0,Math.min(100,0.751*expected.temps.position.value-0.6)).toFixed(1));
 assert.equal(await card.locator('.alloc-gauge[data-key="retail"] small').innerText(),'固定');
 assert.equal(await card.locator('.alloc-gauge[data-key="volume"] small').innerText(),'資料');
 assert.match(await card.locator('.ov-detail-head h3').innerText(),new RegExp(`台股溫度・五項（${days.at(-1).slice(5).replace('-','\\/')}）`));
@@ -83,7 +85,7 @@ await page.evaluate(()=>{const a=JSON.parse(JSON.stringify(marketSettings));a.al
 await page.reload();await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);
 assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolioDemo_v3')).market.alloc.log.length),1);
 assert.equal(await page.evaluate(()=>portfolioPayload().market.alloc.log.length),1);
-assert.equal(await page.locator('#allocCard .alloc-gauge[data-key="retail"] b').innerText(),'36.0','saved params are ignored; the formula in the code wins');
+assert.equal(await page.locator('#allocCard .alloc-gauge[data-key="retail"] b').innerText(),'33.0','saved params are ignored; the formula in the code wins (2026-12-11: 散戶 33)');
 assert.equal(await page.evaluate(()=>{try{PortfolioCore.validate({...portfolioPayload(),market:{...marketSettings,alloc:{version:1,params:{posDays:0},log:[]}}});return 'accepted';}catch(e){return 'rejected';}}),'rejected');
 // 390 layout.
 await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{setTab('market');allocOpen.data=true;renderMarketPage();});await page.waitForTimeout(150);

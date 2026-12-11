@@ -6,7 +6,7 @@ const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} ≈ ${b}`);
 
 test('defaults validate, carry the agreed parameters and no codes',()=>{
  const d=A.defaults();A.validate(d);
- assert.deepEqual(d.params,{posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialA:null,socialB:null,socialFixed:46,retail:36,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null},'2026-12-10: fixed values from the owner\'s back-test');
+ assert.deepEqual(d.params,{posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:-0.385,foreignPosC:64.3,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null},/* 2026-12-11: 社交／外資 from 位階, 散戶 33 */'2026-12-10: fixed values from the owner\'s back-test');
  assert.deepEqual(d.log,[]);
  assert.equal(A.ACCURACY.n,4);assert.equal(A.ACCURACY.holdingMae,1.8);assert.equal(A.ACCURACY.inSample,true);
  assert.doesNotThrow(()=>A.validate(undefined));
@@ -55,23 +55,27 @@ test('position: flat window is posA (z = 0), parameters are adjustable, results 
  near(k.temps.volume.value,60);
 });
 test('social: fixed until calibrated, then a − b × VIX (last US close before the Taiwan date)',()=>{
+ // 2026-12-11: this is the older rule, used only when the 位階 approximation is switched off (socialPosK/C null).
+ const L={socialPosK:null,socialPosC:null};
  const vix=[[day(0),20],[day(2),25],[day(5),30]];
- assert.deepEqual(A.compute({vix,date:day(3)}).temps.social,{value:46,source:'fixed'});
- const c=A.compute({vix,date:day(3),params:{socialA:100,socialB:3}});
+ assert.deepEqual(A.compute({vix,date:day(3),params:L}).temps.social,{value:46,source:'fixed'});
+ const c=A.compute({vix,date:day(3),params:{...L,socialA:100,socialB:3}});
  near(c.temps.social.value,25);assert.equal(c.inputs.vix,25);assert.equal(c.inputs.vixDate,day(2));assert.equal(c.temps.social.source,'vix');
- assert.equal(A.compute({vix,date:day(3),params:{socialA:10,socialB:3}}).temps.social.value,0);
- assert.equal(A.compute({vix,date:day(5),params:{socialA:100,socialB:3}}).inputs.vix,25,'the same-day US close is not known yet in Taiwan');
- const m=A.compute({vix,date:day(3),params:{socialA:100,socialB:3},overrides:{inputs:{vix:10}}});
+ assert.equal(A.compute({vix,date:day(3),params:{...L,socialA:10,socialB:3}}).temps.social.value,0);
+ assert.equal(A.compute({vix,date:day(5),params:{...L,socialA:100,socialB:3}}).inputs.vix,25,'the same-day US close is not known yet in Taiwan');
+ const m=A.compute({vix,date:day(3),params:{...L,socialA:100,socialB:3},overrides:{inputs:{vix:10}}});
  near(m.temps.social.value,70);assert.equal(m.sources.vix,'manual');
- const noVix=A.compute({date:day(3),params:{socialA:100,socialB:3}});
+ const noVix=A.compute({date:day(3),params:{...L,socialA:100,socialB:3}});
  assert.equal(noVix.temps.social.source,'fixed');assert.ok(noVix.temps.social.note);
 });
 test('temperature overrides win and every key reports its source',()=>{
  const r=A.compute({date:day(0),overrides:{temps:{position:47.6,volume:120}}});
  assert.deepEqual(r.temps.position,{value:47.6,source:'manual'});
  assert.equal(r.temps.volume.value,100);
- assert.equal(r.temps.retail.source,'fixed');assert.equal(r.temps.foreign.value,38);
- near(r.holding,100-(36+38+47.6+46+100)/5/2);
+ // 2026-12-11: 社交／外資 follow the manual 位階 (approx); 散戶 fixed 33.
+ assert.equal(r.temps.retail.source,'fixed');assert.equal(r.temps.retail.value,33);
+ near(r.temps.social.value,0.751*47.6-0.6);near(r.temps.foreign.value,64.3-0.385*47.6);assert.equal(r.temps.social.source,'approx');assert.equal(r.temps.foreign.source,'approx');
+ near(r.holding,100-(33+(64.3-0.385*47.6)+47.6+(0.751*47.6-0.6)+100)/5/2);
 });
 test('parseFmtqik reads one or two pasted months, ROC dates and comma numbers',()=>{
  const mk=(m,rows)=>JSON.stringify({stat:'OK',fields:['日期','成交股數','成交金額','成交筆數','發行量加權股價指數','漲跌點數'],data:rows.map(([d,a,x])=>[`115/${m}/${d}`,'1,000',a,'10',x,'0.00'])});
@@ -130,11 +134,13 @@ test('market settings carry alloc through defaults, validate and normalize',()=>
 });
 
 test('外資／散戶 use a + b × the risk percentiles once fitted; otherwise the fixed values',()=>{
- const fixed=A.compute({date:day(0),raw:{foreign:80,retail:20}});
+ // 2026-12-11: older rule, used only when the 外資 位階 approximation is switched off (foreignPosK/C null).
+ const L={foreignPosK:null,foreignPosC:null};
+ const fixed=A.compute({date:day(0),raw:{foreign:80,retail:20},params:L});
  assert.deepEqual([fixed.temps.foreign.source,fixed.temps.retail.source],['fixed','fixed']);assert.equal(fixed.inputs.foreignRaw,80);
- const fitted=A.compute({date:day(0),raw:{foreign:80,retail:20},params:{foreignA:10,foreignB:0.5,retailA:40,retailB:-1}});
+ const fitted=A.compute({date:day(0),raw:{foreign:80,retail:20},params:{...L,foreignA:10,foreignB:0.5,retailA:40,retailB:-1}});
  near(fitted.temps.foreign.value,50);near(fitted.temps.retail.value,20);assert.equal(fitted.temps.foreign.source,'data');
- const missing=A.compute({date:day(0),params:{foreignA:10,foreignB:0.5}});
+ const missing=A.compute({date:day(0),params:{...L,foreignA:10,foreignB:0.5}});
  assert.equal(missing.temps.foreign.source,'fixed');assert.ok(missing.temps.foreign.note);
  assert.throws(()=>A.validateParams({...A.defaultParams(),retailA:1}),/散戶 a、b/);
  const rec=A.makeRecord({at:'t',app:{retail:1,foreign:2,position:3,social:4,volume:5,holding:90},result:fitted});
@@ -171,4 +177,18 @@ test('defaults to the last day with both index and turnover',()=>{
  assert.equal(r.date,days.at(-2));assert.equal(r.missing.includes('volume'),false);assert.equal(r.latest,days.at(-2));
  assert.equal(A.compute({index,amount:[],params:A.defaultParams()}).date,days.at(-1),'no turnover at all: the latest index day');
  assert.equal(A.compute({index,amount,params:A.defaultParams(),date:days.at(-1)}).date,days.at(-1),'a chosen date is kept');
+});
+// 2026-12-11: 社交 = 0.751 × 位階 − 0.6、外資 = 64.3 − 0.385 × 位階（0–100，暫時的近似）；散戶固定 33；位階缺時用固定值。
+test('社交 and 外資 follow 位階; clamped; fixed values when 位階 is missing',()=>{
+ const closes=[10,12,11,15,14,13,20,18,17,16,19,21,22,25,23],idx=closes.map((c,i)=>[day(i),c]);
+ const r=A.compute({index:idx,date:day(14)}),pos=r.temps.position.value;
+ near(r.temps.social.value,Math.max(0,Math.min(100,0.751*pos-0.6)));near(r.temps.foreign.value,Math.max(0,Math.min(100,64.3-0.385*pos)));
+ assert.deepEqual([r.temps.social.source,r.temps.foreign.source,r.temps.retail.source],['approx','approx','fixed']);assert.equal(r.temps.retail.value,33);
+ const lo=A.compute({date:day(0),overrides:{temps:{position:0}}});assert.equal(lo.temps.social.value,0,'0.751 × 0 − 0.6 → 0');near(lo.temps.foreign.value,64.3);
+ const hi=A.compute({date:day(0),overrides:{temps:{position:100}}});near(hi.temps.social.value,74.5);near(hi.temps.foreign.value,25.8);
+ const none=A.compute({date:day(0)});
+ assert.deepEqual([none.temps.social.value,none.temps.social.source,none.temps.foreign.value,none.temps.foreign.source],[46,'fixed',38,'fixed']);assert.ok(none.temps.social.note);
+ const tuned=A.compute({date:day(0),params:{socialPosK:1,socialPosC:5,foreignPosK:-0.5,foreignPosC:70},overrides:{temps:{position:40}}});
+ near(tuned.temps.social.value,45);near(tuned.temps.foreign.value,50);
+ A.validateParams(A.defaultParams());assert.throws(()=>A.validateParams({...A.defaultParams(),socialPosK:'x'}));
 });

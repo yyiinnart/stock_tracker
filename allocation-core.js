@@ -13,16 +13,19 @@
  /* ===== 公式參數（擁有者在這裡更新；2026-12-10 起畫面上不能調） =====
     位階 = posA + posB × z，z =（今日收盤 − 近 posDays 日收盤平均）÷ 近 posDays 日收盤母體標準差（含今日）。
     量能 = volK ×（當日成交金額 ÷ 前 volDays 個交易日平均，不含當日）+ volC。兩項都限制在 0–100。
+    社交 = socialPosK × 位階 + socialPosC；外資 = foreignPosC + foreignPosK × 位階（2026-12-11 起，暫時的近似公式，
+      用 2026/12/2～12/11 的 12 筆讀數擬合；位階＝上面算出的位階溫度，有手動值時用手動值；結果限制在 0–100）。
+      位階算不出來時用 socialFixed／foreign 固定值。把 socialPosK/C 或 foreignPosK/C 設成 null 就回到下面的舊規則：
     社交 = socialA − socialB × VIX（兩個都有值時），否則用 socialFixed。
-    散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值。 */
- const MODEL={posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialA:null,socialB:null,socialFixed:46,retail:36,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null};
+    散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值（散戶 retail、外資 foreign）。 */
+ const MODEL={posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:-0.385,foreignPosC:64.3,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null};
  // 回測準確度（擁有者私下回測後更新）：持股% 的平均絕對誤差。inSample＝公式就是用這幾筆擬合的，實際誤差可能較大。
  const ACCURACY={version:'2026-12-10',n:4,holdingMae:1.8,holdingMax:2.6,bias:-0.6,inSample:true};
  function defaultParams(){return {...MODEL};}
  function defaults(){return {version:1,params:defaultParams(),log:[]};}
  // [min, max, integer?, nullable?]
- const PARAM_RULES={posDays:[2,250,true],posA:[-1000,1000],posB:[-1000,1000],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
- const PARAM_NAMES={posDays:'位階天數',posA:'位階常數 a',posB:'位階係數 b',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
+ const PARAM_RULES={socialPosK:[-1000,1000,false,true],socialPosC:[-1000,1000,false,true],foreignPosK:[-1000,1000,false,true],foreignPosC:[-1000,1000,false,true],posDays:[2,250,true],posA:[-1000,1000],posB:[-1000,1000],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
+ const PARAM_NAMES={socialPosK:'社交（位階係數）',socialPosC:'社交（常數）',foreignPosK:'外資（位階係數）',foreignPosC:'外資（常數）',posDays:'位階天數',posA:'位階常數 a',posB:'位階係數 b',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
  function validateParams(p){
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('台股溫度參數格式不正確');
   for(const [k,[lo,hi,int,nullable]] of Object.entries(PARAM_RULES)){
@@ -156,13 +159,19 @@
   }else set('position',null);
   if(num(inputs.amount)&&num(inputs.avg)&&inputs.avg>0){inputs.ratio=inputs.amount/inputs.avg;set('volume',p.volK*inputs.ratio+p.volC,'data');}
   else set('volume',null);
-  if(num(p.socialA)&&num(p.socialB)){
+  // 2026-12-11: 社交／外資 approximated from 位階 (a manual 位階 counts). Source 'approx'.
+  const posV=num(ot.position)?clamp(ot.position):temps.position?temps.position.value:null;
+  const fromPos=(k,kk,cc,fixed)=>{if(num(posV))set(k,p[kk]*posV+p[cc],'approx');else set(k,fixed,'fixed','缺位階，用固定值');};
+  const socialPos=num(p.socialPosK)&&num(p.socialPosC),foreignPos=num(p.foreignPosK)&&num(p.foreignPosC);
+  if(socialPos)fromPos('social','socialPosK','socialPosC',p.socialFixed);
+  else if(num(p.socialA)&&num(p.socialB)){
    if(num(inputs.vix))set('social',p.socialA-p.socialB*inputs.vix,'vix');
    else set('social',p.socialFixed,'fixed','缺 VIX，用固定值');
   }else set('social',p.socialFixed,'fixed');
   // 散戶 ← 融資 20 日變化百分位, 外資 ← 外資現貨＋期貨百分位 (opts.raw, from the risk temperature).
   const raw=o.raw||{};inputs.retailRaw=num(raw.retail)?raw.retail:null;inputs.foreignRaw=num(raw.foreign)?raw.foreign:null;
-  for(const k of ['retail','foreign']){
+  if(foreignPos)fromPos('foreign','foreignPosK','foreignPosC',p.foreign);
+  for(const k of foreignPos?['retail']:['retail','foreign']){
    const a=p[k+'A'],b=p[k+'B'],x=inputs[k+'Raw'];
    if(num(a)&&num(b)&&num(x))set(k,a+b*x,'data');
    else set(k,p[k],'fixed',num(a)&&num(b)?'缺資料，用固定值':'');
