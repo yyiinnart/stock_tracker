@@ -33,7 +33,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
    if(body.method==='getMarket'){const shared={};watch.forEach(i=>{if(i.role&&!shared[i.role])shared[i.role]=i.code;});const history={};Object.values(shared).forEach(c=>{if(market.history[c])history[c]=market.history[c];});
     return reply({...base,role:'guest',shared,market:{api:1,updatedAt:market.updatedAt,market:market.market,history,errors:[]}});}
    if(body.method==='getQuotes')return reply({...base,role:'guest',prices:Object.fromEntries((body.items||[]).map(i=>[i.code,{price:55,fx:1,source:'yahoo'}])),fxUSD:32,updated:new Date().toISOString(),source:'yahoo',fallback:[],missing:[]});
-   return reply({ok:false,error:'家人連線碼只能讀取大盤資料'});}
+   return reply({ok:false,error:'唯讀連線碼只能讀取大盤資料'/* 2026-12-11: same sentence as Code.gs */});}
   calls.push('bad:'+body.method);return reply({ok:false,error:'市場服務驗證碼不正確或服務尚未設定'});};
  // 1. Owner: indices go to the service marked as shared; the family code comes from the service and can be rotated.
  let familyCode;

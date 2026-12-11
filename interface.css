@@ -1205,3 +1205,11 @@ summary.disclosure-row:hover{background:var(--panel2)}
 .snap-auto{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:10px 0 12px;font-size:13px;cursor:pointer}
 .snap-auto input{width:auto!important;min-height:0!important;margin:0;accent-color:var(--accent)}
 .snap-auto small{width:100%;padding-left:22px;font-size:12px;color:var(--ink2)}
+/* 市場服務程式版本（2026-12-11） */
+.service-code{margin:8px 0 0;font-size:13px;color:var(--ink2);display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.service-code.is-ok{color:var(--ink)}
+div.service-code.is-warn{display:block;border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:10px 0 4px;color:var(--ink)}
+div.service-code.is-warn>p:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 6px}
+div.service-code.is-warn ol{margin:0 0 6px;padding-left:20px;line-height:1.7}
+.service-code-note{font-size:12.5px;color:var(--ink2)}
+.market-code-warn{margin-left:8px;color:var(--accent)}

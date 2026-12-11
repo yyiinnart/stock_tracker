@@ -1,5 +1,14 @@
 const fs=require('node:fs'),crypto=require('node:crypto');
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex').slice(0,16);
+// 2026-12-11: stamp the market service's program version (hash of Code.gs with the stamp blanked) into Code.gs and market.js,
+// so the settings page can tell whether the deployed service runs the latest code. Running the build twice gives the same files.
+{const gsFile='market-service/Code.gs',re=/var MARKET_CODE='[^']*';/,gs=fs.readFileSync(gsFile,'utf8');
+ if(!re.test(gs))throw Error(gsFile+' 少了 MARKET_CODE');
+ const code=hash(gs.replace(re,"var MARKET_CODE='';")).slice(0,10),next=gs.replace(re,`var MARKET_CODE='${code}';`);
+ if(next!==gs)fs.writeFileSync(gsFile,next);
+ const mj=fs.readFileSync('market.js','utf8'),mre=/const MARKET_CODE_LATEST='[^']*';/;
+ if(!mre.test(mj))throw Error('market.js 少了 MARKET_CODE_LATEST');
+ const mnext=mj.replace(mre,`const MARKET_CODE_LATEST='${code}';`);if(mnext!==mj)fs.writeFileSync('market.js',mnext);}
 let source=fs.readFileSync('index.html','utf8').replace(/(<(?:script|link)\b[^>]*(?:src|href)="[^"?]+)\?v=[a-f0-9]+/g,'$1').replace(/<meta name="app-version" content="[^"]*">\s*/g,'');
 const scripts=['strategy-core.js','market-core.js','allocation-core.js','strategies.js','portfolio-core.js','enhancements.js','cloud-sync.js','interface.js','glossary.js','dividends.js','market.js','allocation.js','connect-code.js','guide.js'];
 const version=hash(source+['interface.css',...scripts,'sync-service/Code.gs','market-service/Code.gs'].map(f=>fs.readFileSync(f,'utf8')).join('\n'));

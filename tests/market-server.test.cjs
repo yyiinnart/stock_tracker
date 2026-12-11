@@ -132,3 +132,11 @@ test('market data: futures failure is reported without losing TWSE series',()=>{
  const r=s.call({method:'refresh'});assert.match(r.marketErrors[0].error,/期交所/);
  assert.equal(s.content.market.volume.length,2);assert.deepEqual(s.content.market.foreignFutOI,[]);
 });
+// 2026-12-11: the program version stamped by build-cloud.cjs is reported by info/getMarket/doGet and matches the app's copy.
+test('reports the stamped program version',()=>{
+ const crypto=require('node:crypto'),gs=fs.readFileSync('market-service/Code.gs','utf8'),code=(gs.match(/var MARKET_CODE='([^']*)';/)||[])[1];
+ assert.match(code,/^[a-f0-9]{10}$/,'run node build-cloud.cjs first');
+ assert.equal(crypto.createHash('sha256').update(gs.replace(/var MARKET_CODE='[^']*';/,"var MARKET_CODE='';")).digest('hex').slice(0,10),code,'the stamp matches the content');
+ assert.equal((fs.readFileSync('market.js','utf8').match(/const MARKET_CODE_LATEST='([^']*)';/)||[])[1],code,'market.js has the same version');
+ const s=service();assert.equal(s.call({method:'info'}).code,code);assert.equal(s.call({method:'getMarket'}).code,code);assert.equal(JSON.parse(s.c.doGet()).code,code);
+});

@@ -291,3 +291,10 @@
 - **分批進度（溫度調節加碼）**：`MarketCore.batchStep(prev,{at,st,amount,cash,buys,n:3})`。金額達要投資現金一成時開始計畫（`localStorage.portfolio_add_batches`：`at`、`st`、`total`、`n`；示範只在記憶體），小字「加碼後約 X%，建議分 3 次、每次約 Y」；之後每記一筆手動買進（操作紀錄裡 `at` 之後、不含排程自動紀錄、復原與修訂）算一批 →「已完成第 k／3 批，下一批約 Y」；3 批都買了還有差距 →「3 批都買了，還差約 X，可以再補一次」。還沒買時差距變大就跟著放大總額。建議不再是加碼、被安全金擋住、或換風格就清掉。
 - **每月自動快照**：`autoMonthlySnapshot()`（interface.js）在開頁 4 秒後與回到頁面時執行；這個月還沒有任何快照（`YYMM` 開頭的 key）就存一份並提示（10 秒內可取消）。預設開；快照管理的「每個月第一次打開時自動存一份快照」關掉＝`localStorage.portfolio_auto_snapshot='off'`（只影響這台裝置）。示範、歷史檢視、資料鎖住、同步衝突、沒有持倉時不存；開頁同步還在跑時每 3 秒重試，最多 10 次。
 - 名詞說明新增 `noMove`、`batches`；`snapshot` 說明改成會自動存。
+
+## 市場服務回報程式版本（2026-12-11 02:xx）
+
+- `market-service/Code.gs` 多一行 `var MARKET_CODE='…';`：**由 `node build-cloud.cjs` 自動蓋章**（把這行清空後整份 Code.gs 的 sha256 前 10 碼），同時寫進 `market.js` 的 `MARKET_CODE_LATEST`。連跑兩次結果相同；手動改 Code.gs 後一定要建置，`market-server.test` 會檢查兩邊一致。
+- 服務在 `doGet`、擁有者 `info`／`getMarket`、唯讀連線的所有回覆帶 `code`。前端每次 `info`／`getMarket` 成功後記在這台裝置 `localStorage.portfolio_market_code`（`code`、`url`、`at`）；唯讀連線不記、不顯示（對方不能部署）。
+- `serviceCodeState()`：`latest`（一樣）／`old`（不一樣或沒帶 code＝12/11 以前的程式）／`unknown`（這個網址還沒檢查過）。設定 → 市場與報價的狀態區顯示「服務程式：最新版 ✓」或重新部署步驟（複製服務程式 → 貼上取代 Code.gs → 管理部署 → 編輯 → 新版本 → 部署；網址與驗證碼不變），旁邊「重新檢查」＝呼叫一次 `info`。`old` 時市場分頁工具列多一個「市場服務需要重新部署」文字連結，點了到設定。
+- 錯誤訊息「家人連線碼只能讀取大盤資料」改成「唯讀連線碼只能讀取大盤資料」。

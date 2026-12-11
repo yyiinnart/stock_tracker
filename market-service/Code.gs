@@ -11,8 +11,11 @@
    paste it here. A guest can only read market-wide data, the history of indices the owner marked as shared,
    and Yahoo quotes for codes it sends (not stored). It never sees the watchlist, other histories or errors. */
 var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3,GUEST_QUOTE_MAX=30,SHARED_ROLES=['tw','us','vix'];
+// Program version, stamped by node build-cloud.cjs from this file's content (do not edit by hand). The app compares it to tell
+// whether this deployment is the latest code (2026-12-11).
+var MARKET_CODE='9f1f4b2757';
 function reply_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
-function doGet(){return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API});}
+function doGet(){return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,code:MARKET_CODE});}
 function doPost(e){
  try{
   var raw=e&&e.postData&&e.postData.contents;if(!raw||raw.length>200000)throw Error('請求資料不正確或過大');
@@ -22,13 +25,13 @@ function doPost(e){
    if(guest&&/^[a-f0-9]{64}$/.test(guest)&&request.token===guest)return reply_(guestRequest_(request));
    throw Error('市場服務驗證碼不正確或服務尚未設定');
   }
-  if(request.method==='info')return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,role:'owner'});
+  if(request.method==='info')return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,code:MARKET_CODE,role:'owner'});
   if(request.method==='guestToken'||request.method==='rotateGuestToken'){
    var g=withLock_(function(){var cur=props.getProperty('MARKET_GUEST_TOKEN');if(request.method==='rotateGuestToken'||!cur||!/^[a-f0-9]{64}$/.test(cur)){cur=newToken_();props.setProperty('MARKET_GUEST_TOKEN',cur);}return cur;});
    return reply_({ok:true,guestToken:g});
   }
   if(request.method==='setWatchlist'){var items=validItems_(request.items);withLock_(function(){PropertiesService.getScriptProperties().setProperty('MARKET_WATCHLIST',JSON.stringify(items));});return reply_({ok:true,count:items.length});}
-  if(request.method==='getMarket'){var file=dataFile_(),text=file.getBlob().getDataAsString('UTF-8');return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,market:text?JSON.parse(text):emptyMarket_(),watchlist:readWatchlist_()});}
+  if(request.method==='getMarket'){var file=dataFile_(),text=file.getBlob().getDataAsString('UTF-8');return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,code:MARKET_CODE,market:text?JSON.parse(text):emptyMarket_(),watchlist:readWatchlist_()});}
   if(request.method==='getQuotes')return reply_(getQuotes_());
   if(request.method==='importMarket'){var n=importMarket_(request.series);return reply_({ok:true,imported:n});}
   if(request.method==='refresh'){var result=updateMarket(WEB_MARKET_BUDGET_MS);return reply_({ok:true,updatedAt:result.updatedAt,errors:result.errors,marketErrors:result.marketErrors||[],marketPending:result.marketPending||0});}
@@ -351,7 +354,7 @@ function newToken_(){
 // Indices the owner's page marked as shared (大盤、美股指數、VIX). Only these histories reach a guest.
 function sharedCodes_(){var out={};readWatchlist_().forEach(function(it){if(it.role&&SHARED_ROLES.indexOf(it.role)>=0&&!out[it.role])out[it.role]=it.code;});return out;}
 function guestRequest_(request){
- var base={ok:true,service:'stock-tracker-market',api:MARKET_API,role:'guest'};
+ var base={ok:true,service:'stock-tracker-market',api:MARKET_API,code:MARKET_CODE,role:'guest'};
  if(request.method==='info')return base;
  if(request.method==='getMarket'){
   var text=dataFile_().getBlob().getDataAsString('UTF-8'),m=text?JSON.parse(text):emptyMarket_(),shared=sharedCodes_(),history={};
@@ -366,5 +369,5 @@ function guestRequest_(request){
   items.forEach(function(it){var r=y[it.code];if(r)prices[it.code]={price:round_(r.price),fx:it.market==='US'?fx:1,date:r.date||null,source:'yahoo'};else missing.push(it.code);});
   base.prices=prices;base.fxUSD=fx;base.updated=new Date().toISOString();base.source='yahoo';base.fallback=[];base.missing=missing;return base;
  }
- throw Error('家人連線碼只能讀取大盤資料');
+ throw Error('唯讀連線碼只能讀取大盤資料');
 }
