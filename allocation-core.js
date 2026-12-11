@@ -119,12 +119,16 @@
  const lastBefore=(rows,date,n)=>rows.filter(r=>r[0]<date).slice(-n).map(r=>r[1]);
  const onDate=(rows,date)=>{const r=rows.find(x=>x[0]===date);return r?r[1]:null;};
  /* opts: {index, amount, vix: [[date,value]], date, params, overrides:{inputs:{close,hi,lo,amount,avg,vix}, temps:{key:value}}}
-    date defaults to the latest index or amount date. Inputs default to the series; any input or temperature can be
+    date defaults to the latest day with both index and amount (else the latest index or amount date). Inputs default to the series; any input or temperature can be
     overridden by hand. Returns temps {key:{value,source,note}} with source data|manual|fixed|vix. */
  function compute(opts){
   const o=opts||{},p={...defaultParams(),...(o.params||{})},ov=o.overrides||{},oi=ov.inputs||{},ot=ov.temps||{};
   const index=cleanRows(o.index),amount=cleanRows(o.amount),vixRows=cleanRows(o.vix);
-  const latest=[index.at(-1)?.[0],amount.at(-1)?.[0]].filter(Boolean).sort().at(-1)||null;
+  // 2026-12-11: default to the latest day that has both the index close and the turnover (a finished trading day).
+  // Before the exchange posts today's turnover, the index series can already hold today's intraday bar; using that day
+  // left 量能 missing and 位階 on an intraday price. Without any common day, fall back to the latest date of either.
+  const amountDays=new Set(amount.map(r=>r[0])),common=index.filter(r=>amountDays.has(r[0])).at(-1)?.[0];
+  const latest=common||[index.at(-1)?.[0],amount.at(-1)?.[0]].filter(Boolean).sort().at(-1)||null;
   const date=o.date&&DATE_RE.test(o.date)?o.date:latest;
   const inputs={},src={},temps={},missing=[];
   const pick=(key,auto)=>{if(num(oi[key])){src[key]='manual';return oi[key];}src[key]=auto==null?null:'data';return auto;};

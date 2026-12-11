@@ -23,8 +23,10 @@ test('position: posA + posB × z over the last 13 closes (population SD, today i
  const closes=[10,12,11,15,14,13,20,18,17,16,19,21,22,25,23];   // 15 days
  const amounts=Array.from({length:25},(_,i)=>100+i);
  const r=A.compute({index:series(closes),amount:series(amounts).slice(-25)});
- // index dates end at day 14, amount dates at day 24 → latest date is day 24 with no close.
- assert.equal(r.date,day(24));assert.equal(r.temps.position,null);assert.ok(r.missing.includes('position'));
+ // index dates end at day 14, amount dates at day 24. 2026-12-11: the default is the last day with both (day 14), no longer day 24 with no close.
+ assert.equal(r.date,day(14));assert.equal(r.latest,day(14));assert.ok(r.temps.position);
+ const r1=A.compute({index:series(closes),amount:series(amounts).slice(-25),date:day(24)});
+ assert.equal(r1.temps.position,null);assert.ok(r1.missing.includes('position'),'a chosen day without a close still reports it missing');
  const r2=A.compute({index:series(closes),amount:series(amounts),date:day(14)});
  const w=closes.slice(-13),mean=w.reduce((a,b)=>a+b,0)/13,sd=Math.sqrt(w.reduce((a,b)=>a+(b-mean)**2,0)/13);
  near(r2.inputs.mean,mean);near(r2.inputs.sd,sd);near(r2.inputs.z,(23-mean)/sd);
@@ -160,4 +162,13 @@ test('parseQuick: one pasted line → time and the six app readings (2026-12-10)
  assert.equal(A.parseQuick('2025-12-31 09:30 1 2 3 4 5 6',now).at,'2025-12-31T09:30');
  assert.equal(A.parseQuick('12/31 09:30 1/2/3/4/5 -> 6',new Date(2027,0,2)).at,'2026-12-31T09:30','a later month means last year');
  for(const bad of ['','12/10 29/53/28/21/35 → 83','12/10 14:05 1/2/3/4 → 5','12/10 14:05 1/2/3/4/5/6 → 7','12/10 14:05 101/2/3/4/5 → 6','13/10 14:05 1/2/3/4/5 → 6'])assert.equal(A.parseQuick(bad,now),null,bad);
+});
+// 2026-12-11: today's intraday index bar without today's turnover → the temperature stays on the last finished day.
+test('defaults to the last day with both index and turnover',()=>{
+ const days=Array.from({length:30},(_,i)=>new Date(Date.UTC(2026,0,1)+i*864e5).toISOString().slice(0,10));
+ const index=days.map((d,i)=>[d,1000+i]),amount=days.slice(0,-1).map(d=>[d,1e11]);
+ const r=A.compute({index,amount,params:A.defaultParams()});
+ assert.equal(r.date,days.at(-2));assert.equal(r.missing.includes('volume'),false);assert.equal(r.latest,days.at(-2));
+ assert.equal(A.compute({index,amount:[],params:A.defaultParams()}).date,days.at(-1),'no turnover at all: the latest index day');
+ assert.equal(A.compute({index,amount,params:A.defaultParams(),date:days.at(-1)}).date,days.at(-1),'a chosen date is kept');
 });
