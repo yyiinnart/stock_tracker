@@ -1326,6 +1326,7 @@ input.switch:checked::after{left:21px;background:#17100a}
 .svc-line .set-chips{flex:1 1 auto}
 .svc-act{display:flex;align-items:center;gap:8px;margin-left:auto}
 .svc-share{min-height:36px;padding:0 12px;font-size:13px}
+.svc-line .service-code.set-chip{margin:0;gap:6px;font-size:13px}   /* 2026-12-11: drop the 8px top margin of .service-code so the chip lines up */
 .svc-line .service-code.is-warn{flex-basis:100%}
 .svc-note{flex-basis:100%;margin:0}
 .service-code-note{font-size:13px;color:var(--ink3)}
