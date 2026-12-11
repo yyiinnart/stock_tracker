@@ -19,7 +19,7 @@ function doPost(e){
    const file=dataFile_(),text=file.getBlob().getDataAsString('UTF-8');
    const current=text?JSON.parse(text):{revision:0,payload:null,updatedAt:null};
    if(request.method==='readPortfolio')return reply_({ok:true,...current});
-   if(schema_(current.payload)>schema_(request.payload))return reply_({ok:false,error:'雲端資料已由新版程式更新，這一頁是舊版。請重新載入頁面（設定 → 程式更新）後再同步；本機修改不會遺失。'});
+   if(schema_(current.payload)>schema_(request.payload))return reply_({ok:false,error:'雲端資料已由新版程式更新，這一頁是舊版。請重新載入頁面（設定 → 備份與更新 → 程式更新）後再同步；本機修改不會遺失。'});
    if(current.revision!==request.revision)return reply_({ok:true,conflict:true,...current});
    const next={revision:current.revision+1,updatedAt:new Date().toISOString(),payload:request.payload};
    file.setContent(JSON.stringify(next));return reply_({ok:true,revision:next.revision,updatedAt:next.updatedAt});
