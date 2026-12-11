@@ -31,7 +31,7 @@ const GLOSSARY={
  social:{group:'市場溫度',term:'社交',short:`市場整體的恐慌或樂觀程度。${ALLOC_APPROX.social}`},
 
  volume:{group:'市場溫度',term:'量能',short:'今天成交量跟最近一個月平均比，熱不熱絡。越高代表交易越熱。'},
- source:{group:'市場溫度',term:'資料／近似／固定／手動',short:'儀表下方的小標。資料＝用市場資料算出；近似＝用其他項目換算的暫時公式；固定＝這一項目前用固定值；手動＝手動輸入的值。近似和固定越多，溫度越不準。'},
+ source:{group:'市場溫度',term:'資料／近似／固定／手動',short:'儀表指針軸心的圓點：實心＝資料（用市場資料算出）；半實心＝近似（用其他項目換算的暫時公式）；空心＝固定（這一項目前用固定值）；外圈＝手動輸入的值。近似和固定越多，溫度越不準。'},
 
  riskTemp:{group:'市場溫度',term:'風控溫度',short:'另一套估台股熱度的舊算法，用四項指標（大盤位階、外資、融資、成交量）。目前只用來對照台股溫度準不準，持股建議不看它，所以新裝置預設隱藏（設定 → 市場與報價 → 進階可以打開）。'},
  longStyle:{group:'持股建議',term:'長期投入（風格）',short:'依你自己的級距表決定持股比例，通常設在比較高的水準，溫度只做小幅調整：冷的時候加碼，熱的時候暫停加碼。適合打算長期持有、很少出場的人。'},
@@ -58,6 +58,11 @@ const tipEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 function tipHtml(key,extra){
  const g=GLOSSARY[key];if(!g)return '';
  return `<button type="button" class="tip-btn" data-tip="${key}" aria-label="說明：${tipEsc(g.term)}" aria-expanded="false"${extra?` data-tip-extra="${tipEsc(extra)}"`:''}>ⓘ</button>`;
+}
+// 2026-12-11 介面精簡: the label itself opens the bubble (no separate ⓘ) — for short chips such as 「溫度調節」「可信度 中」.
+function tipChip(key,label,o={}){
+ const g=GLOSSARY[key];if(!g)return label;
+ return `<button type="button" class="tip-btn tip-chip${o.cls?' '+o.cls:''}" data-tip="${key}" aria-expanded="false"${o.aria?` aria-label="${tipEsc(o.aria)}"`:''}${o.extra?` data-tip-extra="${tipEsc(o.extra)}"`:''}>${label}</button>`;
 }
 let tipOpen=null,tipPinned=false,tipHoverTimer=0;
 function tipBubble(){
@@ -99,8 +104,18 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tipOpen){const b=ti
 addEventListener('scroll',()=>{if(tipOpen)hideTip();},{passive:true});
 addEventListener('resize',()=>{if(tipOpen)hideTip();});
 // 設定 → 說明：名詞小辭典
+const GLOSSARY_ICON={'持倉':'wallet','市場溫度':'thermo','持股建議':'sliders','連線':'link'};
 function glossaryHtml(){
- return `<section class="glossary"><h3>名詞小辭典</h3><p class="muted">畫面上的 ⓘ 也是同一份說明。</p>${GLOSSARY_GROUPS.map(gr=>`<details class="glossary-group"><summary>${gr}</summary><dl>${Object.values(GLOSSARY).filter(g=>g.group===gr).map(g=>`<div><dt>${tipEsc(g.term)}</dt><dd>${tipEsc(g.short)}${g.more?`<small>${tipEsc(g.more)}</small>`:''}</dd></div>`).join('')}</dl></details>`).join('')}</section>`;
+ // 2026-12-11 設定頁改版：搜尋框＋每組一列，點開看名詞。
+ return `<section class="glossary"><div class="glossary-head"><h3>名詞小辭典</h3><span class="set-chip">＝畫面上的 ⓘ</span><label class="glossary-search">${icon('search')}<input type="search" id="glossaryQ" placeholder="搜尋名詞" aria-label="搜尋名詞" oninput="filterGlossary(this.value)"></label></div><div class="set-rows">${GLOSSARY_GROUPS.map(gr=>{const items=Object.values(GLOSSARY).filter(g=>g.group===gr);return `<details class="set-row glossary-group"><summary>${icon(GLOSSARY_ICON[gr]||'book')}<span class="set-row-name">${gr}</span><span class="set-row-val">${items.length} 個</span>${icon('chevron','set-row-ch')}</summary><div class="set-row-body"><dl>${items.map(g=>`<div><dt>${tipEsc(g.term)}</dt><dd>${tipEsc(g.short)}${g.more?`<small>${tipEsc(g.more)}</small>`:''}</dd></div>`).join('')}</dl></div></details>`;}).join('')}</div><p class="muted glossary-none" hidden>找不到這個名詞。</p></section>`;
+}
+function filterGlossary(q){
+ q=String(q||'').trim().toLowerCase();let any=false;
+ document.querySelectorAll('.glossary-group').forEach(d=>{
+  let n=0;d.querySelectorAll('dl>div').forEach(x=>{const hit=!q||x.textContent.toLowerCase().includes(q);x.hidden=!hit;if(hit)n++;});
+  d.hidden=!!q&&!n;d.open=!!q&&n>0;if(n)any=true;
+ });
+ const none=document.querySelector('.glossary-none');if(none)none.hidden=!q||any;
 }
 // Header ⓘ in static HTML (holdings table) are filled once this file loads.
 document.querySelectorAll('.th-tip[data-tip-key]').forEach(el=>{el.innerHTML=tipHtml(el.dataset.tipKey);});

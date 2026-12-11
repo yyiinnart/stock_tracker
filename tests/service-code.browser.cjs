@@ -27,7 +27,7 @@ try{assert.match(latest,/^[a-f0-9]{10}$/,'run node build-cloud.cjs first');
  const connKey=fs.readFileSync(path.join(root,'market.js'),'utf8').match(/MARKET_CONN_KEY='([^']+)'/)[1];assert.equal(connKey,'portfolio_market_connection');
  // 1. A service from before 12/11 (no code): not checked yet → after reading the market, it asks for a redeploy with steps.
  {const {context,page,errors,state,status}=await open();
-  await page.evaluate(()=>focusSetting('marketPanel'));assert.match(await status.innerText(),/服務程式：還沒檢查是不是最新版/);
+  await page.evaluate(()=>focusSetting('marketPanel'));assert.match(await status.innerText(),/服務程式：還沒檢查/);   /* 2026-12-11 設定頁改版: shorter chip */
   await page.evaluate(()=>setTab('market'));await page.locator('.market-code-warn').waitFor();
   assert.equal(await page.locator('.market-code-warn').innerText(),'市場服務需要重新部署');
   await page.locator('.market-code-warn').click();assert.equal(await page.evaluate(()=>tab),'settings');

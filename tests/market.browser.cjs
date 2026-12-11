@@ -26,7 +26,7 @@ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(
 // Empty state, then connect from settings.
 await page.locator('[data-page=market]').click();assert.match(await page.locator('#marketBody').innerText(),/設定市場資料來源/);assert.equal(calls.length,0);
 await page.locator('#marketBody').getByRole('button',{name:'設定市場資料來源'}).click();
-assert.match(await page.locator('#marketSetupBody').innerText(),/自動包含 2 檔持倉/);
+assert.match(await page.locator('#marketSetupBody').innerText(),/我有唯讀連線碼[\s\S]*自己架設/);await page.evaluate(()=>openMarketForm());   // 2026-12-11 設定頁改版: entry cards; the form is in a row
 await page.locator('#marketServiceUrl').fill(serviceUrl);await page.locator('#marketServiceToken').fill('d'.repeat(64));await page.getByRole('button',{name:'測試並儲存市場連線'}).click();
 await page.getByText(/✗ 市場服務驗證碼不正確/).waitFor();
 await page.locator('#marketServiceToken').fill(token);await page.getByRole('button',{name:'測試並儲存市場連線'}).click();await page.getByText('✓ 連線成功').waitFor();
@@ -59,7 +59,7 @@ assert.deepEqual(await page.locator('#marketBody > *').evaluateAll(els=>els.map(
 assert.deepEqual(await page.locator('.market-temp-grid > *').evaluateAll(els=>els.map(e=>e.className)),['card market-rebal-card','card market-temp-card market-overview'],'2026-12-10 版面整理: the rebalance card first, then the monitoring card');
 assert.equal(await page.locator('.market-overview .ov-tile.is-on').getAttribute('data-tile'),'alloc','台股溫度 opens by default');
 await page.locator('.market-overview .ov-tile[data-tile=risk]').click();
-assert.equal(await page.locator('.market-status-card').count(),0);assert.match(await page.locator('.market-toolbar').innerText(),/大盤資料至/);
+assert.equal(await page.locator('.market-status-card').count(),0);assert.match(await page.locator('.market-toolbar .market-status').getAttribute('title'),/價格更新 .*・大盤資料至/);   // 2026-12-11 介面精簡: one time in the toolbar, both dates in the tooltip
 await page.locator('.market-toolbar .market-more > summary').click();assert.equal(await page.getByRole('button',{name:/請服務重新抓取/}).isVisible(),true);await page.locator('.market-toolbar .market-more > summary').click();
 // Temperature card sits above the list; without an index code the index part is reported missing.
 assert.equal(await page.locator('.market-temp-grid > .card').nth(1).evaluate(e=>e.classList.contains('market-temp-card')),true,'2026-12-10 版面整理: second, after the rebalance card');
@@ -67,19 +67,20 @@ const temp=await page.locator('.market-temp-card').innerText();assert.match(temp
 // Rebalance follows today's 台股溫度 (2026-12-11); without an index there is no range yet, but the current share still shows.
 const rebal=await page.locator('.market-rebal-card').innerText();assert.match(rebal,/台股溫度資料不足，暫時沒有建議區間/);
 // Rebalance uses stocks 118,200 and cash 100,000 → 54.2%; the 500k default floor blocks adding.
-assert.match(rebal,/54\.2%/);assert.match(rebal,/我的設定[\s\S]*安全金 50 萬/);
+assert.match(rebal,/54\.2%/);assert.match(await page.locator('.market-rebal-card .rebal-mine').textContent(),/安全金 50 萬/);   // 2026-12-11 介面精簡: 我的設定 is the gear menu
 // 2026-12-11: cash accounts are chosen in 我的設定 → step 1, saved directly.
 const mine=page.locator('.market-rebal-card .rebal-mine');
-await mine.getByRole('button',{name:/^投資用現金/}).click();await page.locator('.rs-cash input').uncheck();await page.locator('.market-rebal-card').getByRole('button',{name:'儲存',exact:true}).click();
+await page.locator('.market-rebal-card .rebal-gear > summary').click();await mine.getByRole('button',{name:/^投資用現金/}).click();await page.locator('.rs-cash input').uncheck();await page.locator('.market-rebal-card').getByRole('button',{name:'儲存',exact:true}).click();
 assert.match(await page.locator('.market-rebal-card').innerText(),/100\.0%/);assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),[]);
-await mine.getByRole('button',{name:/^投資用現金/}).click();await page.locator('.rs-cash input').check();await page.locator('.market-rebal-card').getByRole('button',{name:'儲存',exact:true}).click();
+await page.locator('.market-rebal-card .rebal-gear > summary').click();await mine.getByRole('button',{name:/^投資用現金/}).click();await page.locator('.rs-cash input').check();await page.locator('.market-rebal-card').getByRole('button',{name:'儲存',exact:true}).click();
 assert.deepEqual(await page.evaluate(()=>marketSettings.rebalance.cashIds),['c']);assert.match(await page.locator('.market-rebal-card').innerText(),/54\.2%/);
 await page.locator('.market-temp-card [aria-controls=tempHelp]').click();assert.equal(await page.locator('#tempHelp').isVisible(),true);
 // Settings show one category at a time; the gear on the card opens the market panel.
-await page.locator('.market-rebal-card [aria-label=持股建議設定]').click();
-assert.equal(await page.locator('#marketPanel').isVisible(),true);assert.equal(await page.locator('#cloudPanel').isVisible(),false);assert.equal(await page.locator('.settings-tab.on').innerText(),'市場與報價');assert.equal(await page.locator('#quotePanel').count(),0,'2026-12-11: quotes always come from the market service');assert.match(await page.locator('#marketSetupBody').innerText(),/報價：持倉頁的「更新報價」自動使用這個服務/);assert.equal(await page.locator('#marketMinePanel').isVisible(),true);   // 2026-12-11: merged tab
-assert.equal(await page.locator('#marketSetupBody details.setup-guide').count(),1,'the tutorial is collapsible');assert.equal(await page.locator('#marketSetupBody details[open]').count(),0,'2026-12-10 第 3 批: 進階 sections start collapsed');assert.equal(await page.locator('#marketServiceUrl').count(),0,'connected: form hidden');
-await page.locator('#marketSetupBody').getByRole('button',{name:'修改連線'}).click();assert.equal(await page.locator('#marketServiceUrl').inputValue(),serviceUrl);await page.locator('#marketSetupBody').getByRole('button',{name:'取消'}).click();
+await page.locator('.market-rebal-card [aria-label=持股建議設定]').click();await page.locator('.market-rebal-card .rebal-mine').getByRole('button',{name:'更多設定'}).click();   // 2026-12-11 介面精簡: the gear is a menu
+assert.equal(await page.locator('#marketPanel').isVisible(),true);assert.equal(await page.locator('#cloudPanel').isVisible(),false);assert.equal(await page.locator('.settings-tab.on').innerText(),'市場與報價');assert.equal(await page.locator('#quotePanel').count(),0,'2026-12-11: quotes always come from the market service');assert.match(await page.locator('#marketSetupBody').innerText(),/報價 ✓/);assert.equal(await page.locator('#marketMinePanel').isVisible(),true);   // 2026-12-11: merged tab
+assert.equal(await page.locator('#marketMineBody details.setup-guide').count(),1,'the tutorial is collapsible (2026-12-11: a grey row under 市場設定)');assert.equal(await page.locator('#marketMineBody details.set-row[open]').count(),0,'2026-12-11: rows start closed');assert.equal(await page.locator('#marketSetupBody details[open]').count(),0,'2026-12-10 第 3 批: 進階 sections start collapsed');assert.equal(await page.locator('#marketServiceUrl').count(),0,'connected: form hidden');
+await page.locator('#marketSetupBody .set-menu summary').click();await page.locator('#marketSetupBody').getByRole('button',{name:'修改連線'}).click();   // 2026-12-11: in the ⋯ menu
+assert.equal(await page.locator('#marketServiceUrl').inputValue(),serviceUrl);await page.locator('#marketSetupBody').getByRole('button',{name:'取消'}).click();
 await page.locator('.settings-tab[data-panel=updatePanel]').click();assert.equal(await page.locator('#backupPanel').isVisible(),true);assert.equal(await page.locator('#updatePanel').isVisible(),true);assert.equal(await page.locator('#marketPanel').isVisible(),false);
 await page.reload();await page.evaluate(()=>setTab('settings'));assert.equal(await page.locator('.settings-tab.on').innerText(),'備份與更新','last category is remembered');
 // Temperature settings: invalid range refused, floor change saved and shown.
@@ -87,7 +88,7 @@ await page.evaluate(()=>openMarketSettings('marketTempBlock',true));
 await page.locator('#ts_lo_0').fill('99');await page.locator('#ts_hi_0').fill('10');await page.getByRole('button',{name:'儲存溫度設定'}).click();assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/✗/);
 await page.locator('#ts_lo_0').fill('90');await page.locator('#ts_hi_0').fill('100');await page.locator('#ts_floor').fill('20000');await page.getByRole('button',{name:'儲存溫度設定'}).click();
 assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/已儲存/);assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),20000);
-await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card').innerText(),/我的設定[\s\S]*安全金 2 萬/);
+await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card .rebal-mine').textContent(),/安全金 2 萬/);   // 2026-12-11 介面精簡
 // Cached data shows after reload without another call within the hour.
 const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.evaluate(()=>setMarketView('items'));await page.locator('.market-list-card .market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
 // Unchanged watchlist does not resend; manual read only fetches.
@@ -96,7 +97,7 @@ await page.getByRole('button',{name:'讀取最新資料'}).click();await page.wa
 await page.evaluate(()=>openMarketSettings('marketWatchBlock',true));
 await page.locator('#ms_bands').fill('40, 20, 60, 80');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/✗ 位階分級/);
 await page.locator('#ms_bands').fill('10, 30, 70, 90');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/已儲存/);
-assert.equal(await page.locator('#ms_extra').count(),0);assert.match(await page.locator('.watch-moved').innerText(),/改在「市場」分頁管理/);
+assert.equal(await page.locator('#ms_extra').count(),0);assert.match(await page.locator('.watch-moved').innerText(),/在「市場」分頁管理/);
 // Extras are added from the market tab; the watchlist is only resent when the user reads data.
 await page.locator('.watch-moved button').click();assert.equal(await page.locator('#watchCode').isVisible(),true);
 await page.locator('#watchCode').fill('1234');await page.getByRole('button',{name:'加入觀察'}).click();assert.match(await page.locator('.market-list-card').innerText(),/已加入 1234/);
@@ -119,6 +120,7 @@ for(const width of [1440,768,390]){await page.setViewportSize({width,height:900}
 await page.evaluate(()=>focusSetting('marketPanel'));await page.screenshot({path:path.join(root,'work/market-settings-390.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await page.setViewportSize({width:1280,height:900});
 // Disconnect removes only local connection and cache.
-await page.locator('#marketSetupBody').getByRole('button',{name:'中斷連線'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_market_connection')),null);assert.equal(await page.evaluate(()=>data.length),3);
+await page.locator('#marketSetupBody .set-menu summary').click();await page.locator('#marketSetupBody').getByRole('button',{name:'中斷連線'}).click();   // 2026-12-11: in the ⋯ menu
+assert.equal(await page.evaluate(()=>localStorage.getItem('portfolio_market_connection')),null);assert.equal(await page.evaluate(()=>data.length),3);
 assert.deepEqual(errors,[]);console.log('PASS: market tab, watchlist from holdings, first refresh, cache, thresholds, backup/import, layout 1440/768/390');
 }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -31,7 +31,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   if(lv>=3){assert.match(await head(),/偏熱/);}
   else{
    const months=lv<=1?6:12;
-   assert.match(await head(),new RegExp(`建議每月加碼約 [\\d.]+ 萬，分 ${months} 個月補到目標`));assert.match(await head(),/還沒有定期定額/);
+   assert.match(await head(),new RegExp(`每月加碼約 [\\d.]+ 萬・分 ${months} 個月補齊`));assert.match(await head(),/還沒有定期定額/);
    assert.doesNotMatch(await head(),/可加碼約/,'no lump-sum headline for 長期投入');
    await card.locator('.rebal-calc > summary').click();assert.match(await card.locator('.rebal-lump').innerText(),/一次補足約 15 萬/);   // 2026-12-11: under 怎麼算出來的
    await card.getByRole('button',{name:'建成定期定額'}).click();
@@ -40,11 +40,11 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   // 2026-12-11 我的設定: each item opens the settings at its step with the current values, and can be saved there.
   await page.evaluate(()=>{closePlanDialog();setTab('market');});
   assert.equal(await card.locator('.rebal-style').count(),0);
-  assert.match(await card.locator('.rebal-mine').innerText(),/我的設定\s*長期投入\s*｜\s*投資用現金 1 個帳戶\s*｜\s*安全金 5 萬/);
+  await card.locator('.rebal-gear > summary').click();assert.match(await card.locator('.rebal-mine').innerText(),/^長期投入\s*投資用現金 1 個帳戶\s*安全金 5 萬\s*更多設定$/);   // 2026-12-11 介面精簡: 我的設定 is the gear menu
   await card.locator('.rebal-mine').getByRole('button',{name:'長期投入'}).click();
   assert.match(await card.innerText(),/選擇持股風格/);assert.match(await card.locator('.rs-style.is-on').innerText(),/長期投入/);
   await card.getByRole('button',{name:'取消',exact:true}).click();assert.match(await card.locator('.rebal-top').innerText(),/長期投入/);
-  await card.locator('.rebal-mine').getByRole('button',{name:/^投資用現金/}).click();
+  await card.locator('.rebal-gear > summary').click();await card.locator('.rebal-mine').getByRole('button',{name:/^投資用現金/}).click();
   assert.match(await card.innerText(),/哪些現金要拿來投資/);assert.equal(await card.locator('.rs-cash input:checked').count(),1);
   await card.getByRole('button',{name:'下一步'}).click();assert.equal(await page.inputValue('#rsFloor'),'50000');
   await page.fill('#rsFloor','60000');await page.dispatchEvent('#rsFloor','input');
@@ -52,7 +52,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await card.getByText('有固定收入（薪水等）').click();await page.fill('#rsFloor','60000');await page.dispatchEvent('#rsFloor','input');
   await card.getByRole('button',{name:'儲存',exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>[marketSettings.rebalance.cashFloor,marketSettings.rebalance.income,rebalSetup]),[60000,'salary',null]);
-  assert.match(await card.locator('.rebal-mine').innerText(),/安全金 6 萬/);
+  assert.match(await card.locator('.rebal-mine').textContent(),/安全金 6 萬/);
   // 重新設定 from the settings page lands on the market card's step 1.
   await page.evaluate(()=>openMarketSettings('marketTempBlock'));await page.locator('#marketTempBlock').getByRole('button',{name:'重新設定（3 步）'}).click();
   assert.equal(await page.evaluate(()=>tab),'market');assert.match(await card.innerText(),/哪些現金要拿來投資/);
@@ -63,21 +63,21 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.equal(await page.evaluate(()=>monthlyDcaTotal()),0);
   await page.evaluate(()=>{dca[0].start='2026-01';dca[0].auto=false;renderMarketPage();});
   assert.equal(await page.evaluate(()=>monthlyDcaTotal()),100000);
-  if(await level(page)<3)assert.match(await head(),/照目前的定期定額，約 \d+ 個月會補到目標\s*不用額外加碼/);
+  if(await level(page)<3)assert.match(await head(),/定期定額約 \d+ 個月補到目標\s*不用額外加碼/);   // 2026-12-11 介面精簡
   assert.deepEqual(errors,[]);await context.close();}
  // 3. Above the range: by default only pause adding; the settings can switch to a trim hint.
  {const {context,page,errors,head}=await open(fixture({stock:990000,cash:10000}));
-  assert.match(await head(),/高於區間上緣，暫停加碼\s*依你的設定，熱的時候不建議賣出/);
-  await page.evaluate(()=>openMarketSettings('marketTempBlock'));await page.selectOption('#ts_hot','trim');
+  assert.match(await head(),/高於上緣，暫停加碼\s*熱時不賣（依你的設定）/);   // 2026-12-11 介面精簡
+  await page.evaluate(()=>openMarketSettings('marketTempBlock'));await page.locator('#marketTempBlock summary',{hasText:'偏熱時'}).click();await page.selectOption('#ts_hot','trim');   // 2026-12-11 設定頁改版: 偏熱時 is a row, opened first
   await page.getByRole('button',{name:'儲存溫度設定',exact:true}).click();assert.equal(await page.evaluate(()=>marketSettings.rebalance.hotAction),'trim');
-  await page.evaluate(()=>setTab('market'));assert.match(await head(),/高於區間上緣約 [\d.]+ 萬/);
+  await page.evaluate(()=>setTab('market'));assert.match(await head(),/高於上緣約 [\d.]+ 萬/);
   assert.deepEqual(errors,[]);await context.close();}
  // 4. 溫度調節: lump sum with a 3-part hint, and a note near the edge.
  {const {context,page,errors,card,head}=await open(fixture({style:'balance',stock:500000,cash:500000}));
   const lo=await page.evaluate(()=>MarketCore.rebalanceBand(allocSmoothed().value,marketSettings).equity[0]);
-  if(lo>52){assert.match(await head(),/可加碼約/);assert.match(await card.locator('.rebal-sub').innerText(),/^加碼後約 \d+\.\d%，建議分 3 次、每次約 [\d.]+ (萬|千)/);}   // 2026-12-11: one short line; 第 5 批 adds the per-buy amount
+  if(lo>52){assert.match(await head(),/可加碼約/);assert.match(await card.locator('.rebal-sub').innerText(),/^加碼後約 \d+%，建議分 3 次、每次約 [\d.]+ (萬|千)/);}   // 2026-12-11 介面精簡: whole percent   // 2026-12-11: one short line; 第 5 批 adds the per-buy amount
   await page.evaluate(l=>{const s=data.find(r=>r.code==='AAA');s.price=Math.round(10000*(l-1));data.find(r=>r.code==='CASH').price=1000000-s.price;renderMarketPage();},lo);
-  assert.match(await head(),/^接近建議區間，暫不需調整\s*補足至下緣約需 [\d.]+ (萬|千)/);assert.doesNotMatch(await head(),/可加碼/,'2026-12-11: no 「可加碼」 next to 「暫不需調整」');
+  assert.match(await head(),/^接近區間，先不動\s*到下緣約 [\d.]+ (萬|千)/);assert.doesNotMatch(await head(),/可加碼/,'2026-12-11: no 「可加碼」 next to 「先不動」');   // 2026-12-11 介面精簡
   assert.deepEqual(errors,[]);await context.close();}
  // 5. 風控溫度 is hidden for new data and can be turned on in settings; 390 layout has no overflow.
  {const {context,page,errors}=await open(fixture(),{width:390,height:844});

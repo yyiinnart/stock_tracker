@@ -31,7 +31,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  {const {context,page,errors}=await fresh();
   await page.locator('#welcomeLayer').getByRole('button',{name:/先看示範/}).click();await page.keyboard.press('Escape');
   await page.evaluate(()=>setTab('market'));const card=page.locator('.market-rebal-card');
-  const text=await card.innerText();assert.doesNotMatch(text,/資料不足|先設定安全金/);assert.match(text,/我的設定[\s\S]*安全金/);
+  const text=await card.innerText();assert.doesNotMatch(text,/資料不足|先設定安全金/);assert.match(await card.locator('.rebal-mine').textContent(),/安全金/);   // 2026-12-11 介面精簡
   assert.equal(await page.locator('#startListHold').isVisible(),false,'no start list during the demo');
   assert.equal(await page.evaluate(()=>localStorage.getItem('portfolioDemo_v3')),null,'the demo stores nothing');
   assert.deepEqual(errors,[]);await context.close();}
@@ -44,7 +44,9 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await watch.getByRole('button',{name:/美股波動指數/}).click();assert.equal(await page.inputValue('#ms_us_vix'),'^VIX');
   await watch.getByRole('button',{name:/VOO/}).click();assert.equal(await page.inputValue('#ms_us_index'),'VOO');
   assert.equal(await page.locator('#ms_bands').isVisible(),false,'thresholds are under 進階');assert.equal(await page.locator('#ts_smooth').isVisible(),false);
-  assert.equal(await page.locator('#ts_income').isVisible(),true);
+  // 2026-12-11 設定頁改版: 每月收入 is a grey row showing its value; the select appears when the row opens.
+  assert.equal(await page.locator('#ts_income').isVisible(),false);assert.match(await page.locator('#marketTempBlock summary',{hasText:'每月收入'}).innerText(),/未選/);
+  await page.locator('#marketTempBlock summary',{hasText:'每月收入'}).click();assert.equal(await page.locator('#ts_income').isVisible(),true);
   // The first block is 我的持股建議.
   assert.equal(await page.locator('#marketMineBody .setting-block').first().getAttribute('id'),'marketTempBlock');   // 2026-12-11: 市場設定 card
   assert.deepEqual(errors,[]);await context.close();}
@@ -67,7 +69,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.match(await card.locator('.rebal-runway').innerText(),/現金可支應約 30 個月生活費/);
   assert.equal(await card.getByRole('button',{name:'建成定期定額'}).count(),0,'no DCA push without a fixed income');
   // Guard: no cash account checked.
-  await card.locator('.rebal-mine').getByRole('button',{name:/^投資用現金/}).click();await card.locator('.rs-cash input').first().uncheck();   // 2026-12-11: 我的設定 → step 1
+  await card.locator('.rebal-gear > summary').click();await card.locator('.rebal-mine').getByRole('button',{name:/^投資用現金/}).click();await card.locator('.rs-cash input').first().uncheck();   // 2026-12-11: 我的設定 → step 1
   for(const el of await card.locator('.rs-cash input:checked').all())await el.uncheck();
   await card.getByRole('button',{name:'儲存',exact:true}).click();
   assert.match(await card.innerText(),/沒有勾選任何要投資的現金帳戶/);

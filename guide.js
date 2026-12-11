@@ -136,6 +136,8 @@ function startItems(){
 }
 function startListHtml(compact){
  const items=startItems(),left=items.filter(i=>!i.done).length;
+ // 2026-12-11 設定頁改版：設定頁上方只留一行（進度條＋查看＋隱藏），完整清單在持倉頁。
+ if(compact)return `<div class="start-list is-compact start-line" role="region" aria-label="開始使用"><b>開始使用：還有 ${left} 步</b><span class="start-bar" aria-hidden="true">${items.map(i=>`<i class="${i.done?'on':''}"></i>`).join('')}</span><span class="start-count">${items.length-left} / ${items.length}</span><button class="text-btn" type="button" onclick="setTab('hold')">查看 ›</button><button class="text-btn" type="button" onclick="hideStartList()">隱藏</button></div>`;
  return `<div class="start-list${compact?' is-compact':''}" role="region" aria-label="開始使用"><div class="start-list-head"><b>開始使用：還有 ${left} 步</b><button class="text-btn" type="button" onclick="hideStartList()">隱藏</button></div><ol>${items.map(i=>`<li class="${i.done?'is-done':''}"><span class="start-mark" aria-hidden="true">${i.done?'✓':''}</span><span class="start-text">${i.text}${i.note&&!i.done?`<small>${i.note}</small>`:''}</span>${i.done?'<small class="muted">完成</small>':i.wait?'<small class="muted">先連上市場資料</small>':`<button class="btn" type="button" onclick="${i.fn}">${i.act}</button>`}</li>`).join('')}</ol></div>`;
 }
 function startListVisible(){
@@ -153,9 +155,9 @@ function hideStartList(){guideState.startHidden=true;writeGuide();renderStartLis
 /* ---------- Settings: 說明 ---------- */
 function renderGuideSettings(){
  const box=document.getElementById('guideSettingsBody');if(!box)return;
- box.innerHTML=`<label class="guide-toggle"><input type="checkbox" id="guideEnabled" ${guideState.enabled?'checked':''} onchange="setGuideEnabled(this.checked)"> 顯示新手提示</label>
- <p class="muted">關掉後不會再出現導覽與各分頁的小提示。只影響這台裝置。</p>
- <div class="setup-actions"><button class="btn" type="button" onclick="replayTour()">重新看一次導覽</button><button class="text-btn" type="button" onclick="resetPageTips()">重設分頁小提示</button></div>
+ // 2026-12-11 設定頁改版：全部是灰色列（開關、重新看導覽、重設小提示）＋名詞小辭典。
+ box.innerHTML=`<div class="set-rows"><label class="set-row set-row-switch">${icon('bulb')}<span class="set-row-name">顯示新手提示</span><span class="set-row-val">這台裝置</span><input type="checkbox" id="guideEnabled" class="switch" ${guideState.enabled?'checked':''} onchange="setGuideEnabled(this.checked)"></label>
+ ${setActRowHtml({ic:'compass',label:'重新看一次導覽',onclick:'replayTour()'})}${setActRowHtml({ic:'sync',label:'重設分頁小提示',onclick:'resetPageTips()'})}</div>
  <p class="status-note" id="guideSettingsStatus" role="status"></p>${typeof glossaryHtml==='function'?glossaryHtml():''}`;
 }
 function setGuideEnabled(on){guideState.enabled=!!on;writeGuide();const st=document.getElementById('guideSettingsStatus');if(st)st.textContent=on?'已開啟新手提示。':'已關閉新手提示。';if(!on)document.querySelectorAll('.page-tip').forEach(el=>el.remove());}

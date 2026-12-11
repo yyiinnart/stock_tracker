@@ -24,44 +24,46 @@ const card=page.locator('#allocCard');
 assert.equal(await card.count(),1);
 const temp=(100-expected.holding)*2;
 assert.equal(await card.locator('.alloc-dial').count(),0);assert.equal(await card.locator('.alloc-ring').count(),0);
-assert.match(await card.locator('.alloc-scale').getAttribute('aria-label'),new RegExp(`^台股溫度 ${temp.toFixed(1)}，(低溫|偏冷|中性|偏熱|過熱)$`));
-assert.equal(await page.locator('.ov-tile[data-tile=alloc] b').innerText(),temp.toFixed(1),'one temperature: the tile and the scale agree');
+const tile=page.locator('.ov-tile.ov-main[data-tile=alloc]');assert.equal(await card.locator('.alloc-scale').count(),0);   // 2026-12-11 介面精簡: the level scale and the date sit on the main tile
+assert.match(await tile.locator('.alloc-scale').getAttribute('aria-label'),new RegExp(`^台股溫度 ${temp.toFixed(1)}，(低溫|偏冷|中性|偏熱|過熱)$`));
+assert.equal(await tile.locator('.ov-val b').innerText(),String(Math.round(temp)),'one temperature: the tile (whole number) and the scale agree');
 assert.equal(await card.locator('.alloc-gauge').count(),5);assert.equal(await card.locator('button.alloc-gauge').count(),0);
 assert.deepEqual(await card.locator('.alloc-gauge span').allInnerTexts(),['散戶','外資','位階','社交','量能']);
-assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),expected.temps.position.value.toFixed(1));
-assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'33.0');   // 2026-12-11: 散戶 fixed 33; 社交／外資 approximated from 位階
-assert.equal(await card.locator('.alloc-gauge[data-key="social"] small').innerText(),'近似');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"] small').innerText(),'近似');
-assert.equal(await card.locator('.alloc-gauge[data-key="social"] b').innerText(),Math.max(0,Math.min(100,0.751*expected.temps.position.value-0.6)).toFixed(1));
-assert.equal(await card.locator('.alloc-gauge[data-key="retail"] small').innerText(),'固定');
-assert.equal(await card.locator('.alloc-gauge[data-key="volume"] small').innerText(),'資料');
-assert.match(await card.locator('.ov-detail-head h3').innerText(),new RegExp(`台股溫度・五項（${days.at(-1).slice(5).replace('-','\\/')}）`));
+assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),String(Math.round(expected.temps.position.value)));   // 2026-12-11 介面精簡: whole numbers; the source is the hub dot (data-src)
+assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'33');   // 2026-12-11: 散戶 fixed 33; 社交／外資 approximated from 位階
+assert.equal(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="social"] .alloc-g-half').count(),1);
+assert.match(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('aria-label'),/^社交 [\d.]+・近似/);assert.match(await card.locator('.alloc-legend').innerText(),/資料\s*近似\s*固定/);
+assert.equal(await card.locator('.alloc-gauge[data-key="social"] b').innerText(),String(Math.round(Math.max(0,Math.min(100,0.751*expected.temps.position.value-0.6)))));
+assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'fixed');assert.equal(await card.locator('.alloc-gauge[data-key="retail"] .alloc-g-hub.is-fixed').count(),1);
+assert.equal(await card.locator('.alloc-gauge[data-key="volume"]').getAttribute('data-src'),'data');
+assert.equal(await tile.locator('.ov-date').innerText(),days.at(-1).slice(5).replace('-','/'));
 assert.equal(await card.locator('#allocCalib').count(),0,'2026-12-10: calibration left the page');
 // 進階：計算資料 (owner only): overrides stay on this device only.
-await page.evaluate(()=>{allocOpen.data=true;renderMarketPage();});
+await page.evaluate(()=>{allocHelpOpen=true;allocOpen.data=true;renderMarketPage();});   // 2026-12-11 介面精簡: inside 明細
 assert.match(await card.locator('#allocData > summary').innerText(),/^進階：計算資料/);
 assert.notEqual(await page.locator('#allocIn_mean').getAttribute('placeholder'),'無資料','mean/sd placeholders come from the data');
 await page.locator('#allocT_position').fill('47.6');await page.locator('#allocIn_amount').fill('900');
 await card.getByRole('button',{name:'套用手動值',exact:true}).click();
-assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),'47.6');
-assert.equal(await card.locator('.alloc-gauge[data-key="position"] small').innerText(),'手動');
+assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),'48');
+assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'manual');assert.equal(await card.locator('.alloc-gauge[data-key="position"] .alloc-g-ring').count(),1);
 const local=await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolio_alloc_local')));
 assert.deepEqual(local.ov[days.at(-1)],{inputs:{amount:9e10},temps:{position:47.6}});
 assert.equal(await page.evaluate(()=>JSON.stringify(marketSettings).includes('47.6')),false,'overrides are not synced');
 await card.getByRole('button',{name:'清除手動值',exact:true}).click();
-assert.equal(await card.locator('.alloc-gauge[data-key="position"] small').innerText(),'資料');
+assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'data');
 // Pasting two FMTQIK months adds newer days and wins over the service data.
 const paste=fmt(2026,'02',[['12','90,000,000,000','1,100.00'],['13','70,000,000,000','900.00']])+'\n'+fmt(2026,'01',[['30','85,000,000,000','1,020.00']]);
 await page.locator('#allocPaste').fill(paste);await card.getByRole('button',{name:'讀取',exact:true}).click();
 assert.match(await card.locator('.alloc-paste').innerText(),/已貼上 2026-01、2026-02，共 3 天/);
-assert.match(await card.locator('.ov-detail-head h3').innerText(),/（02\/13）/);
+assert.equal(await tile.locator('.ov-date').innerText(),'02/13');
 // Picking a date recomputes for that day.
 await page.locator('#allocDate').fill(days.at(-1));await page.locator('#allocDate').dispatchEvent('change');
-assert.match(await card.locator('.ov-detail-head h3').innerText(),new RegExp(`（${days.at(-1).slice(5).replace('-','\\/')}）`));
+assert.equal(await tile.locator('.ov-date').innerText(),days.at(-1).slice(5).replace('-','/'));
 await card.getByRole('button',{name:'清除貼上的資料',exact:true}).click();
 await page.locator('#allocDate').fill('');await page.locator('#allocDate').dispatchEvent('change');
 // Rebalance (2026-12-11): today's 台股溫度 (no smoothing) in one basis line; the ring shows the holding vs the band; new data defaults to 溫度調節.
 const rebal=page.locator('.temp-rebal');
-assert.match(await rebal.locator('.rebal-basis').innerText(),new RegExp(`^台股溫度 ${temp.toFixed(1)}・(低溫|偏冷|中性|偏熱|過熱)$`));   // 2026-12-11: range, gap and cap live on the ring
+assert.match(await rebal.locator('.rebal-basis').innerText(),new RegExp(`^${Math.round(temp)} (低溫|偏冷|中性|偏熱|過熱)$`));assert.match(await rebal.locator('.rebal-basis').getAttribute('aria-label'),new RegExp(`^台股溫度 ${temp.toFixed(1)}，`));   // 2026-12-11 介面精簡: a chip   // 2026-12-11: range, gap and cap live on the ring
 assert.equal(await rebal.locator('.rebal-ring').count(),1);assert.match(await rebal.locator('.rebal-ring').getAttribute('aria-label'),/^目前持股 \d+\.\d%，建議區間 /);
 assert.match(await rebal.locator('.rebal-style-line').innerText(),/溫度調節/);assert.equal(await rebal.locator('.rebal-style').count(),0,'2026-12-10 第 2 批: style switch moved out of the card');
 const smooth=await page.evaluate(()=>allocSmoothed());assert.equal(smooth.n,1);assert.ok(Math.abs(smooth.value-temp)<1e-9);
@@ -69,7 +71,7 @@ assert.deepEqual(await page.evaluate(()=>MarketCore.rebalanceBand(allocSmoothed(
 await page.evaluate(()=>{rebalOpen.calc=true;renderMarketPage();});assert.match(await rebal.locator('.rebal-calc').innerText(),/目標持股 ＝ 100 − [\d.]+ ÷ 2 ＝ [\d.]+%；建議區間 ＝ [\d.]+ ± 6/);
 await page.evaluate(()=>setRebalanceStyle('long'));
 assert.equal(await page.evaluate(()=>marketSettings.rebalance.style),'long');
-assert.match(await page.locator('.temp-rebal .rebal-calc').innerText(),/級距表/);assert.match(await page.locator('.temp-rebal').innerText(),/建議 \d+–\d+%/);
+assert.match(await page.locator('.temp-rebal .rebal-calc').innerText(),/級距表/);assert.match(await page.locator('.temp-rebal .rebal-ring-text span').innerText(),/^\d+–\d+$/);   // 2026-12-11 介面精簡
 await page.evaluate(()=>setRebalanceStyle('balance'));
 // Tolerance stays adjustable; the smoothing setting is gone (2026-12-11).
 await page.evaluate(()=>openMarketSettings('marketTempBlock',true));assert.equal(await page.locator('#ts_smooth').count(),0);await page.locator('#ts_tol').fill('2.5');
@@ -79,16 +81,16 @@ await page.evaluate(()=>setTab('market'));assert.match(await page.locator('.temp
 // Settings: a read-only note about the formula; no parameter inputs (2026-12-10).
 await page.evaluate(()=>openMarketSettings('allocBlock'));
 const block=page.locator('#allocBlock');assert.equal(await block.count(),1);
-assert.match(await block.innerText(),/公式版本 12\/10・回測 4 筆，換算持股平均差 1\.8 個百分點（樣本內/);assert.equal(await block.locator('input').count(),0);
+assert.match(await block.innerText(),/公式版本 12\/11・回測 4 筆，換算持股平均差 1\.0 個百分點（樣本內/   /* 2026-12-11 new back-test */);assert.equal(await block.locator('input').count(),0);
 // Saved params and log from older versions stay in the data, validate, sync, and are not used.
 await page.evaluate(()=>{const a=JSON.parse(JSON.stringify(marketSettings));a.alloc={version:1,params:{...AllocCore.defaultParams(),retail:99},log:[AllocCore.makeRecord({at:'2026-02-11T14:00',app:{retail:1,foreign:2,position:3,social:4,volume:5,holding:90},result:allocResult()})]};marketSettings=a;save();});
 await page.reload();await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);
 assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolioDemo_v3')).market.alloc.log.length),1);
 assert.equal(await page.evaluate(()=>portfolioPayload().market.alloc.log.length),1);
-assert.equal(await page.locator('#allocCard .alloc-gauge[data-key="retail"] b').innerText(),'33.0','saved params are ignored; the formula in the code wins (2026-12-11: 散戶 33)');
+assert.equal(await page.locator('#allocCard .alloc-gauge[data-key="retail"] b').innerText(),'33','saved params are ignored; the formula in the code wins (2026-12-11: 散戶 33)');
 assert.equal(await page.evaluate(()=>{try{PortfolioCore.validate({...portfolioPayload(),market:{...marketSettings,alloc:{version:1,params:{posDays:0},log:[]}}});return 'accepted';}catch(e){return 'rejected';}}),'rejected');
 // 390 layout.
-await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{setTab('market');allocOpen.data=true;renderMarketPage();});await page.waitForTimeout(150);
+await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{setTab('market');allocHelpOpen=true;allocOpen.data=true;renderMarketPage();});await page.waitForTimeout(150);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no horizontal overflow at 390');
 fs.mkdirSync(path.join(root,'work'),{recursive:true});await page.locator('#allocCard').screenshot({path:path.join(root,'work','alloc-390.png')});
 // Read-only (guest) devices see the card without 計算資料 or the settings note.

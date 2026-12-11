@@ -44,7 +44,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   assert.deepEqual(watch.filter(i=>i.role),[{code:'^TWII',market:'RAW',role:'tw'},{code:'USIDX',market:'US',role:'us'},{code:'^VIX',market:'RAW',role:'vix'}]);
   assert.ok(watch.find(i=>i.code==='AAA')&&!watch.find(i=>i.code==='AAA').role,'holdings are never shared');
   await page.evaluate(()=>{setTab('settings');showSettingsPanel('marketPanel');});
-  await page.locator('#marketFamilyBlock').getByRole('button',{name:'產生唯讀連線碼 QR'}).click();
+  await page.locator('#marketSetupBody').getByRole('button',{name:'分享唯讀碼'}).click();   // 2026-12-11 設定頁改版: a button on the service line
   await page.locator('#connectQr svg').waitFor();
   familyCode=await page.inputValue('#connectCodeText');assert.match(familyCode,/^STG1\.TESTMARKET\.[\w-]{43}$/);
   assert.deepEqual(ConnectCodeDecode(familyCode),{url:serviceUrl,token:'e'.repeat(64)});
@@ -79,7 +79,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await page.waitForFunction(()=>data.find(r=>r.code==='FAM').price===55);
   assert.ok(calls.includes('guest:getQuotes:FAM'));
   await page.evaluate(()=>{setTab('settings');showSettingsPanel('marketPanel');});
-  const settings=await page.locator('#marketSetupBody').innerText();assert.match(settings,/已用唯讀連線碼連接/);assert.match(await page.locator('#marketMineBody').innerText(),/安全金/);   // 2026-12-11: 市場設定 is its own cardassert.equal(await page.locator('#marketFamilyBlock').count(),0);
+  const settings=await page.locator('#marketSetupBody').innerText();assert.match(settings,/已用唯讀連線碼連接/);assert.match(await page.locator('#marketMineBody').innerText(),/安全金/);   // 2026-12-11: 市場設定 is its own cardassert.equal(await page.locator('#marketSetupBody').getByRole('button',{name:'分享唯讀碼'}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   assert.deepEqual(errors,[]);await context.close();}
  console.log('market guest browser checks passed');

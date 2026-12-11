@@ -20,7 +20,8 @@
     散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值（散戶 retail、外資 foreign）。 */
  const MODEL={posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:-0.385,foreignPosC:64.3,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null};
  // 回測準確度（擁有者私下回測後更新）：持股% 的平均絕對誤差。inSample＝公式就是用這幾筆擬合的，實際誤差可能較大。
- const ACCURACY={version:'2026-12-10',n:4,holdingMae:1.8,holdingMax:2.6,bias:-0.6,inSample:true};
+ // 2026-12-11: 新公式（社交／外資用位階近似、散戶 33）回測 12/4、12/8、12/9、12/10 四筆收盤後讀數（樣本內）。
+ const ACCURACY={version:'2026-12-11',n:4,holdingMae:1.0,holdingMax:1.9,bias:0.0,inSample:true};
  function defaultParams(){return {...MODEL};}
  function defaults(){return {version:1,params:defaultParams(),log:[]};}
  // [min, max, integer?, nullable?]

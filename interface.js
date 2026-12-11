@@ -22,6 +22,98 @@ function showAnalysis(name){
   if(name==='compare')refreshComparison();
   if(name==='charts'){refreshAiPreview();if(typeof Chart!=='undefined')requestAnimationFrame(()=>renderCharts());}
 }
+/* ---------- 共用圖示與設定頁元件（2026-12-11 設定頁改版） ----------
+   icon(name) 回傳線條 SVG（跟著文字顏色）。設定頁兩層：常用＝卡片（.set-card／狀態卡），不常調整＝灰色列（.set-row，點開才編輯）。
+   wizHtml(key,steps)＝一次一步的設定精靈（步驟條＋目前這步＋上一步／下一步），切換不會重畫整頁，填到一半的欄位不會清掉。 */
+const ICONS={
+ sync:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+ chart:'<path d="M3 17l5-6 4 4 8-9"/><path d="M15 6h5v5"/>',
+ download:'<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+ upload:'<path d="M12 21V9M7 14l5-5 5 5M4 4h16"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+ check:'<path d="M5 12l5 5L20 7"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ drive:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+ device:'<rect x="2" y="5" width="13" height="10" rx="1"/><path d="M1 18h15"/>',
+ devices:'<rect x="2" y="5" width="13" height="10" rx="1"/><path d="M1 18h15"/><rect x="17" y="8" width="6" height="12" rx="1"/>',
+ qr:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M17 20h4"/>',
+ key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+ link:'<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+ wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+ code:'<path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/>',
+ external:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+ copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+ alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17h.01"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+ table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/>',
+ box:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+ sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+ thermo:'<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ coin:'<circle cx="12" cy="12" r="9"/><path d="M12 6v12M15 9h-4a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9"/>',
+ flame:'<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/>',
+ bars:'<path d="M3 20h18M6 16v-4M10 16V8M14 16v-6M18 16V5"/>',
+ eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/>',
+ more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+ chevron:'<path d="M9 6l6 6-6 6"/>',
+ back:'<path d="M15 6l-6 6 6 6"/>',
+ bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+ compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+ book:'<path d="M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+ wallet:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>',
+ flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+ edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+ pulse:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+ tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+ power:'<path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/>'
+};
+function icon(name,cls){return `<svg class="svg-i${cls?' '+cls:''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]||''}</svg>`;}
+function setChip(ic,text,tone){return `<span class="set-chip${tone?' is-'+tone:''}">${ic?icon(ic):''}<span>${text}</span></span>`;}
+// Status card: round icon + one-line state + chips + (at most) one main action.
+function setStatusHtml(o){
+ return `<div class="set-status is-${o.tone||'idle'}"${o.id?` id="${o.id}"`:''}><span class="set-status-ic">${icon(o.ic||'check')}</span><div class="set-status-main"><h3>${o.title}</h3>${o.chips?`<div class="set-chips">${o.chips}</div>`:''}</div>${o.actions?`<div class="set-status-act">${o.actions}</div>`:''}</div>`;
+}
+// Entry card for a first-time choice (有連線碼／自己架設).
+function setEntryHtml(o){
+ return `<div class="set-entry${o.accent?' is-accent':''}"${o.id?` id="${o.id}"`:''}><div class="set-entry-head"><span class="set-tile">${icon(o.ic)}</span><div><h3>${o.title}</h3>${o.sub?`<small>${o.sub}</small>`:''}</div></div>${o.body||''}</div>`;
+}
+// Grey row: icon + name + current value + ›; opens to edit.
+function setRowHtml(o){
+ return `<details class="set-row${o.cls?' '+o.cls:''}"${o.id?` id="${o.id}"`:''}${o.open?' open':''}${o.attrs||''}><summary>${icon(o.ic)}<span class="set-row-name">${o.label}</span><span class="set-row-val">${o.value||''}</span>${icon('chevron','set-row-ch')}</summary><div class="set-row-body">${o.body||''}</div></details>`;
+}
+// Grey row that runs an action instead of opening.
+function setActRowHtml(o){
+ return `<button type="button" class="set-row set-row-btn${o.cls?' '+o.cls:''}" onclick="${o.onclick}">${icon(o.ic)}<span class="set-row-name">${o.label}</span><span class="set-row-val">${o.value||''}</span>${icon('chevron','set-row-ch')}</button>`;
+}
+// One-step-at-a-time setup guide.
+const wizStep={};
+function wizHtml(key,steps){
+ const i=Math.min(wizStep[key]||0,steps.length-1);
+ return `<div class="wiz" data-wiz="${key}"><ol class="wiz-bar">${steps.map((s,n)=>`<li class="${n<i?'is-done':n===i?'is-on':''}"><button type="button" onclick="wizGo('${key}',${n})" aria-label="第 ${n+1} 步：${s.label}"${n===i?' aria-current="step"':''}><span class="wiz-dot">${icon(s.ic,'wiz-ic')}${icon('check','wiz-ok')}</span><span class="wiz-lb">${s.label}</span></button></li>`).join('')}</ol>${steps.map((s,n)=>`<div class="wiz-step" data-step="${n}"${n===i?'':' hidden'}><div class="wiz-title"><span class="wiz-n">${n+1} / ${steps.length}</span><h4>${s.title}</h4></div>${s.body}</div>`).join('')}<div class="wiz-nav"><button class="btn" type="button" data-wiz-prev onclick="wizGo('${key}',-1,true)"${i===0?' disabled':''}>${icon('back')}上一步</button><button class="btn primary" type="button" data-wiz-next onclick="wizGo('${key}',1,true)"${i===steps.length-1?' hidden':''}>下一步${icon('chevron')}</button></div></div>`;
+}
+function wizGo(key,n,rel){
+ const root=document.querySelector(`.wiz[data-wiz="${key}"]`);if(!root)return;
+ const steps=[...root.querySelectorAll('.wiz-step')],last=steps.length-1;
+ const i=Math.max(0,Math.min(last,rel?(wizStep[key]||0)+n:n));wizStep[key]=i;
+ steps.forEach((s,k)=>{s.hidden=k!==i;});
+ root.querySelectorAll('.wiz-bar li').forEach((li,k)=>{li.className=k<i?'is-done':k===i?'is-on':'';const b=li.querySelector('button');if(k===i)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+ root.querySelector('[data-wiz-prev]').disabled=i===0;root.querySelector('[data-wiz-next]').hidden=i===last;
+}
+// Settings tabs get their icons once (the HTML stays plain text for old tests and screen readers).
+(function(){const m={cloudPanel:'sync',marketPanel:'chart',updatePanel:'download',helpPanel:'info'};document.querySelectorAll('.settings-tab').forEach(b=>{if(!b.querySelector('svg')&&m[b.dataset.panel])b.insertAdjacentHTML('afterbegin',icon(m[b.dataset.panel]));});
+ document.querySelectorAll('[data-ic]').forEach(el=>{el.outerHTML=icon(el.dataset.ic,el.dataset.icCls);});if(typeof renderRemindSel==='function')renderRemindSel();})();
+// Relative time for status chips: 剛剛／N 分鐘前／N 小時前／N 天前／日期.
+function agoText(iso){
+ const t=Date.parse(iso||'');if(!Number.isFinite(t))return '';
+ const m=Math.round((Date.now()-t)/60000);
+ if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<24)return h+' 小時前';const d=Math.floor(h/24);if(d<31)return d+' 天前';
+ return new Date(t).toLocaleDateString('zh-TW');
+}
 function focusSetting(id){setTab('settings');showSettingsPanel(id);const el=document.getElementById(id);el.scrollIntoView({block:'start',behavior:'instant'});el.focus({preventScroll:true});}
 // Settings show one category at a time; the last one viewed is remembered for this browser session.
 const SETTINGS_PANEL_KEY='portfolio_settings_panel';
@@ -270,10 +362,21 @@ function planHistoryHtml(item){
   if(!months.length)return '<p class="muted">尚未開始。</p>';
   return `<ol class="plan-history">${months.map(m=>{const v=planMonthState(item,m),linked=v.auditId&&audit.some(a=>a.id===v.auditId);return `<li><span>${m.replace('-','/')}</span><span class="plan-status s-${v.status}">${planStatusText(v)}</span>${linked?`<button type="button" class="text-btn" onclick="planOpenRecords('${safeText(item.code)}')">紀錄</button>`:'<span></span>'}</li>`;}).join('')}</ol>`;
 }
+// 2026-12-11 介面精簡: short status with an icon (the full text is the tooltip); upcoming = 「N 天後」.
+const PLAN_STATUS_ICON={upcoming:'clock',pending:'clock',due:'alert',recorded:'check',checked:'check',needsReview:'alert',skipped:'minus'};
+function planStatusShort(v){
+  if(v.status==='upcoming'&&v.due){const d=Math.round((Date.parse(v.due)-Date.parse(localToday()))/864e5);if(d>0)return `${d} 天後`;}
+  if(v.status==='recorded')return '已記錄';
+  if(v.status==='due')return '待記錄';
+  return planStatusText(v);
+}
 function planRowHtml(item){
   const m=planFocusMonth(item),v=planMonthState(item,m),focusOther=m!==curMonth();
-  const amount=`${fmt(item.amount)}<small> /月</small>`;
-  return `<div class="plan-item" data-plan="${item.type}:${item.idx}"><details class="plan-row"><summary><span class="plan-name"><strong>${safeText(item.name)}</strong><small>${safeText(item.kind)} · ${safeText(item.mode)}${item.type==='dca'?' · '+safeText(item.detail):''}</small></span><span class="plan-amt">${amount}</span><span class="plan-day">${item.day?`每月 ${item.day} 日`:'—'}</span><span class="plan-status s-${v.status}">${focusOther?monthLabel(m)+' ':''}${planStatusText(v)}</span><span class="plan-actions">${iconAction('more','更多操作',`event.preventDefault();event.stopPropagation();openPlanMenu('${item.type}',${item.idx})`)}</span></summary><div class="plan-detail"><h4>近 6 期</h4>${planHistoryHtml(item)}</div></details>${v.status==='needsReview'?planReviewHtml(item,m,v):''}</div>`;
+  // 2026-12-11 介面精簡: type icon instead of 「貸款還本・自動」; no 「/月」「每月」 (the whole page is monthly).
+  const ico=item.type==='dca'?'calendar':item.loan?'bank':'swap';
+  const mode=item.mode==='自動'?`<span class="plan-auto" title="自動" role="img" aria-label="自動">${actionIcon('repeat')}</span>`:`<small class="plan-mode">${safeText(item.mode)}</small>`;
+  const st=PLAN_STATUS_ICON[v.status];
+  return `<div class="plan-item" data-plan="${item.type}:${item.idx}"><details class="plan-row"><summary><span class="plan-ico" title="${safeText(item.kind)}" role="img" aria-label="${safeText(item.kind)}">${actionIcon(ico)}</span><span class="plan-name"><strong><span>${safeText(item.name)}</span>${mode}</strong>${item.type==='dca'?`<small>${safeText(item.detail)}</small>`:''}</span><span class="plan-amt">${fmt(item.amount)}</span><span class="plan-day">${item.day?`${item.day} 日`:'—'}</span><span class="plan-status s-${v.status}" title="${safeText((focusOther?monthLabel(m)+' ':'')+planStatusText(v))}">${st?actionIcon(st):''}<span>${focusOther?monthLabel(m)+' ':''}${planStatusShort(v)}</span></span><span class="plan-actions">${iconAction('more','更多操作',`event.preventDefault();event.stopPropagation();openPlanMenu('${item.type}',${item.idx})`)}</span></summary><div class="plan-detail"><h4>近 6 期</h4>${planHistoryHtml(item)}</div></details>${v.status==='needsReview'?planReviewHtml(item,m,v):''}</div>`;
 }
 function planGapsHtml(){
   const gaps=PortfolioCore.scheduleGaps({recurring,dca,audit});if(!gaps.length)return '';
@@ -291,12 +394,19 @@ function renderPlans(){
     if(item.type==='dca')invest+=item.amount;else if(item.active){if(item.loan)principal+=item.amount;else cash+=item.sign*item.amount;}
   }
   const checkable=items.some(item=>planMonthState(item,m).status==='recorded');
-  const parts=[`${items.length} 項排程`,`已記錄 ${count.recorded}`,count.review?`<b class="plan-warn">待確認 ${count.review}</b>`:'',count.due?`待記錄 ${count.due}`:'',`尚未到期 ${count.upcoming}`,count.skipped?`已略過 ${count.skipped}`:''].filter(Boolean);
-  overview.innerHTML=`<div class="plan-overview"><div><h2>${Number(m.slice(5))} 月總覽</h2><p>${parts.join(' · ')}</p><p class="muted">預計投入 ${fmt(invest)} TWD · 預計還本 ${fmt(principal)} TWD${cash?` · 固定收支 ${cash>0?'+':'−'}${fmt(Math.abs(cash))} TWD`:''}<button type="button" class="audit-info" onclick="alert(this.title)" title="已記錄只代表這裡記了帳，不代表銀行已扣款成功。對完銀行明細後按「核對」，核對與否不影響任何計算。" aria-label="說明：記錄與核對">ⓘ</button></p></div><button type="button" class="btn" ${checkable?'':'disabled'} onclick="planCheckAll()">本月全部核對</button></div>`;
-  const kindBox=document.getElementById('planKind');
-  if(kindBox)kindBox.innerHTML=PLAN_KINDS.map(([k,label])=>`<button type="button" class="${k===planKindFilter?'on':''}" aria-pressed="${k===planKindFilter}" onclick="setPlanKind('${k}')">${label}</button>`).join('');
+  // 2026-12-11 介面精簡: the month summary sits in the 排程 card — one dot per schedule (filled = recorded), amount chips;
+  // 「本月全部核對」 only appears when something can be checked.
+  const title=document.getElementById('planTitle');if(title)title.textContent=`${Number(m.slice(5))} 月排程`;
+  const dot=item=>{const v=planMonthState(item,m),k=planReviewMonths(item).length||['due','needsReview'].includes(v.status)?'warn':['recorded','checked'].includes(v.status)?'done':v.status==='skipped'?'skip':'todo';return `<i class="plan-dot is-${k}"></i>`;};
+  const chip=(icon,text,cls='')=>`<span class="plan-chip${cls}">${actionIcon(icon)}${text}</span>`;
+  overview.innerHTML=items.length?`<div class="plan-overview"><span class="plan-dots" role="img" aria-label="本月已記錄 ${count.recorded}／${items.length} 項">${items.map(dot).join('')}<b>${count.recorded}/${items.length}</b></span>${invest?chip('trendUp',`投入 ${fmt(invest)}`):''}${principal?chip('bank',`還本 ${fmt(principal)}`):''}${cash?chip('swap',`收支 ${cash>0?'+':'−'}${fmt(Math.abs(cash))}`):''}${count.review?chip('alert',`待確認 ${count.review}`,' is-warn'):''}${count.due?chip('alert',`待記錄 ${count.due}`,' is-warn'):''}${checkable?`<button type="button" class="text-btn plan-check-all" onclick="planCheckAll()" title="已記錄只代表這裡記了帳，不代表銀行已扣款成功。對完銀行明細後按「核對」，核對與否不影響任何計算。">本月全部核對</button>`:''}</div>`:'';
+  // The type filter only shows up when the list is long (more than 8 schedules).
+  const kindBox=document.getElementById('planKind'),many=items.length>8;
+  if(!many)planKindFilter='all';
+  if(kindBox){kindBox.hidden=!many;kindBox.innerHTML=many?PLAN_KINDS.map(([k,label])=>`<button type="button" class="${k===planKindFilter?'on':''}" aria-pressed="${k===planKindFilter}" onclick="setPlanKind('${k}')">${label}</button>`).join(''):'';}
   const shown=items.filter(i=>planKindFilter==='all'||i.type===planKindFilter);
-  list.innerHTML=planGapsHtml()+(shown.length?`<div class="plan-head" aria-hidden="true"><span>名稱</span><span>每月金額</span><span>日期</span><span>本期狀態</span><span></span></div>`+shown.map(planRowHtml).join(''):'<p class="empty-note">尚未設定排程。按「＋ 新增」建立定期定額或固定收支。</p>');
+  list.innerHTML=planGapsHtml()+(shown.length?shown.map(planRowHtml).join(''):'<p class="empty-note">尚未設定排程。按「＋ 新增」建立定期定額或固定收支。</p>');
+  if(typeof renderStrat==='function')renderStrat();   // 2026-12-11: 操作策略 moved to this page
 }
 renderDCA=renderPlans;renderRecurring=function(){};
 function planCommit(msg,snapshot){save();persistNow();render();document.getElementById('extraDialog')?.close();if(msg)showToast(msg,snapshot?()=>restoreAuditSnapshot(snapshot):null);}
@@ -374,18 +484,30 @@ function purgeAuditRecords(ids){try{const plan=PortfolioCore.purge(data,audit,id
 function renderSettings(){if(!document.querySelector('#page-settings > .setting-row.is-off'))restoreSettingsPanel();renderCloudSetup();if(typeof renderMarketSettings==='function')renderMarketSettings();}
 let cloudFormOpen=false;
 function cloudNote(t){const el=document.getElementById('syncConnectionStatus')||document.getElementById('settingsCloudStatus');if(el)el.textContent=t;}
+// 2026-12-11 設定頁改版：已連線＝狀態卡＋灰色列（連線設定、設定教學）；未連線＝兩個入口卡（連線碼由 connect-code.js 放進來）＋一次一步的精靈＋「手動輸入網址與驗證碼」。
+function cloudTone(){const s=document.getElementById('cloudState')?.dataset.state;return s==='synced'?'ok':s==='error'?'warn':'idle';}
+function openCloudForm(){cloudFormOpen=true;const row=document.getElementById('cloudConnRow');if(row){row.open=true;row.scrollIntoView({block:'nearest'});document.getElementById('syncServiceUrl')?.focus();}}
 function renderCloudSetup(){
- const connected=!!syncConnection;
- document.getElementById('cloudSetupBody').innerHTML=`<div class="setup-status"><strong>${connected?'已連接 Google Drive 同步':'啟用跨裝置同步'}</strong><p id="settingsCloudStatus">${safeText(document.getElementById('cloudState').textContent)}</p><p>電腦與手機都開啟同一個網頁，填入同一組服務網址與驗證碼。持倉、快照及紀錄保存在你的 Google Drive。</p>${connected?`<p>最後同步：<span id="lastCloudTime">${safeText(cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未完成')}</span></p><div class="setup-actions"><button class="btn primary" type="button" onclick="syncCloud(true)">立即同步</button><button class="btn" type="button" onclick="cloudFormOpen=!cloudFormOpen;renderCloudSetup()">${cloudFormOpen?'收起連線設定':'修改連線'}</button><button class="btn" type="button" onclick="disconnectDriveSync()">中斷連線</button></div>`:''}</div>
- ${connected&&!cloudFormOpen?'':`<form class="private-link-form" onsubmit="event.preventDefault();connectDriveSync()"><label for="syncServiceUrl">同步服務網址</label><input id="syncServiceUrl" type="url" value="${safeText(syncConnection?.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" required><label for="syncServiceToken">同步驗證碼</label><input id="syncServiceToken" type="password" autocomplete="off" spellcheck="false" placeholder="${connected?'未變更網址時，可留空沿用已保存驗證碼':'貼上相同的 64 字元驗證碼'}"><p class="muted">驗證碼可讀寫你的同步資料，請自行保存並只交給自己的裝置。它不會包含在持倉備份內。</p><div class="setup-actions"><button id="connectDriveBtn" class="btn primary" type="submit">測試並儲存連線</button>${connected?'<button class="btn" type="button" onclick="cloudFormOpen=false;renderCloudSetup()">取消</button>':''}</div><p id="syncConnectionStatus" class="status-note" role="status"></p></form>`}
- <details class="instructions setup-guide" ${connected?'':'open'}><summary>${connected?'設定教學':'第一次設定 Google 同步服務'}</summary><ol class="setup-steps">
- <li><h3>備份目前資料</h3><button class="btn" onclick="exportJSON()">下載目前資料備份</button></li>
- <li><h3>建立專用 Google 專案</h3><p>另開一個新專案，不要覆蓋其他 Apps Script 專案（例如報價或市場服務）。只需要 Code.gs 一個檔案。</p><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">開啟 Google Apps Script</a><div class="code-copy"><button class="btn" onclick="copySetupFile('server')">複製服務程式</button><button class="text-btn" onclick="downloadSetupFile('server')">下載 Code.gs</button></div><p id="setupCopyStatus" class="status-note" role="status"></p><details class="instructions"><summary>無法複製時，展開程式內容</summary><select id="setupCodeType" onchange="showSetupCode()" aria-label="部署檔案"><option value="server">Code.gs</option></select><textarea id="setupCodePreview" readonly aria-label="部署程式內容" onclick="this.select()"></textarea></details></li>
- <li><h3>設定同步驗證碼</h3><button class="btn" onclick="generateSyncToken()">產生新驗證碼</button><input id="generatedSyncToken" readonly aria-label="新產生的同步驗證碼" onclick="this.select()"><p>複製並自行保存。到 Google 專案「專案設定 → 指令碼屬性」新增 SYNC_TOKEN，值貼上驗證碼並儲存。不要把驗證碼貼進程式碼。</p></li>
- <li><h3>部署同步服務</h3><p>「部署 → 新增部署 → 網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」。完成 Google 授權，再複製 /exec 網址填到上方。資料夾不需公開分享；服務會驗證每次請求的驗證碼。</p></li>
- <li><h3>連接電腦與手機</h3><p>電腦在上方測試連線後，選「建立我的雲端資料」。手機開啟同一個網頁，用「連接我的其他裝置」掃 QR，或填入相同服務網址與驗證碼，再選「載入我的雲端資料」。之後只在實際編修或更新報價後同步。切換分頁不會同步；要載入另一裝置的最新資料，可按「立即同步」。</p></li></ol></details>`;
+ const connected=!!syncConnection,state=document.getElementById('cloudState').textContent;
+ const form=`<form class="private-link-form" onsubmit="event.preventDefault();connectDriveSync()"><label for="syncServiceUrl">同步服務網址</label><input id="syncServiceUrl" type="url" value="${safeText(syncConnection?.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" required><label for="syncServiceToken">同步驗證碼</label><input id="syncServiceToken" type="password" autocomplete="off" spellcheck="false" placeholder="${connected?'沒改網址可留空，沿用已存的驗證碼':'貼上 64 字元驗證碼'}"><p class="set-note">${icon('shield')}驗證碼只給自己的裝置，不會放進備份檔。</p><div class="setup-actions"><button id="connectDriveBtn" class="btn primary" type="submit">測試並儲存連線</button></div><p id="syncConnectionStatus" class="status-note" role="status"></p></form>`;
+ const guide=wizHtml('sync',[
+  {ic:'download',label:'備份',title:'先備份目前資料',body:`<div class="setup-actions"><button class="btn" type="button" onclick="exportJSON()">${icon('download')}下載備份</button></div>`},
+  {ic:'code',label:'建專案',title:'建立 Google 專案',body:`<div class="set-chips">${setChip('alert','開新專案，別覆蓋舊的','warn')}${setChip('code','只要 Code.gs')}</div><div class="setup-actions"><a class="btn" href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">${icon('external')}開啟 Apps Script</a><button class="btn" type="button" onclick="copySetupFile('server')">${icon('copy')}複製服務程式</button><button class="text-btn" type="button" onclick="downloadSetupFile('server')">下載 Code.gs</button></div><p id="setupCopyStatus" class="status-note" role="status"></p><details class="instructions"><summary>無法複製時，展開程式內容</summary><select id="setupCodeType" onchange="showSetupCode()" aria-label="部署檔案"><option value="server">Code.gs</option></select><textarea id="setupCodePreview" readonly aria-label="部署程式內容" onclick="this.select()"></textarea></details>`},
+  {ic:'key',label:'驗證碼',title:'設定同步驗證碼',body:`<div class="setup-actions"><button class="btn" type="button" onclick="generateSyncToken()">${icon('key')}產生新驗證碼</button></div><input id="generatedSyncToken" readonly hidden aria-label="新產生的同步驗證碼" onclick="this.select()"><p class="wiz-p">專案設定 → 指令碼屬性 → 新增 <code>SYNC_TOKEN</code>，貼上驗證碼。</p>`},
+  {ic:'upload',label:'部署',title:'部署成網頁應用程式',body:`<p class="wiz-p">部署 → 新增部署 → 網頁應用程式，完成授權後複製 /exec 網址。</p><div class="set-chips">${setChip('','執行身分：我')}${setChip('','存取：任何人')}</div>`},
+  {ic:'link',label:'連線',title:'連接電腦與手機',body:`<p class="wiz-p">這台填網址與驗證碼，選「建立我的雲端資料」；手機用「連接我的其他裝置」掃 QR。</p><div class="setup-actions"><button class="btn primary" type="button" onclick="openCloudForm()">填入網址與驗證碼</button></div>`}]);
+ const body=document.getElementById('cloudSetupBody');
+ if(connected){
+  const tone=cloudTone();
+  body.innerHTML=`<div class="set-card">${setStatusHtml({id:'cloudStatusCard',tone,ic:tone==='ok'?'check':'sync',title:`<span id="settingsCloudStatus">${safeText(state)}</span>`,chips:setChip('clock',`<span id="lastCloudTime">${safeText(agoText(cloudMeta.syncedAt)||'尚未完成')}</span>`)+setChip('drive','Google Drive'),actions:'<button class="btn primary" type="button" onclick="syncCloud(true)">立即同步</button>'})}</div>
+ <div class="set-rows" id="cloudRows">${setRowHtml({id:'cloudConnRow',ic:'link',label:'連線設定',value:'修改・中斷',open:cloudFormOpen,attrs:' ontoggle="cloudFormOpen=this.open"',body:form+`<div class="setup-actions"><button class="btn danger" type="button" onclick="disconnectDriveSync()">${icon('power')}中斷連線</button></div>`})}${setRowHtml({ic:'book',label:'設定教學',cls:'setup-guide',body:guide})}</div>`;
+ }else{
+  body.innerHTML=`<div class="set-entries" id="cloudEntry">${setEntryHtml({ic:'wrench',title:'自己架設',sub:'資料存在你的 Google Drive',body:`<div class="set-chips">${setChip('clock','約 10 分鐘')}${setChip('check','免費')}</div>`})}</div>
+ <div class="set-card setup-guide">${guide}</div>
+ <div class="set-rows" id="cloudRows">${setRowHtml({id:'cloudConnRow',ic:'edit',label:'手動輸入網址與驗證碼',open:cloudFormOpen,attrs:' ontoggle="cloudFormOpen=this.open"',body:form})}</div>`;
+ }
 }
-function generateSyncToken(){const bytes=crypto.getRandomValues(new Uint8Array(32));const token=[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');document.getElementById('generatedSyncToken').value=token;document.getElementById('syncServiceToken').value=token;}
+function generateSyncToken(){const bytes=crypto.getRandomValues(new Uint8Array(32));const token=[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');const out=document.getElementById('generatedSyncToken');out.hidden=false;out.value=token;document.getElementById('syncServiceToken').value=token;}
 async function connectDriveSync(){
  const status=document.getElementById('syncConnectionStatus'),url=validServiceUrl(document.getElementById('syncServiceUrl').value),token=document.getElementById('syncServiceToken').value.trim()||(url===syncConnection?.url?syncConnection.token:'');
  if(!url||!/^[a-f0-9]{64}$/.test(token)){status.textContent='請填入 /exec 服務網址與 64 字元驗證碼。';return;}
@@ -433,7 +555,7 @@ for(const ov of document.querySelectorAll('.ov')){
 }
 document.addEventListener('keydown',e=>{const ov=document.querySelector('.ov.show');if(!ov)return;const focusables=[...ov.querySelectorAll('button,input,select,textarea,a[href]')].filter(x=>!x.disabled&&x.getClientRects().length);if(e.key==='Escape'){e.preventDefault();ov.classList.remove('show');if(ov.id==='ovImport')pendingImport=null;}if(e.key==='Tab'&&focusables.length){const first=focusables[0],last=focusables.at(-1);if(e.shiftKey&&(document.activeElement===first||!ov.contains(document.activeElement))){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
 const statusBeforeUI=cloudStatus;
-cloudStatus=function(message){statusBeforeUI(message);const badge=document.getElementById('cloudState');if(badge)badge.dataset.state=/^已同步/.test(message)?'synced':/未完成|失敗|版本|離線|逾時/.test(message)?'error':/同步中|待同步|等待/.test(message)?'pending':'local';const detail=document.getElementById('settingsCloudStatus');if(detail)detail.textContent=message;const time=document.getElementById('lastCloudTime');if(time)time.textContent=cloudMeta.syncedAt?new Date(cloudMeta.syncedAt).toLocaleString('zh-TW'):'尚未完成';};
+cloudStatus=function(message){statusBeforeUI(message);const badge=document.getElementById('cloudState');if(badge)badge.dataset.state=/^已同步/.test(message)?'synced':/未完成|失敗|版本|離線|逾時/.test(message)?'error':/同步中|待同步|等待/.test(message)?'pending':'local';const detail=document.getElementById('settingsCloudStatus');if(detail)detail.textContent=message;const time=document.getElementById('lastCloudTime');if(time)time.textContent=agoText(cloudMeta.syncedAt)||'尚未完成';const card=document.getElementById('cloudStatusCard');if(card){const t=cloudTone();card.className='set-status is-'+t;card.querySelector('.set-status-ic').innerHTML=icon(t==='ok'?'check':'sync');}};
 const archiveBeforeUI=archiveNow;archiveNow=function(){archiveBeforeUI();if(tab==='analy')refreshComparison();};
 // Keep all five pages initialized without changing their data.
 const autoRecCount=applyDueRecurring();
@@ -470,7 +592,7 @@ async function checkAppUpdate(manual=false){
  appUpdateChecking=true;lastAppUpdateCheck=Date.now();const button=document.getElementById('checkUpdateBtn');button.disabled=true;if(manual)updateAppMessage('正在檢查…');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{const url=new URL('version.json',location.href);url.searchParams.set('_check',Date.now());const response=await fetch(url,{cache:'no-store',signal:controller.signal});if(!response.ok)throw Error('版本資訊尚未發布');const manifest=await response.json();if(!/^[a-f0-9]{16}$/.test(manifest.version))throw Error('版本資訊格式錯誤');
- availableAppVersion=manifest.version;const changed=availableAppVersion!==runningAppVersion;document.getElementById('reloadUpdateBtn').hidden=!changed;updateAppMessage(changed?'發現新版。完成目前編輯後，可保存資料並重新載入。':'目前已是最新版本。');
+ availableAppVersion=manifest.version;const changed=availableAppVersion!==runningAppVersion;document.getElementById('reloadUpdateBtn').hidden=!changed;updateAppMessage(changed?'發現新版。完成目前編輯後，可保存資料並重新載入。':'目前已是最新版本。');const vs=document.getElementById('appVersionState');if(vs)vs.innerHTML=changed?setChip('alert','有新版','warn'):setChip('check','最新版','ok');
  renderUpdateNotes(manifest,changed);
  let banner=document.getElementById('appUpdateBanner');if(changed&&!banner){banner=document.createElement('div');banner.id='appUpdateBanner';banner.className='histbanner show';banner.setAttribute('role','status');banner.innerHTML='<span>程式有新版可用；資料會保留。</span><button class="btn" onclick="focusSetting(\'updatePanel\')">查看更新</button>';document.querySelector('.app-nav').after(banner);}else if(!changed)banner?.remove();
  if(changed&&!manual&&canAutoUpdate())reloadAppUpdate(true);
@@ -486,14 +608,14 @@ function reloadAppUpdate(automatic=false){
  try{sessionStorage.setItem(appUpdateAttemptKey(),availableAppVersion);}catch{if(automatic)return;}
  const url=new URL(location.href);url.searchParams.set('_app',availableAppVersion);url.searchParams.set('_refresh',Date.now());location.replace(url.href);
 }
-document.getElementById('appVersionLabel').textContent='目前程式版本：'+(runningAppVersion||'開發版本');
+document.getElementById('appVersionLabel').textContent=runningAppVersion?runningAppVersion.slice(0,8):'開發版本';
 setTimeout(()=>checkAppUpdate(),2500);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-lastAppUpdateCheck>300000)checkAppUpdate();});
 
 // Current inventory exposure at today's exchange rate, relative to the selected price snapshot.
 
 // A single outline icon family; labels stay available to assistive technology and tooltips.
-function actionIcon(name){const paths={chevronLeft:'<path d="m15 6-6 6 6 6"/>',chevronRight:'<path d="m9 6 6 6-6 6"/>',undo:'<path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/>',camera:'<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>',sort:'<path d="M8 3v18m-4-4 4 4 4-4M16 21V3m-4 4 4-4 4 4"/>',check:'<path d="m5 12 4 4L19 6"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.1"/>',folder:'<path d="M3 6h7l2 3h9v11H3Z"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',edit:'<path d="m4 16-1 5 5-1L20 8l-4-4Z M13 7l4 4"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>'};return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]||paths.more}</svg>`;}
+function actionIcon(name){const paths={chevronLeft:'<path d="m15 6-6 6 6 6"/>',chevronRight:'<path d="m9 6 6 6-6 6"/>',undo:'<path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/>',camera:'<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>',sort:'<path d="M8 3v18m-4-4 4 4 4-4M16 21V3m-4 4 4-4 4 4"/>',check:'<path d="m5 12 4 4L19 6"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.1"/>',folder:'<path d="M3 6h7l2 3h9v11H3Z"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',edit:'<path d="m4 16-1 5 5-1L20 8l-4-4Z M13 7l4 4"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',thermo:'<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0Z"/>',arrowUp:'<path d="M12 19V5m-6 6 6-6 6 6"/>',arrowDown:'<path d="M12 5v14m-6-6 6 6 6-6"/>',pause:'<path d="M9 5v14M15 5v14"/>',shield:'<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6Z"/>',wallet:'<path d="M4 6a2 2 0 0 1 2-2h11v3"/><path d="M4 6v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H6a2 2 0 0 1-2-2"/><path d="M16 13h.1"/>',sliders:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',repeat:'<path d="m17 2 3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/>',bank:'<path d="M3 21h18M5 21V10M19 21V10M9.5 21V10M14.5 21V10M3 10l9-6 9 6Z"/>',calendar:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',trendUp:'<path d="m3 17 6-6 4 4 8-8M15 7h6v6"/>',swap:'<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',alert:'<path d="M12 9v4M12 17v.1M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',wave:'<path d="M3 9c3-3 6 3 9 0s6-3 9 0M3 15c3-3 6 3 9 0s6-3 9 0"/>',history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>',signal:'<path d="M6 20v-4M12 20v-9M18 20V6"/>'};return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]||paths.more}</svg>`;}
 function iconAction(icon,label,handler){return `<button type="button" class="icon-action" title="${label}" aria-label="${label}" onclick="${handler}">${actionIcon(icon)}</button>`;}
 function closeExtra(){document.getElementById('extraDialog')?.close();}
 function positionMore(i){if(!isLive()||!data[i])return;closeExtra();openPositionEditor(i);}
@@ -638,8 +760,9 @@ function renderUpdateNotes(manifest,changed){
  let box=document.getElementById('appUpdateNotes');
  if(!notes.length){box?.remove();}
  else if(panel){
-  if(!box){box=document.createElement('div');box.id='appUpdateNotes';box.className='update-notes';document.getElementById('appUpdateStatus')?.after(box);}
-  box.innerHTML=`<p class="muted">${changed?'新版內容':'這一版的內容'}</p><ul>${notes.map(n=>`<li>${safeText(n)}</li>`).join('')}</ul>`;
+  // 2026-12-11 設定頁改版：版本內容收成一列，點開才看。
+  if(!box){box=document.createElement('details');box.id='appUpdateNotes';box.className='set-row update-notes';document.querySelector('#updatePanel .upd-extra')?.after(box);}
+  box.innerHTML=`<summary>${icon('book')}<span class="set-row-name">${changed?'新版更新了什麼':'這一版更新了什麼'}</span><span class="set-row-val">${notes.length} 項</span>${icon('chevron','set-row-ch')}</summary><div class="set-row-body"><ul>${notes.map(n=>`<li>${safeText(n)}</li>`).join('')}</ul></div>`;
  }
  if(changed)return;
  let seen='';try{seen=localStorage.getItem(SEEN_VERSION_KEY)||'';}catch{}

@@ -122,8 +122,8 @@ const server=http.createServer((req,res)=>{
     assert.equal(afterAuto.prin,24000);
     assert.equal(afterAuto.applied.length,2);
     assert.equal(await page.evaluate(()=>Object.values(dca[1].runs).every(r=>r.status==='recorded'&&r.by==='auto'&&audit.some(e=>e.id===r.auditId))),true);
-    assert.match(await page.locator('#planOverview').innerText(),/月總覽/);
-    assert.match(await page.locator('#planList [data-plan="dca:1"] summary .plan-status').innerText(),/已記錄 · 自動/);
+    assert.match(await page.locator('#planTitle').innerText(),/^\d+ 月排程$/);assert.match(await page.locator('#planOverview .plan-dots').innerText(),/^\d+\/\d+$/);   // 2026-12-11 介面精簡: the month summary is in the 排程 card
+    assert.match(await page.locator('#planList [data-plan="dca:1"] summary .plan-status').innerText(),/^已記錄$/);assert.match(await page.locator('#planList [data-plan="dca:1"] summary .plan-status').getAttribute('title'),/已記錄 · 自動/);
     await page.getByRole('button',{name:'本月全部核對',exact:true}).click();
     assert.match(await page.locator('#planList [data-plan="dca:1"] summary .plan-status').innerText(),/已核對/);
 

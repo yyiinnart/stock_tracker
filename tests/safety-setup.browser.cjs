@@ -48,9 +48,9 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await card.getByRole('button',{name:'完成設定'}).click();
   const r=await page.evaluate(()=>marketSettings.rebalance);
   assert.deepEqual([r.cashIds,r.cashFloor,r.style],[['c'],120000,'long']);assert.match(r.setupAt,/^\d{4}-\d{2}-\d{2}$/);
-  text=await card.innerText();assert.match(text,/我的設定[\s\S]*安全金 12 萬/);assert.match(text,/(每月|定期定額|在區間內|高於區間|暫停加碼|暫不加碼|偏熱)/);
+  text=await card.innerText();assert.match(await card.locator('.rebal-mine').textContent(),/安全金 12 萬/);assert.match(text,/(每月|定期定額|在區間內|高於上緣|接近區間|可加碼|不用動|暫停加碼|暫不加碼|偏熱)/);   // 2026-12-11 介面精簡: 我的設定 is the gear menu; shorter headlines
   // 6. Edit the safety cash from 我的設定 (2026-12-11: opens step 2, saved directly); 0 shows a standing warning (but amounts stay, since it was a choice).
-  await card.locator('.rebal-mine').getByRole('button',{name:/^安全金/}).click();await page.locator('#rsNone').check();
+  await card.locator('.rebal-gear > summary').click();await card.locator('.rebal-mine').getByRole('button',{name:/^安全金/}).click();await page.locator('#rsNone').check();
   await card.getByRole('button',{name:'儲存',exact:true}).click();
   assert.equal(await page.evaluate(()=>marketSettings.rebalance.cashFloor),0);
   assert.match(await card.locator('.rebal-floor.is-warn').innerText(),/目前沒有保留安全金/);
@@ -72,7 +72,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   await context.addInitScript(([seed,c])=>{if(!localStorage.getItem('portfolioDemo_v3')){localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));localStorage.setItem('portfolio_market_cache',JSON.stringify(c));localStorage.setItem('portfolio_guide','done');}},[fx,cache]);
   const page=await context.newPage();await page.goto(url);await page.evaluate(()=>setTab('market'));
   const text=await page.locator('.market-rebal-card').innerText();
-  assert.doesNotMatch(text,/先設定安全金/);assert.match(text,/我的設定[\s\S]*安全金 5 萬/);
+  assert.doesNotMatch(text,/先設定安全金/);assert.match(await page.locator('.market-rebal-card .rebal-mine').textContent(),/安全金 5 萬/);
   await context.close();}
  console.log('safety setup browser checks passed');
 }finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});

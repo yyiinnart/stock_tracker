@@ -29,7 +29,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  // Connected: quotes use the market service right away (no checkbox); the settings say so.
  assert.equal(await page.evaluate(()=>quoteFromMarket()),true);
  await page.evaluate(()=>{setTab('settings');showSettingsPanel('marketPanel');});
- assert.match(await page.locator('#marketSetupBody').innerText(),/報價：持倉頁的「更新報價」自動使用這個服務/);
+ assert.match(await page.locator('#marketSetupBody').innerText(),/報價 ✓/);   // 2026-12-11 設定頁改版: one chip instead of a sentence
  await page.evaluate(()=>setTab('hold'));await page.locator('#syncBtn').click();
  await page.waitForFunction(()=>data.find(r=>r.code==='AAA').price===123.4);
  const after=await page.evaluate(()=>Object.fromEntries(data.map(r=>[r.code,[r.price,r.fx]])));

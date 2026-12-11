@@ -100,13 +100,22 @@ async function applyConnectCode(raw,{confirmFirst=true}={}){
  if(!parsed.sync&&marketConnection?.role==='guest'&&typeof afterReadonlyConnect==='function')setTimeout(afterReadonlyConnect,50);
  return true;
 }
+// 2026-12-11 設定頁改版：連線碼不再是一塊說明框。
+// 未連同步：「我有連線碼」入口卡（貼上＋連線）放在「自己架設」前面；有任何連線：灰色列「連接我的其他裝置」。
 function renderConnectPanel(){
  const body=document.getElementById('cloudSetupBody');if(!body)return;
- body.querySelector('.connect-box')?.remove();
+ body.querySelectorAll('.connect-box').forEach(el=>el.remove());
  const linked=!!syncConnection||(typeof marketConnection!=='undefined'&&!!marketConnection);
- const html=`<div class="connect-box">${linked?`<h3>連接我的其他裝置</h3><p class="muted">讓你自己的手機或另一台電腦也看到同一份資料，不用再貼網址與驗證碼。只用在自己的裝置，不要給他人。</p><button class="btn" type="button" onclick="openConnectShare()">連接我的其他裝置</button>`:''}
-  ${syncConnection?'':`<details class="connect-paste"${linked?'':' open'}><summary>有連線碼？貼上</summary><div class="connect-code-row"><input id="connectPasteInput" placeholder="ST1.… 或整段連結" autocomplete="off" spellcheck="false" aria-label="貼上連線碼"><button class="btn primary" type="button" onclick="applyConnectCode(document.getElementById('connectPasteInput').value)">連線</button></div><p class="status-note" id="connectPasteStatus" role="status"></p></details>`}</div>`;
- body.insertAdjacentHTML('afterbegin',html);
+ if(!syncConnection){
+  const entry=document.getElementById('cloudEntry');
+  const paste=`<div class="connect-code-row"><input id="connectPasteInput" placeholder="ST1.… 或整段連結" autocomplete="off" spellcheck="false" aria-label="貼上連線碼"><button class="btn primary" type="button" onclick="applyConnectCode(document.getElementById('connectPasteInput').value)">連線</button></div><p class="status-note" id="connectPasteStatus" role="status"></p>`;
+  const html=setEntryHtml({ic:'key',title:'我有連線碼',sub:'自己的裝置或別人分享的唯讀碼',accent:true,body:paste}).replace('class="set-entry','class="connect-box set-entry');
+  if(entry)entry.insertAdjacentHTML('afterbegin',html);
+ }
+ if(linked){
+  const rows=document.getElementById('cloudRows');
+  if(rows)rows.insertAdjacentHTML('afterbegin',setActRowHtml({ic:'qr',label:'連接我的其他裝置',value:'QR・連線碼',onclick:'openConnectShare()',cls:'connect-box'}));
+ }
 }
 if(typeof document!=='undefined'){
 const renderCloudSetupBeforeConnect=renderCloudSetup;
