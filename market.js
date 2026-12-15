@@ -21,7 +21,7 @@ async function callMarketService(method,extra={},connection=marketConnection,tim
 /* 市場服務程式版本（2026-12-11）：Code.gs 的 MARKET_CODE 由 node build-cloud.cjs 依程式內容自動蓋章，同時寫進下面的
    MARKET_CODE_LATEST。擁有者的 info／getMarket 回覆帶 code；不一樣（或沒帶＝12/11 以前的程式）→ 設定頁與市場工具列提示重新部署。
    只記在這台裝置（localStorage），唯讀連線不檢查（對方不能部署）。 */
-const MARKET_CODE_LATEST='9f1f4b2757';
+const MARKET_CODE_LATEST='40268963fe';
 const MARKET_CODE_KEY='portfolio_market_code';
 function noteServiceCode(result,connection){
  if(!result||!connection||connection.role==='guest'||result.role==='guest')return;

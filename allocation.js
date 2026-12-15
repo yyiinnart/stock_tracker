@@ -3,7 +3,7 @@
    Pasted TWSE data, the chosen date and manual overrides stay in this browser only. */
 const ALLOC_LOCAL_KEY='portfolio_alloc_local';
 const ALLOC_SOURCE={data:'資料',manual:'手動',fixed:'固定',vix:'VIX',approx:'近似'};
-const ALLOC_INPUTS=[['close','加權指數收盤',1],['mean','近期收盤平均',1],['sd','近期收盤標準差',1],['amount','當日成交金額（億）',1e8],['avg','均量成交金額（億）',1e8],['vix','VIX',1]];
+const ALLOC_INPUTS=[['close','加權指數收盤',1],['mean','近期收盤平均',1],['sd','近期收盤標準差',1],['amount','當日成交金額（億）',1e8],['avg','均量成交金額（億）',1e8],['vix','VIX',1],['fng','CNN 恐懼與貪婪指數',1]];
 let allocLocal=readAllocLocal(),allocHelpOpen=false,allocMessage='';
 const allocOpen={data:false};
 function readAllocLocal(){
@@ -27,7 +27,8 @@ function allocSeries(){
  return {
   index:AllocCore.mergeRows(s.indexCode&&h[s.indexCode]?h[s.indexCode].rows:[],paste.map(r=>[r[0],r[2]])),
   amount:AllocCore.mergeRows(marketCache?.market?.volume||[],paste.map(r=>[r[0],r[1]])),
-  vix:AllocCore.cleanRows(s.us?.vixCode&&h[s.us.vixCode]?h[s.us.vixCode].rows:[])
+  vix:AllocCore.cleanRows(s.us?.vixCode&&h[s.us.vixCode]?h[s.us.vixCode].rows:[]),
+  fng:AllocCore.cleanRows(marketCache?.market?.fearGreed||[],1,true)   // 2026-12-15: CNN 恐懼與貪婪 (market service) → 散戶
  };
 }
 // 外資／散戶 raw inputs: the risk temperature's foreign-flow and margin percentiles as of that date.
@@ -112,7 +113,7 @@ function allocHelpHtml(p,more=''){
  const g=typeof GLOSSARY!=='undefined'?GLOSSARY:{};
  const line=k=>g[k]?`<li><b>${g[k].term.replace(/（.*）/,'')}</b>：${g[k].short}</li>`:'';
  // 2026-12-11 介面精簡: 這怎麼算 and 進階：計算資料 are one 明細 row.
- return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="card-foot"><span class="rebal-more">明細${typeof mIcon==='function'?mIcon('chevronRight','more-ico'):''}</span></summary><h4>這怎麼算</h4><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：${p.posA} ＋ ${p.posB} × z，z ＝（今日收盤 − 近 ${p.posDays} 日收盤平均）÷ 近 ${p.posDays} 日收盤標準差（母體，含今日）。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。兩項都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialPosK)&&allocNum(p.socialPosC)?`${p.socialPosK} × 位階 ${p.socialPosC<0?'−':'＋'} ${Math.abs(p.socialPosC)}（暫時的近似公式）`:allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:`固定 ${p.socialFixed}`}。外資：${allocNum(p.foreignPosK)&&allocNum(p.foreignPosC)?`${p.foreignPosC} ${p.foreignPosK<0?'−':'＋'} ${Math.abs(p.foreignPosK)} × 位階（暫時的近似公式）`:allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:`固定 ${p.foreign}`}。散戶：${allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:`固定 ${p.retail}`}。社交、外資的近似公式用 2026/12/2～12/11 的 12 筆讀數擬合，都限制在 0–100；位階算不出來時改用固定值。持股建議看的是當天的台股溫度。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div>${more}</details>`;
+ return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="card-foot"><span class="rebal-more">明細${typeof mIcon==='function'?mIcon('chevronRight','more-ico'):''}</span></summary><h4>這怎麼算</h4><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：${p.posA} ＋ ${p.posB} × z，z ＝（今日收盤 − 近 ${p.posDays} 日收盤平均）÷ 近 ${p.posDays} 日收盤標準差（母體，含今日）。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。兩項都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialPosK)&&allocNum(p.socialPosC)?`${p.socialPosK} × 位階 ${p.socialPosC<0?'−':'＋'} ${Math.abs(p.socialPosC)}（暫時的近似公式）`:allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:`固定 ${p.socialFixed}`}。外資：${allocNum(p.foreignPosK)&&allocNum(p.foreignPosC)?`${p.foreignPosC} ${p.foreignPosK<0?'−':'＋'} ${Math.abs(p.foreignPosK)} × 位階（暫時的近似公式）`:allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:`固定 ${p.foreign}`}。散戶：${p.retailFng===true?`CNN 恐懼與貪婪指數（前一個美股交易日的收盤值，0–100 直接當溫度；抓不到時用固定值 ${p.retail}）`:allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:`固定 ${p.retail}`}。社交、外資的近似公式用 2026/12/2～12/11 的 12 筆讀數擬合，都限制在 0–100；位階算不出來時改用固定值。持股建議看的是當天的台股溫度。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div>${more}</details>`;
 }
 // The 台股溫度 details shown inside the market overview card (2026-12-09 layout).
 function allocDetailHtml(){
@@ -122,6 +123,7 @@ function allocDetailHtml(){
  if(r.missing.length){const names=r.missing.map(k=>AllocCore.NAMES[k]).join('、');
   notes.push(typeof isMarketGuest==='function'&&isMarketGuest()?`${names}暫時沒有資料：分享者的市場服務還在補，通常 1–2 天內會好，不用另外做什麼`
    :`${names}暫時算不出來：大盤歷史還不夠（位階要 ${p.posDays} 天、量能要 ${p.volDays+1} 天）。先按「讀取最新資料」；還是不夠時，可在下方「明細 → 進階：計算資料」貼上證交所資料`);}
+ if(r.temps.retail?.source==='fixed'&&p.retailFng===true)notes.push(owner?`散戶抓不到 CNN 恐懼與貪婪指數，暫用固定值 ${p.retail}：可在「明細 → 進階：計算資料」手動輸入`:`散戶暫時沒有 CNN 恐懼與貪婪指數，暫用固定值 ${p.retail}`);
  if(r.date&&r.latest&&r.date!==r.latest)notes.push(`使用指定日期 ${allocMD(r.date)}`);
  if(r.date&&allocLocal.ov[r.date])notes.push('含手動值');
  return `<div class="alloc-detail" id="allocCard">${head}
@@ -136,7 +138,7 @@ function allocRerender(){const y=window.scrollY;renderMarketPage();window.scroll
 const allocMonthUrl=offset=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+offset);return `https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}01&response=json`;};
 function allocDataHtml(r){
  const ov=(r.date&&allocLocal.ov[r.date])||{inputs:{},temps:{}},i=r.inputs,p=r.params;
- const auto={close:i.close,mean:i.mean,sd:i.sd,amount:i.amount,avg:i.avg,vix:i.vix};
+ const auto={close:i.close,mean:i.mean,sd:i.sd,amount:i.amount,avg:i.avg,vix:i.vix,fng:i.fng};
  // Placeholders show the value from data, so an empty box means "use the data".
  const field=([k,label,unit])=>{const manual=ov.inputs?.[k],base=r.sources[k]==='manual'?null:auto[k];
   const ph=allocNum(base)?(unit>1?(base/unit).toFixed(1):(+base.toFixed(2)).toString()):'無資料';
@@ -144,10 +146,11 @@ function allocDataHtml(r){
  const tempField=k=>`<label>${AllocCore.NAMES[k]}<input id="allocT_${k}" type="number" step="any" min="0" max="100" inputmode="decimal" placeholder="${allocF1(r.temps[k]?.value)}" value="${allocNum(ov.temps?.[k])?ov.temps[k]:''}"></label>`;
  const paste=allocLocal.paste;
  const vixNote=i.vixDate?`VIX 取 ${allocMD(i.vixDate)} 美股收盤`:r.sources.vix==='manual'?'VIX 為手動值':'沒有 VIX 資料（設定頁填 VIX 代號，或手動輸入）';
+ const fngNote=i.fngDate?`恐懼與貪婪取 ${allocMD(i.fngDate)} 美股收盤`:r.sources.fng==='manual'?'恐懼與貪婪為手動值':`抓不到 CNN 恐懼與貪婪指數：可手動輸入（CNN 網站上前一個美股交易日的收盤值），否則散戶用固定值 ${p.retail}`;
  return `<details class="alloc-details" id="allocData" ${allocOpen.data?'open':''} ontoggle="allocOpen.data=this.open"><summary class="disclosure-row"><span>進階：計算資料</span><small>${allocMD(r.date)}${r.date&&allocLocal.ov[r.date]?'・含手動值':''}</small></summary>
   <div class="alloc-date"><label>計算日期<input id="allocDate" type="date" value="${allocLocal.date||''}" onchange="allocSetDate(this.value)"></label><span class="muted">空白＝最新資料日（${allocMD(r.latest)}）</span></div>
   <form class="alloc-form" onsubmit="event.preventDefault();allocApplyOverrides()">
-   <fieldset><legend>市場數值<span class="muted">空白＝用資料</span></legend><div class="alloc-grid">${ALLOC_INPUTS.map(field).join('')}</div><p class="muted alloc-line">${safeText(vixNote)}${allocNum(i.ratio)?`・量比 ${i.ratio.toFixed(3)}`:''}</p></fieldset>
+   <fieldset><legend>市場數值<span class="muted">空白＝用資料</span></legend><div class="alloc-grid">${ALLOC_INPUTS.map(field).join('')}</div><p class="muted alloc-line">${safeText(vixNote)}${allocNum(i.ratio)?`・量比 ${i.ratio.toFixed(3)}`:''}</p><p class="muted alloc-line">${safeText(fngNote)}</p></fieldset>
    <fieldset><legend>直接指定溫度<span class="muted">空白＝依公式</span></legend><div class="alloc-grid">${AllocCore.KEYS.map(tempField).join('')}</div></fieldset>
    <div class="setup-actions"><button class="btn primary" type="submit">套用手動值</button><button class="text-btn" type="button" onclick="allocClearOverrides()" ${r.date&&allocLocal.ov[r.date]?'':'disabled'}>清除手動值</button></div>
   </form>
@@ -164,7 +167,7 @@ function allocApplyOverrides(){
  const val=id=>{const s=document.getElementById(id)?.value.trim();return s===''||s==null?null:Number(s);};
  const inputs={},temps={};
  try{
-  for(const [k,label,unit] of ALLOC_INPUTS){const v=val('allocIn_'+k);if(v==null)continue;if(!Number.isFinite(v)||v<0)throw Error(label+'需為不小於 0 的數字');inputs[k]=v*unit;}
+  for(const [k,label,unit] of ALLOC_INPUTS){const v=val('allocIn_'+k);if(v==null)continue;if(!Number.isFinite(v)||v<0)throw Error(label+'需為不小於 0 的數字');if(k==='fng'&&v>100)throw Error(label+'需為 0–100');inputs[k]=v*unit;}
   for(const k of AllocCore.KEYS){const v=val('allocT_'+k);if(v==null)continue;if(!Number.isFinite(v)||v<0||v>100)throw Error(AllocCore.NAMES[k]+'需為 0–100');temps[k]=v;}
  }catch(e){allocMessage='✗ '+e.message;allocOpen.data=true;allocRerender();return;}
  if(Object.keys(inputs).length||Object.keys(temps).length)allocLocal.ov[r.date]={inputs,temps};else delete allocLocal.ov[r.date];

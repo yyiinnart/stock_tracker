@@ -17,8 +17,12 @@
       用 2026/12/2～12/11 的 12 筆讀數擬合；位階＝上面算出的位階溫度，有手動值時用手動值；結果限制在 0–100）。
       位階算不出來時用 socialFixed／foreign 固定值。把 socialPosK/C 或 foreignPosK/C 設成 null 就回到下面的舊規則：
     社交 = socialA − socialB × VIX（兩個都有值時），否則用 socialFixed。
-    散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值（散戶 retail、外資 foreign）。 */
- const MODEL={posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:-0.385,foreignPosC:64.3,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null};
+    散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值（散戶 retail、外資 foreign）。
+    散戶（2026-12-15 起，retailFng 為 true 時）= CNN 恐懼與貪婪指數，取計算日期之前最後一個美股交易日的收盤值，0–100 直接當溫度；
+      抓不到（或最近一筆超過 FNG_MAX_AGE 天）且沒有手動值時用固定值 retail（33）。 */
+ const MODEL={posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:-0.385,foreignPosC:64.3,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true};
+ // 散戶＝CNN 恐懼與貪婪指數的驗證：2026/12/2～12/15 共 10 筆讀數，散戶項目平均誤差約 2 分（擁有者回測）。
+ const FNG_CHECK={from:'2026-12-02',to:'2026-12-15',n:10,mae:2},FNG_MAX_AGE=7;
  // 回測準確度（擁有者私下回測後更新）：持股% 的平均絕對誤差。inSample＝公式就是用這幾筆擬合的，實際誤差可能較大。
  // 2026-12-11: 新公式（社交／外資用位階近似、散戶 33）回測 12/4、12/8、12/9、12/10 四筆收盤後讀數（樣本內）。
  const ACCURACY={version:'2026-12-11',n:4,holdingMae:1.0,holdingMax:1.9,bias:0.0,inSample:true};
@@ -68,9 +72,9 @@
  }
  /* ---------- series ---------- */
  // rows: [[YYYY-MM-DD, value, ...]] → sorted unique [[date, value]] with value > 0.
- function cleanRows(rows,col=1){
+ function cleanRows(rows,col=1,zero=false){
   const map=new Map();
-  if(Array.isArray(rows))for(const r of rows)if(Array.isArray(r)&&typeof r[0]==='string'&&DATE_RE.test(r[0])&&num(r[col])&&r[col]>0)map.set(r[0],r[col]);
+  if(Array.isArray(rows))for(const r of rows)if(Array.isArray(r)&&typeof r[0]==='string'&&DATE_RE.test(r[0])&&num(r[col])&&(r[col]>0||(zero&&r[col]===0)))map.set(r[0],r[col]);
   return [...map.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
  }
  // Later lists win on the same date (pasted data over the service cache).
@@ -122,12 +126,12 @@
  }
  const lastBefore=(rows,date,n)=>rows.filter(r=>r[0]<date).slice(-n).map(r=>r[1]);
  const onDate=(rows,date)=>{const r=rows.find(x=>x[0]===date);return r?r[1]:null;};
- /* opts: {index, amount, vix: [[date,value]], date, params, overrides:{inputs:{close,hi,lo,amount,avg,vix}, temps:{key:value}}}
+ /* opts: {index, amount, vix, fng: [[date,value]], date, params, overrides:{inputs:{close,hi,lo,amount,avg,vix}, temps:{key:value}}}
     date defaults to the latest day with both index and amount (else the latest index or amount date). Inputs default to the series; any input or temperature can be
     overridden by hand. Returns temps {key:{value,source,note}} with source data|manual|fixed|vix. */
  function compute(opts){
   const o=opts||{},p={...defaultParams(),...(o.params||{})},ov=o.overrides||{},oi=ov.inputs||{},ot=ov.temps||{};
-  const index=cleanRows(o.index),amount=cleanRows(o.amount),vixRows=cleanRows(o.vix);
+  const index=cleanRows(o.index),amount=cleanRows(o.amount),vixRows=cleanRows(o.vix),fngRows=cleanRows(o.fng,1,true).filter(r=>r[1]<=100);
   // 2026-12-11: default to the latest day that has both the index close and the turnover (a finished trading day).
   // Before the exchange posts today's turnover, the index series can already hold today's intraday bar; using that day
   // left 量能 missing and 位階 on an intraday price. Without any common day, fall back to the latest date of either.
@@ -152,6 +156,9 @@
    // US day D closes at 05:00 Taiwan time on D+1, so a Taiwan date D uses the last US close before D.
    const v=vixRows.filter(r=>r[0]<date).at(-1);
    inputs.vix=pick('vix',v?v[1]:null);inputs.vixDate=src.vix==='data'?v[0]:null;
+   // CNN 恐懼與貪婪: same rule — the last US close before D, if it is no older than FNG_MAX_AGE days.
+   const g=fngRows.filter(r=>r[0]<date).at(-1),fresh=g&&(Date.parse(date)-Date.parse(g[0]))/864e5<=FNG_MAX_AGE;
+   inputs.fng=pick('fng',fresh?g[1]:null);inputs.fngDate=src.fng==='data'?g[0]:null;
   }
   const set=(k,value,source,note)=>{temps[k]=num(value)?{value:clamp(value),source,...(note?{note}:{})}:null;};
   if(num(inputs.close)&&num(inputs.mean)&&num(inputs.sd)&&inputs.sd>=0){
@@ -172,7 +179,13 @@
   // 散戶 ← 融資 20 日變化百分位, 外資 ← 外資現貨＋期貨百分位 (opts.raw, from the risk temperature).
   const raw=o.raw||{};inputs.retailRaw=num(raw.retail)?raw.retail:null;inputs.foreignRaw=num(raw.foreign)?raw.foreign:null;
   if(foreignPos)fromPos('foreign','foreignPosK','foreignPosC',p.foreign);
-  for(const k of foreignPos?['retail']:['retail','foreign']){
+  // 2026-12-15: 散戶 = CNN 恐懼與貪婪指數 (0–100 as is); without it the fixed value.
+  const fng=p.retailFng===true;
+  if(fng){
+   if(num(inputs.fng))set('retail',inputs.fng,src.fng==='manual'?'manual':'data');
+   else set('retail',p.retail,'fixed','缺 CNN 恐懼與貪婪指數，用固定值');
+  }
+  for(const k of [...(fng?[]:['retail']),...(foreignPos?[]:['foreign'])]){
    const a=p[k+'A'],b=p[k+'B'],x=inputs[k+'Raw'];
    if(num(a)&&num(b)&&num(x))set(k,a+b*x,'data');
    else set(k,p[k],'fixed',num(a)&&num(b)?'缺資料，用固定值':'');
@@ -188,7 +201,7 @@
  function makeRecord({at,date,app,result,note}){
   const tool=Object.fromEntries(KEYS.map(k=>[k,r2(result&&result.values[k])]));tool.holding=r2(result&&result.holding);
   const i=result&&result.inputs||{},inputs={};
-  for(const k of ['close','mean','sd','amount','avg','vix','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
+  for(const k of ['close','mean','sd','amount','avg','vix','fng','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
   const out={at:String(at),...(date?{date}:{}),app:Object.fromEntries(VALUE_KEYS.map(k=>[k,Number(app[k])])),tool,inputs};
   if(note)out.note=String(note).slice(0,60);
   validateRecord(out);return out;
@@ -234,6 +247,6 @@
  // Smoothed temperature for rebalancing: mean of the daily five-item averages that exist.
  function smooth(temps){const v=(temps||[]).filter(num);return v.length?{value:v.reduce((a,b)=>a+b,0)/v.length,n:v.length}:null;}
  const tempOf=holding=>num(holding)?(100-holding)*2:null;
- root.AllocCore={ACCURACY,KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
+ root.AllocCore={ACCURACY,FNG_CHECK,FNG_MAX_AGE,KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
  if(typeof module!=='undefined')module.exports=root.AllocCore;
 })(globalThis);

@@ -6,7 +6,7 @@ const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} ≈ ${b}`);
 
 test('defaults validate, carry the agreed parameters and no codes',()=>{
  const d=A.defaults();A.validate(d);
- assert.deepEqual(d.params,{posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:-0.385,foreignPosC:64.3,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null},/* 2026-12-11: 社交／外資 from 位階, 散戶 33 */'2026-12-10: fixed values from the owner\'s back-test');
+ assert.deepEqual(d.params,{posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:-0.385,foreignPosC:64.3,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true},/* 2026-12-11: 社交／外資 from 位階, 散戶 33 */'2026-12-10: fixed values from the owner\'s back-test');
  assert.deepEqual(d.log,[]);
  assert.equal(A.ACCURACY.n,4);assert.equal(A.ACCURACY.holdingMae,1.0);assert.equal(A.ACCURACY.inSample,true);/* 2026-12-11 new formula's back-test */
  assert.doesNotThrow(()=>A.validate(undefined));
@@ -135,7 +135,7 @@ test('market settings carry alloc through defaults, validate and normalize',()=>
 
 test('外資／散戶 use a + b × the risk percentiles once fitted; otherwise the fixed values',()=>{
  // 2026-12-11: older rule, used only when the 外資 位階 approximation is switched off (foreignPosK/C null).
- const L={foreignPosK:null,foreignPosC:null};
+ const L={foreignPosK:null,foreignPosC:null,retailFng:false};   // 2026-12-15: 散戶 off CNN too
  const fixed=A.compute({date:day(0),raw:{foreign:80,retail:20},params:L});
  assert.deepEqual([fixed.temps.foreign.source,fixed.temps.retail.source],['fixed','fixed']);assert.equal(fixed.inputs.foreignRaw,80);
  const fitted=A.compute({date:day(0),raw:{foreign:80,retail:20},params:{...L,foreignA:10,foreignB:0.5,retailA:40,retailB:-1}});
@@ -191,4 +191,17 @@ test('社交 and 外資 follow 位階; clamped; fixed values when 位階 is miss
  const tuned=A.compute({date:day(0),params:{socialPosK:1,socialPosC:5,foreignPosK:-0.5,foreignPosC:70},overrides:{temps:{position:40}}});
  near(tuned.temps.social.value,45);near(tuned.temps.foreign.value,50);
  A.validateParams(A.defaultParams());assert.throws(()=>A.validateParams({...A.defaultParams(),socialPosK:'x'}));
+});
+// 2026-12-15: 散戶 = CNN 恐懼與貪婪指數 (前一個美股交易日收盤, 0–100 as is); manual input; fixed 33 when missing or stale.
+test('散戶 uses the CNN Fear & Greed close of the last US day before the date, else 33',()=>{
+ const fng=[['2026-12-11',27.8],['2026-12-14',25.77],['2026-12-15',23.57]];
+ const r=A.compute({date:'2026-12-15',fng});
+ assert.equal(r.temps.retail.value,25.77);assert.equal(r.temps.retail.source,'data');assert.equal(r.inputs.fngDate,'2026-12-14');
+ assert.equal(A.compute({date:'2026-12-14',fng}).temps.retail.value,27.8,'Monday in Taiwan uses Friday\'s US close');
+ const none=A.compute({date:'2026-12-15'});assert.equal(none.temps.retail.value,33);assert.equal(none.temps.retail.source,'fixed');assert.match(none.temps.retail.note,/CNN/);
+ assert.equal(A.compute({date:'2027-01-10',fng}).temps.retail.source,'fixed','a reading older than FNG_MAX_AGE days is not used');
+ const man=A.compute({date:'2026-12-15',overrides:{inputs:{fng:40}}});assert.equal(man.temps.retail.value,40);assert.equal(man.temps.retail.source,'manual');
+ assert.equal(A.compute({date:'2026-12-15',fng:[['2026-12-14',0]]}).temps.retail.value,0,'0 is a valid reading');
+ assert.equal(A.compute({date:'2026-12-15',fng,params:{...A.defaultParams(),retailFng:false}}).temps.retail.value,33,'retailFng false → the old rule');
+ assert.equal(A.makeRecord({at:'2026-12-15T14:00',app:{retail:25,foreign:40,position:50,social:40,volume:40,holding:75},result:r}).inputs.fng,25.77);
 });

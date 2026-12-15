@@ -28,7 +28,7 @@ const tile=page.locator('.ov-tile.ov-main[data-tile=alloc]');assert.equal(await 
 assert.match(await tile.locator('.alloc-scale').getAttribute('aria-label'),new RegExp(`^台股溫度 ${temp.toFixed(1)}，(低溫|偏冷|中性|偏熱|過熱)$`));
 assert.equal(await tile.locator('.ov-val b').innerText(),String(Math.round(temp)),'one temperature: the tile (whole number) and the scale agree');
 assert.equal(await card.locator('.alloc-gauge').count(),5);assert.equal(await card.locator('button.alloc-gauge').count(),0);
-assert.deepEqual(await card.locator('.alloc-gauge span').allInnerTexts(),['散戶','外資','位階','社交','量能']);
+assert.deepEqual(await card.locator('.alloc-gauge span').allInnerTexts(),['散戶＊','外資','位階','社交','量能']);   // 2026-12-15: ＊ = 缺 CNN 恐懼與貪婪，用固定值
 assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),String(Math.round(expected.temps.position.value)));   // 2026-12-11 介面精簡: whole numbers; the source is the hub dot (data-src)
 assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'33');   // 2026-12-11: 散戶 fixed 33; 社交／外資 approximated from 位階
 assert.equal(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="social"] .alloc-g-half').count(),1);
@@ -51,6 +51,20 @@ assert.deepEqual(local.ov[days.at(-1)],{inputs:{amount:9e10},temps:{position:47.
 assert.equal(await page.evaluate(()=>JSON.stringify(marketSettings).includes('47.6')),false,'overrides are not synced');
 await card.getByRole('button',{name:'清除手動值',exact:true}).click();
 assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'data');
+// 2026-12-15: 散戶 = CNN 恐懼與貪婪. Without the series: fixed 33 and a note pointing to manual input; a manual value replaces it;
+// the service series (last US close before the date) is used once it arrives.
+assert.match(await card.locator('.temp-notes').innerText(),/散戶抓不到 CNN 恐懼與貪婪指數，暫用固定值 33/);
+assert.match(await card.locator('#allocData').innerText(),/抓不到 CNN 恐懼與貪婪指數：可手動輸入/);
+await page.locator('#allocIn_fng').fill('101');await card.getByRole('button',{name:'套用手動值',exact:true}).click();
+assert.match(await card.locator('.alloc-message').innerText(),/CNN 恐懼與貪婪指數需為 0–100/);
+await page.locator('#allocIn_fng').fill('25.8');await card.getByRole('button',{name:'套用手動值',exact:true}).click();
+assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'26');assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'manual');
+assert.equal(await card.locator('.temp-notes').innerText().then(t=>/散戶抓不到/.test(t)),false);
+await card.getByRole('button',{name:'清除手動值',exact:true}).click();
+await page.evaluate(d=>{marketCache.market.fearGreed=[[d,61.4]];renderMarketPage();},days.at(-2));
+assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'61');assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'data');
+assert.match(await card.locator('#allocData').innerText(),new RegExp('恐懼與貪婪取 '+days.at(-2).slice(5).replace('-','/')+' 美股收盤'));
+await page.evaluate(()=>{marketCache.market.fearGreed=[];renderMarketPage();});
 // Pasting two FMTQIK months adds newer days and wins over the service data.
 const paste=fmt(2026,'02',[['12','90,000,000,000','1,100.00'],['13','70,000,000,000','900.00']])+'\n'+fmt(2026,'01',[['30','85,000,000,000','1,020.00']]);
 await page.locator('#allocPaste').fill(paste);await card.getByRole('button',{name:'讀取',exact:true}).click();

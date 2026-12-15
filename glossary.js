@@ -7,7 +7,7 @@
 const ALLOC_APPROX=(()=>{const p=typeof AllocCore!=='undefined'?AllocCore.defaultParams():{},n=v=>typeof v==='number'&&Number.isFinite(v),sg=v=>v<0?'−':'＋',FIT='這是暫時的近似公式，用 2026/12/2～12/11 的 12 筆讀數擬合。';
  return {social:n(p.socialPosK)&&n(p.socialPosC)?`目前用位階換算：${p.socialPosK} × 位階 ${sg(p.socialPosC)} ${Math.abs(p.socialPosC)}（0–100）。${FIT}`:n(p.socialA)?'參考美股波動指數 VIX：VIX 越低（越安心），這項越高。':`目前先用固定值 ${p.socialFixed??''}。`,
   foreign:n(p.foreignPosK)&&n(p.foreignPosC)?`目前用位階換算：${p.foreignPosC} ${sg(p.foreignPosK)} ${Math.abs(p.foreignPosK)} × 位階（0–100）。${FIT}`:n(p.foreignA)?'':`目前先用固定值 ${p.foreign??''}。`,
-  retail:n(p.retailA)?'':`目前先用固定值 ${p.retail??''}。`};})();
+  retail:p.retailFng===true?'':n(p.retailA)?'':`目前先用固定值 ${p.retail??''}。`};})();
 const GLOSSARY_GROUPS=['持倉','市場溫度','持股建議','連線'];
 const GLOSSARY={
  netWorth:{group:'持倉',term:'淨資產',short:'所有持股市值加上現金，再扣掉貸款。只算記在這裡的資產。'},
@@ -23,7 +23,9 @@ const GLOSSARY={
  allocTemp:{group:'市場溫度',term:'台股溫度',short:'用五項指標（散戶、外資、位階、量能、社交）估出來的台股熱度（舊稱「持股溫度」）。持股建議就是看它。0 最冷、100 最熱。越熱代表市場越樂觀，追高的風險通常也越高。',more:'五項等權重平均。溫度換算持股＝100 − 溫度 ÷ 2（溫度 0 → 100%，溫度 100 → 50%）。這是用公開市場資料算出的近似估計，有誤差；校準紀錄會顯示目前的平均誤差。'},
  tempLevel:{group:'市場溫度',term:'冷熱分段',short:'0–20 低溫、20–40 偏冷、40–60 中性、60–80 偏熱、80–100 過熱。'},
  allocHolding:{group:'市場溫度',term:'溫度換算持股',short:'依目前溫度換算的一般持股比例：越冷越高、越熱越低（50–100%）。你自己的建議要看「持股建議」卡，會再依風格與現金調整。'},
- retail:{group:'市場溫度',term:'散戶',short:`散戶借錢買股（融資）的熱度。越高代表散戶越積極。${ALLOC_APPROX.retail}`},
+ retail:typeof AllocCore!=='undefined'&&AllocCore.defaultParams().retailFng===true?(()=>{const c=AllocCore.FNG_CHECK,md=d=>`${+d.slice(5,7)}/${+d.slice(8)}`;
+  return {group:'市場溫度',term:'散戶',short:`用 CNN 恐懼與貪婪指數（前一個美股交易日的收盤值），0–100 直接當溫度。越高代表投資人越貪婪、越積極。根據 ${md(c.from)}～${md(c.to)} 共 ${c.n} 筆讀數驗證，平均誤差約 ${c.mae} 分。`,more:`資料來源：CNN Fear & Greed（由市場服務每天抓取）。抓不到時可在「台股溫度 → 明細 → 進階：計算資料」手動輸入；數據缺漏時改用固定值 ${AllocCore.defaultParams().retail}。`};})()
+  :{group:'市場溫度',term:'散戶',short:`散戶借錢買股（融資）的熱度。越高代表散戶越積極。${ALLOC_APPROX.retail}`},
 
  foreign:{group:'市場溫度',term:'外資',short:`外資買賣的方向。越高代表外資越偏向買進。${ALLOC_APPROX.foreign}`},
 

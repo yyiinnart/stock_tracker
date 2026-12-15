@@ -13,7 +13,7 @@
 var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3,GUEST_QUOTE_MAX=30,SHARED_ROLES=['tw','us','vix'];
 // Program version, stamped by node build-cloud.cjs from this file's content (do not edit by hand). The app compares it to tell
 // whether this deployment is the latest code (2026-12-11).
-var MARKET_CODE='9f1f4b2757';
+var MARKET_CODE='40268963fe';
 function reply_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
 function doGet(){return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,code:MARKET_CODE});}
 function doPost(e){
@@ -240,11 +240,15 @@ function fetchMarketData_(budgetMs,props){
   }catch(e){errors.push({source:'taifex',error:'期交所回應無法解析'});}
  }
  props.setProperty('TWSE_DAY_COUNT',JSON.stringify(count));
+ // 4) CNN Fear & Greed (2026-12-15: 台股溫度的散戶項目). One request; failures keep the old series.
+ var fg=seriesMap_(om.fearGreed);
+ if(Date.now()<deadline){var fr=fetchFearGreed_(start);if(fr.rows)fr.rows.forEach(function(r){fg[r[0]]=r[1];});else errors.push({source:'cnn',error:fr.error});}
+ props.setProperty('TWSE_DAY_COUNT',JSON.stringify(count));
  var clean=function(o){var out={};Object.keys(o).forEach(function(k){if(o[k]!==null&&k>=start)out[k]=o[k];});return out;};
  // Today's figures arrive in the evening and are left to the daily runs, not the backfill.
  var pending=days.filter(function(d){return d<today&&(!(d in fn)||!(d in mg));}).length;
  var market={volume:mapSeries_(clean(vol)),foreignNet:mapSeries_(clean(fn)),margin:mapSeries_(clean(mg)),foreignFutOI:mapSeries_(clean(oi)),
-  pending:pending,errors:errors,updatedAt:new Date().toISOString()};
+  fearGreed:mapSeries_(clean(fg)),pending:pending,errors:errors,updatedAt:new Date().toISOString()};
  // Days already checked and found empty are remembered so they are not refetched forever.
  var empty=function(o){return Object.keys(o).filter(function(k){return o[k]===null&&k>=start;}).sort();};
  market.checkedEmpty={foreignNet:empty(fn),margin:empty(mg)};
@@ -253,6 +257,19 @@ function fetchMarketData_(budgetMs,props){
   now.market=market;file.setContent(JSON.stringify(now));
  });
  return {errors:errors,pending:pending,blocked:blocked};
+}
+/* CNN Fear & Greed index → [[US date, 0–100]]. Daily points sit at 00:00 UTC of their US date (the latest one moves
+   during the US session); any other timestamp is read in US Eastern time. CNN refuses requests without a browser User-Agent. */
+function fearGreedDate_(x){var ms=Number(x);if(!isFinite(ms))return null;return new Date(ms%864e5===0?ms:ms-5*3600e3).toISOString().slice(0,10);}
+function fetchFearGreed_(since){
+ try{
+  var res=UrlFetchApp.fetch('https://production.dataviz.cnn.io/index/fearandgreed/graphdata/'+since,{muteHttpExceptions:true,headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36','Accept':'application/json','Referer':'https://edition.cnn.com/'}});
+  if(res.getResponseCode()!==200)return {error:'CNN 恐懼與貪婪指數 HTTP '+res.getResponseCode()};
+  var j=JSON.parse(res.getContentText()),data=j&&j.fear_and_greed_historical&&j.fear_and_greed_historical.data,map={};
+  (Array.isArray(data)?data:[]).forEach(function(p){var d=p&&fearGreedDate_(p.x),v=p&&Number(p.y);if(d&&isFinite(v)&&v>=0&&v<=100)map[d]=Math.round(v*100)/100;});
+  var rows=Object.keys(map).sort().map(function(d){return [d,map[d]];});
+  return rows.length?{rows:rows}:{error:'CNN 恐懼與貪婪指數沒有資料'};
+ }catch(e){return {error:'CNN 恐懼與貪婪指數回應無法解析'};}
 }
 /* History fetched on the user's own computer (work/seed-market.cjs) can be uploaded once,
    so the service never has to request a year of TWSE pages from Google's servers. */

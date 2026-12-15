@@ -314,3 +314,13 @@
 - 儀表小標新增來源「近似」（`approx`）。可信度與穩定度把「近似」也算成估計值：資料狀態列寫「5 項中 1 項固定值、2 項近似」。
 - 舊規則保留：`socialPosK`／`socialPosC` 設成 null 回到 VIX 或固定值；`foreignPosK`／`foreignPosC` 設成 null 回到風控百分位或固定值。
 - `ACCURACY`（回測 4 筆、平均差 1.8，2026-12-10）是舊公式的數字，還沒更新。
+
+## 台股溫度：散戶改用 CNN 恐懼與貪婪指數（2026-12-15）
+
+- 擁有者指定：散戶 ＝ CNN Fear & Greed，取計算日期 D **之前**最後一個美股交易日的收盤值（同 VIX 規則：美股 D−1 在台北 D 日 05:00 收盤），0–100 直接當溫度。`MODEL.retailFng=true`；設成 false 回到舊規則（融資百分位 a、b 或固定值）。
+- 驗證：2026/12/2～12/15 共 10 筆讀數，散戶項目平均誤差約 2 分（`AllocCore.FNG_CHECK`，ⓘ 名詞說明 `retail` 依它產生文字）。
+- 資料：市場服務 `fetchFearGreed_()` 每次 `fetchMarketData_` 抓 `https://production.dataviz.cnn.io/index/fearandgreed/graphdata/<起始日>`（需瀏覽器 User-Agent），存成 `market.fearGreed` `[[美國日期, 值]]`；每日點位在該日 00:00 UTC，其他時間點用美東時間換日期（`fearGreedDate_`），同日後者覆蓋。抓不到時保留舊序列、`marketErrors` 記 `source:'cnn'`。唯讀連線一併拿到（在 `market.market` 裡）。
+- 缺資料：最近一筆比 D 早超過 `FNG_MAX_AGE`（7）天、或沒有序列 → 散戶用固定值 `retail` 33，儀表註記「缺 CNN 恐懼與貪婪指數，用固定值」，卡片提示可到「明細 → 進階：計算資料」手動輸入。
+- 手動輸入：計算資料多一格「CNN 恐懼與貪婪指數」（0–100，只存這台裝置、只算那個日期）；有手動值時散戶來源為「手動」。校準紀錄的 `inputs.fng` 會記下當時用的值。
+- Code.gs 有改，`MARKET_CODE` 已重新蓋章：已部署的服務要重新部署才會開始抓。
+

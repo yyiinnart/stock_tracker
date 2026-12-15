@@ -56,7 +56,9 @@ const fmtqik=JSON.stringify({stat:'OK',data:[[roc(D1),'1','400,000,000,000','1',
 const bfi=JSON.stringify({stat:'OK',data:[['自營商(自行買賣)','1','1','-5'],['投信','1','1','7'],['外資及陸資(不含外資自營商)','1','1','1,000'],['外資自營商','1','1','-200'],['合計','1','1','802']]});
 const margn=JSON.stringify({stat:'OK',tables:[{title:'信用交易統計',data:[['融資(交易單位)','1','1','1','1','8,000'],['融券(交易單位)','1','1','1','1','9'],['融資金額(仟元)','1','1','1','1','430,000,000']]},{title:'融資融券彙總',data:[]}]});
 const csv=['日期,商品名稱,身份別,a,b,c,d,e,f,g,h,i,j,多空未平倉口數淨額,k',`${D1.replace(/-/g,'/')},臺股期貨,外資及陸資,1,1,1,1,1,1,1,1,1,1,-90000,1`,`${D1.replace(/-/g,'/')},臺股期貨,投信,1,1,1,1,1,1,1,1,1,1,5,1`,`${D2.replace(/-/g,'/')},臺股期貨,外資及陸資,1,1,1,1,1,1,1,1,1,1,-80000,1`].join('\r\n');
-const marketRoutes=extra=>({FMTQIK:{body:fmtqik},BFI82U:{body:bfi},MI_MARGN:{body:margn},futContractsDateDown:{body:csv},...extra});
+const fngX=d=>Date.parse(d+'T00:00:00Z');
+const fngBody=JSON.stringify({fear_and_greed:{score:23.5},fear_and_greed_historical:{data:[{x:fngX(D1),y:31.2857},{x:fngX(D2),y:29.28571},{x:fngX(D2)+15*3600e3,y:28.5},{x:fngX(D2)+864e5,y:'bad'}]}});
+const marketRoutes=extra=>({fearandgreed:{body:fngBody},FMTQIK:{body:fmtqik},BFI82U:{body:bfi},MI_MARGN:{body:margn},futContractsDateDown:{body:csv},...extra});
 test('market data: turnover, foreign net, margin and futures OI are parsed into date series',()=>{
  const s=service({routes:marketRoutes()});const r=s.call({method:'refresh'});
  assert.equal(r.ok,true);assert.deepEqual(r.marketErrors,[]);assert.equal(r.marketPending,0);
@@ -139,4 +141,14 @@ test('reports the stamped program version',()=>{
  assert.equal(crypto.createHash('sha256').update(gs.replace(/var MARKET_CODE='[^']*';/,"var MARKET_CODE='';")).digest('hex').slice(0,10),code,'the stamp matches the content');
  assert.equal((fs.readFileSync('market.js','utf8').match(/const MARKET_CODE_LATEST='([^']*)';/)||[])[1],code,'market.js has the same version');
  const s=service();assert.equal(s.call({method:'info'}).code,code);assert.equal(s.call({method:'getMarket'}).code,code);assert.equal(JSON.parse(s.c.doGet()).code,code);
+});
+// 2026-12-15: CNN Fear & Greed for the 台股溫度 散戶 item.
+test('market data: CNN Fear & Greed is stored by US date; a failure keeps the old series',()=>{
+ const s=service({routes:marketRoutes()});s.call({method:'refresh'});
+ assert.deepEqual(s.content.market.fearGreed,[[D1,31.29],[D2,28.5]],'a later intraday point replaces that day; bad values are skipped');
+ assert.ok(s.calls.some(u=>u.includes('fearandgreed/graphdata/')));
+ const t=service({routes:marketRoutes({fearandgreed:{code:418,body:''}})});t.setContent({api:1,history:{},errors:[],market:{fearGreed:[[D1,40]]}});
+ const r=t.call({method:'refresh'});assert.ok(r.marketErrors.some(e=>e.source==='cnn'&&/418/.test(e.error)));
+ assert.deepEqual(t.content.market.fearGreed,[[D1,40]]);
+ assert.equal(t.c.fearGreedDate_(Date.parse('2026-12-15T20:30:00Z')),'2026-12-15','non-midnight points read in US Eastern time');
 });
