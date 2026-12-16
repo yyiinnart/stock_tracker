@@ -323,7 +323,7 @@ function planMonthState(item,m){
   const v=getRun(item.s,m);if(v.status!=='upcoming')return v;
   if(item.s.start&&m<item.s.start)return {status:'notStarted'};
   if(!Number.isInteger(Number(item.day))||!item.day)return {status:'noDay'};
-  const due=dueDate(m,item.day);
+  const due=scheduleDue(item.type,item.s,m);
   return due>localToday()?{status:'upcoming',due}:{status:item.active?'pending':'due',due};
 }
 function planReviewMonths(item){const runs=PortfolioCore.scheduleRuns(item.s);return Object.keys(runs).sort().filter(m=>getRun(item.s,m).status==='needsReview');}

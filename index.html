@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="5a473fc4892eed09">
+<meta name="app-version" content="bfae361b88329733">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -475,6 +475,7 @@
         <div class="fg"><label for="d_start">開始月份</label><input id="d_start" type="month"></div>
         <div class="fg"><label for="d_fee">每次手續費（選填）</label><input id="d_fee" type="number" min="0" step="any" placeholder="0"><div class="hint">同該標的幣別，含於扣款金額內</div></div>
       </div>
+      <div class="fg"><label for="d_lag">成交日</label><select id="d_lag"><option value="">自動（美股晚 1 天）</option><option value="0">扣款當天</option><option value="1">扣款日隔天</option><option value="2">扣款日後 2 天</option><option value="3">扣款日後 3 天</option></select><div class="hint">美股在台灣時間隔天才成交；到成交日才自動記錄，交易日期也記成交日，現價較接近實際成交價。</div></div>
       <div class="fg"><label for="d_from">扣款帳戶（選填）</label><select id="d_from"></select><div class="hint">選擇現金部位後，每期自動記錄時同步從該帳戶扣除；建議用專門扣款的帳戶。扣除金額＝每月扣款金額（含手續費）。</div></div>
     </div>
   </div>
@@ -1461,7 +1462,7 @@ function fillCashSelect(id,value=''){
   if(value&&![...sel.options].some(o=>o.value===value))add(value,value+'（找不到此現金部位）');
   sel.value=value||'';
 }
-function resetDcaFields(){dcaEditIdx=-1;fillCashSelect('d_from');d_code.value='';d_amt.value='';d_day.value='';document.getElementById('d_auto').checked=true;document.getElementById('d_start').value=curMonth();document.getElementById('d_fee').value='';toggleDcaAutoFields();}
+function resetDcaFields(){dcaEditIdx=-1;fillCashSelect('d_from');document.getElementById('d_lag').value='';d_code.value='';d_amt.value='';d_day.value='';document.getElementById('d_auto').checked=true;document.getElementById('d_start').value=curMonth();document.getElementById('d_fee').value='';toggleDcaAutoFields();}
 function resetRecFields(){recurringEdit=-1;fillCashSelect('recFrom');document.getElementById('recName').value='';document.getElementById('recAmount').value='';document.getElementById('recDay').value=5;document.getElementById('recStart').value=curMonth();document.getElementById('recEnabled').checked=true;}
 function openPlanDialog(kind='dca'){planIsNew=true;planDlgKind=kind;resetDcaFields();resetRecFields();setPlanDialogKind(kind);showPlanDialog();}
 function openDCAEdit(idx){
@@ -1475,6 +1476,7 @@ function openDCAEdit(idx){
   document.getElementById('d_start').value=(p&&p.start)||curMonth();
   document.getElementById('d_fee').value=(p&&p.fee!=null&&p.fee!==0)?p.fee:'';
   fillCashSelect('d_from',p?.from||'');
+  document.getElementById('d_lag').value=Number.isInteger(p?.lag)?String(p.lag):'';
   toggleDcaAutoFields();setPlanDialogKind('dca');showPlanDialog();
 }
 function closeDca(){closePlanDialog();}
@@ -1496,8 +1498,8 @@ function dcaSave(){
     if(!Number.isFinite(fee)||fee<0){alert('手續費請填入零或正數');return;}
   }
   const prev=dcaEditIdx>=0?dca[dcaEditIdx]:null;
-  const from=document.getElementById('d_from').value;
-  const item={code,amt,day,auto,start,fee:Number.isFinite(fee)&&fee>=0?fee:0,...(from?{from}:{}),applied:prev?.applied?[...prev.applied]:[],runs:prev?.runs?JSON.parse(JSON.stringify(prev.runs)):{}};
+  const from=document.getElementById('d_from').value,lagRaw=document.getElementById('d_lag').value;
+  const item={code,amt,day,auto,start,fee:Number.isFinite(fee)&&fee>=0?fee:0,...(from?{from}:{}),...(lagRaw!==''?{lag:Number(lagRaw)}:{}),applied:prev?.applied?[...prev.applied]:[],runs:prev?.runs?JSON.parse(JSON.stringify(prev.runs)):{}};
   if(prev&&auto&&(prev.code!==item.code||prev.start!==item.start)&&item.applied.length){
     if(!confirm('更換代碼或開始月份，舊期數紀錄會保留以防重複扣款。確定儲存？'))return;
   }
@@ -1837,7 +1839,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=cd511401edd942b7"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=f701482ce195f840"></script><script src="glossary.js?v=05b8c35fe0c787f0"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=bf0337f101daf070"></script><script src="allocation.js?v=355cbc62a0a72cc0"></script>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=6c4fab7b61e4ef0e"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=20426824dcf21e3f"></script><script src="glossary.js?v=05b8c35fe0c787f0"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=bf0337f101daf070"></script><script src="allocation.js?v=355cbc62a0a72cc0"></script>
 <script src="connect-code.js?v=3a73c4c9ccad72ad"></script>
 <script src="guide.js?v=5735e3caeab3048c"></script></body>
 </html>

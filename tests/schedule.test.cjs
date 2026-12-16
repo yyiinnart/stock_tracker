@@ -143,3 +143,22 @@ test('扣款帳戶：貸款還本只扣實際還掉的本金；找不到帳戶�
   assert.equal(missing.state().recurring[0].runs['2026-11'].reason,'noSource');
   assert.equal(missing.state().data[0].shares,-100000);
 });
+
+test('成交日延後：美股預設晚 1 天才到期，交易日期記成交日，扣款紀錄維持扣款日',()=>{
+  const us={_id:'U',code:'VOO',name:'VOO',cls:'美股',shares:1,prin:16000,avg:500,price:500,fx:32,lastUp:'2026-10'};
+  const cash={_id:'C',code:'BANK',name:'扣款帳戶',cls:'現金',shares:50000,prin:50000,price:1,avg:1,fx:1};
+  const plan=()=>[{code:'VOO',amt:16000,day:16,auto:true,start:'2026-11',fee:0,from:'BANK',applied:[]}];
+  const early=scheduleSandbox({rows:[{...us},{...cash}],dca:plan(),today:'2026-11-16'});
+  assert.equal(early.applyDueDCA(),0,'台灣 16 號美股還沒成交');
+  const ctx=scheduleSandbox({rows:[{...us},{...cash}],dca:plan(),today:'2026-11-17'});
+  assert.equal(ctx.applyDueDCA(),1);
+  const s=ctx.state(),main=s.audit.find(a=>a.scheduleType==='dca'),debit=s.audit.find(a=>a.scheduleType==='debit');
+  assert.equal(main.input.tradeDate,'2026-11-17');assert.equal(main.dueDate,'2026-11-17');
+  assert.equal(debit.tradeDate,'2026-11-16');
+  const tw=scheduleSandbox({rows:[{_id:'A',code:'AAA',name:'測試',cls:'台股',shares:10,prin:1000,avg:100,price:100,fx:1}],dca:[{code:'AAA',amt:1000,day:16,auto:true,start:'2026-11',applied:[]}],today:'2026-11-16'});
+  assert.equal(tw.applyDueDCA(),1,'台股當天');
+  const manual=scheduleSandbox({rows:[{...us}],dca:[{...plan()[0],from:undefined,lag:0}],today:'2026-11-16'});
+  assert.equal(manual.applyDueDCA(),1,'手動設定 0 天時當天記錄');
+  const monthEnd=scheduleSandbox({rows:[{...us}],dca:[{...plan()[0],from:undefined,day:31}],today:'2026-12-01'});
+  assert.equal(monthEnd.applyDueDCA(),1);assert.equal(monthEnd.state().audit[0].input.tradeDate,'2026-12-01');assert.ok(monthEnd.state().dca[0].runs['2026-11'],'仍算 11 月那期');
+});
