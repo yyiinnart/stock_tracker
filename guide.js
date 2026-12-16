@@ -131,7 +131,7 @@ function startItems(){
  return [
   {done:rows.some(r=>!['現金','貸款'].includes(r.cls)),text:'新增至少一檔股票',act:'新增',fn:add},
   {done:rows.some(r=>r.cls==='現金'),text:'新增要拿來投資的現金帳戶',note:'持股建議要知道你有多少現金',act:'新增',fn:add},
-  {done:market,text:'連上市場資料',note:'貼上別人分享的唯讀連線碼（設定 → 同步 → 有連線碼？），或自己部署',act:'前往',fn:"focusSetting('cloudPanel')"},
+  {done:market,text:'連上市場資料',note:'已經架設過：填原本的網址與驗證碼即可，不用重新部署；也可以貼別人分享的唯讀連線碼',act:'前往',fn:"focusSetting('marketPanel')"},
   {done:ready,text:'完成持股建議設定（安全金、風格）',act:'開始',fn:"setTab('market');if(typeof setMarketView==='function')setMarketView('temp');startRebalSetup(1)",wait:!market}];
 }
 function startListHtml(compact){

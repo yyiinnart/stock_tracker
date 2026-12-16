@@ -47,14 +47,16 @@ function serviceCodeHtml(){
  const note=serviceCodeNote?`<span class="service-code-note" role="status">${safeText(serviceCodeNote)}</span>`:'';
  if(st==='latest')return `<span class="service-code is-ok set-chip is-ok">${icon('code')}<span>服務程式：最新版 ✓</span></span>${note}`;
  if(st==='unknown')return `<span class="service-code set-chip">${icon('code')}<span>服務程式：還沒檢查</span></span>${again}${note}`;
- return `<span class="set-chip is-warn">${icon('alert')}<span>需要重新部署</span></span>`;
+ return `<span class="set-chip is-warn">${icon('alert')}<span>需要更新服務程式</span></span>`;
 }
 // 2026-12-11 設定頁改版：不是最新版時，步驟放在狀態列下面（整行寬）。
 function serviceCodeWarnHtml(){
  if(serviceCodeState()!=='old')return '';
  const again=`<button class="text-btn link-btn" type="button" onclick="checkMarketServiceCode()">重新檢查</button>`;
  const note=serviceCodeNote?`<span class="service-code-note" role="status">${safeText(serviceCodeNote)}</span>`:'';
- return `<div class="service-code is-warn" role="note"><p><b>服務程式不是最新版，請重新部署</b>${again}${note}</p><ol><li>在下方「市場服務設定教學」按「複製服務程式」。</li><li>到 Apps Script 打開市場服務，把 Code.gs 全部選取、貼上取代，按儲存。</li><li>「部署 → 管理部署」→ 按鉛筆（編輯）→「版本」選「新版本」→「部署」。</li></ol><p class="muted">網址與驗證碼都不變，不用重新產生唯讀連線碼。部署完回來按「重新檢查」。</p></div>`;
+ return `<div class="service-code is-warn" role="note"><p><b>服務程式不是最新版，要更新一次</b>${again}${note}</p><p class="muted">把新程式貼回原本的專案、發布新版本即可，約 2 分鐘；網址、驗證碼、唯讀連線碼都不變。</p><div class="setup-actions"><button class="btn primary" type="button" onclick="openMarketRedeploy()">看更新步驟</button></div></div>`;
+}
+function openMarketRedeploy(){const row=document.getElementById('marketRedeployRow');if(row){row.open=true;row.scrollIntoView({block:'nearest'});}
 }
 function marketWatchlist(){return MarketCore.watchlist(data,marketSettings);}
 // Sends the watchlist only when it changed since the last send; returns true when it did.
@@ -793,7 +795,7 @@ function renderMarketPage(){
  const when=marketCache?.updatedAt?new Date(marketCache.updatedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'',status=when||'尚未取得資料';
  const mdate=MarketCore.marketTemperature(marketCache,marketSettings).dataDate;
  const views=guest?'':`<div class="seg market-views" role="tablist" aria-label="市場檢視"><button role="tab" class="${view==='temp'?'on':''}" aria-selected="${view==='temp'}" onclick="setMarketView('temp')">溫度</button><button role="tab" class="${view==='items'?'on':''}" aria-selected="${view==='items'}" onclick="setMarketView('items')">標的</button></div>`;
- el.innerHTML=`<div class="market-toolbar">${views}<p class="market-status" title="${when?`價格更新 ${safeText(when)}`:'尚未取得資料'}${mdate?`・大盤資料至 ${marketDate(mdate)}`:''}">${when?mIcon('clock'):''}<span>${safeText(status)}</span>${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}${!guest&&serviceCodeState()==='old'?` <button class="text-btn link-btn market-code-warn" type="button" onclick="focusSetting('marketPanel')">市場服務需要重新部署</button>`:''}</p>
+ el.innerHTML=`<div class="market-toolbar">${views}<p class="market-status" title="${when?`價格更新 ${safeText(when)}`:'尚未取得資料'}${mdate?`・大盤資料至 ${marketDate(mdate)}`:''}">${when?mIcon('clock'):''}<span>${safeText(status)}</span>${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}${!guest&&serviceCodeState()==='old'?` <button class="text-btn link-btn market-code-warn" type="button" onclick="focusSetting('marketPanel');setTimeout(openMarketRedeploy,60)">市場服務需要更新服務程式</button>`:''}</p>
   <div class="market-actions"><button class="btn market-refresh" title="讀取最新資料" aria-label="讀取最新資料" onclick="loadMarket()" ${marketBusy?'disabled':''}>${mIcon('refresh')}<span>更新</span></button>${guest?`<button class="btn" onclick="openMarketSettings()">設定</button>`:`<details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details>`}</div>
   ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+(view==='items'?itemsCardHtml():overviewCardHtml()+(guest?guestNoteHtml():''));
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
@@ -836,7 +838,7 @@ function renderMarketSettings(){
  const s=marketSettings,l=s.labels,connected=!!marketConnection;
  if(connected)el.innerHTML=marketStatusLine()+(marketFormOpen?`<div class="set-card">${marketConnForm(true)}</div>`:'');
  else el.innerHTML=`<div class="set-entries">${setEntryHtml({ic:'key',accent:true,title:'我有唯讀連線碼',sub:'別人分享的，不用自己架設',body:`<div class="setup-actions"><button class="btn primary" type="button" onclick="focusSetting('cloudPanel');document.getElementById('connectPasteInput')?.focus()">到「同步」貼上</button></div>`})}${setEntryHtml({ic:'wrench',title:'自己架設',sub:'多了個股位階、熱力圖與報價',body:`<div class="set-chips">${setChip('clock','約 15 分鐘')}${setChip('check','免費')}</div>`})}</div>
-  <div class="set-card setup-guide">${marketWizardHtml()}</div>
+  <div class="set-card setup-guide">${setupAgainNote('用下方「手動輸入網址與驗證碼」填原本的市場服務網址與驗證碼；其他裝置已連線的話，也可以用那台產生的連線碼。')}${marketWizardHtml()}</div>
   <div class="set-rows">${setRowHtml({id:'marketConnRow',ic:'edit',label:'手動輸入網址與驗證碼',open:marketFormOpen,attrs:' ontoggle="marketFormOpen=this.open"',body:marketConnForm(false)})}</div>${marketConnNote?`<p class="status-note" role="status">${safeText(marketConnNote)}</p>`:''}`;
  const codes=[s.indexCode,s.us?.indexCode,s.us?.vixCode].filter(Boolean);
  const watch=setRowHtml({id:'marketWatchBlock',cls:'setting-block',ic:'eye',label:'觀察與標籤',value:safeText([...codes,'自選 '+s.watch.length].join('・')),attrs:advRowAttr('watchRow'),body:`<form class="market-settings-form" onsubmit="event.preventDefault();saveMarketSettings()">
@@ -853,7 +855,8 @@ function renderMarketSettings(){
   <label>升溫區：量比高於<input id="ms_vol" type="number" step="any" value="${l.heatMinVolRatio}"></label></div></details>
   <div class="setup-actions set-foot"><button class="text-btn" type="button" onclick="resetMarketSettings()">恢復預設</button><button class="btn primary" type="submit" aria-label="儲存門檻">儲存</button></div><p id="marketSettingsStatus" class="status-note" role="status"></p></form>`});
  const alloc=typeof allocSettingsHtml==='function'?allocSettingsHtml():'';   // 2026-12-10: read-only note, the formula lives in allocation-core.js
- const tutorial=connected?setRowHtml({ic:'book',label:'市場服務設定教學',value:'重新部署用',cls:'setup-guide',body:marketWizardHtml()}):'';
+ const old=serviceCodeState()==='old';
+ const tutorial=connected?setRowHtml({id:'marketRedeployRow',ic:'upload',label:'更新服務程式',value:old?'需要更新':'程式有更新時',open:old,cls:'setup-guide',body:redeployGuideHtml({copy:"copyMarketCode('marketRedeployStatus')",download:"downloadMarketCode('marketRedeployStatus')",statusId:'marketRedeployStatus',project:'市場服務',check:'checkMarketServiceCode()'})})+setRowHtml({ic:'book',label:'從頭架設教學',value:'換新專案才需要',cls:'setup-guide',body:marketWizardHtml()}):'';
  const mineHtml=mine+`<div class="set-rows">${watch}${alloc}${tutorial}</div>`;
  if(mineEl)mineEl.innerHTML=mineHtml;else el.insertAdjacentHTML('beforeend',mineHtml);
 }
@@ -923,7 +926,7 @@ async function connectMarketService(){
   const info=await callMarketService('info',{},{url,token});
   marketConnection=info.role==='guest'?{url,token,role:'guest'}:{url,token};marketFormOpen=false;if(isMarketGuest())enableMarketQuotesIfNone();localStorage.setItem(MARKET_CONN_KEY,JSON.stringify(marketConnection));
   try{localStorage.removeItem(MARKET_SIG_KEY);}catch{}
-  marketConnNote=isMarketGuest()?'✓ 已用唯讀連線碼連接（只讀大盤資料）。到「市場」分頁看溫度與持股建議。':'✓ 連線成功。到「市場」分頁讀取資料。';renderMarketSettings();
+  marketConnNote=isMarketGuest()?'✓ 已用唯讀連線碼連接（只讀大盤資料）。到「市場」分頁看溫度與持股建議。':'✓ 連線成功。到「市場」分頁讀取資料。';renderMarketSettings();if(typeof renderStartList==='function')renderStartList();
  }catch(e){status.textContent='✗ '+e.message;}
 }
 function disconnectMarketService(){
@@ -934,8 +937,8 @@ function disconnectMarketService(){
 }
 function generateMarketToken(){const token=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');const out=document.getElementById('generatedMarketToken');out.hidden=false;out.value=token;document.getElementById('marketServiceToken').value=token;}
 function marketCode(){if(!globalThis.CLOUD_INSTALL_FILES){if(typeof ensureSetupAssets==='function')ensureSetupAssets().catch(()=>{});throw Error('市場服務程式載入中，請稍候再按一次。');}const code=globalThis.CLOUD_INSTALL_FILES.market;if(!code)throw Error('此版本沒有附市場服務程式，請從專案 market-service/Code.gs 取得。');return code;}
-async function copyMarketCode(){const status=document.getElementById('marketCopyStatus');try{await navigator.clipboard.writeText(marketCode());status.textContent='已複製 Code.gs，請到 Google 專案貼上。';}catch(e){status.textContent=e.message.includes('市場服務')?e.message:'無法自動複製，請改用下載。';}}
-function downloadMarketCode(){try{download(new Blob([marketCode()],{type:'text/plain;charset=utf-8'}),'Code.gs');}catch(e){alert(e.message);}}
+async function copyMarketCode(statusId='marketCopyStatus'){const status=document.getElementById(statusId);try{await navigator.clipboard.writeText(marketCode());status.textContent='已複製 Code.gs，請到 Google 專案貼上。';}catch(e){status.textContent=e.message.includes('市場服務')?e.message:'無法自動複製，請改用下載。';}}
+function downloadMarketCode(statusId){try{download(new Blob([marketCode()],{type:'text/plain;charset=utf-8'}),'Code.gs');const st=statusId&&document.getElementById(statusId);if(st)st.textContent='已開始下載，請開啟檔案並貼回原本的專案。';}catch(e){alert(e.message);}}
 function saveMarketSettings(){
  const status=document.getElementById('marketSettingsStatus'),v=id=>document.getElementById(id).value.trim(),n=id=>Number(v(id));
  try{

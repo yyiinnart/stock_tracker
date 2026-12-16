@@ -51,7 +51,7 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
  // 3. Market service not redeployed: the error itself says to redeploy.
  {const {context,page,errors}=await open({marketMode:'old'});
   await addNew(page);
-  assert.match(await page.locator('#qm_status').innerText(),/重新部署/);
+  assert.match(await page.locator('#qm_status').innerText(),/更新服務程式[\s\S]*發布新版本/);
   assert.equal(await visible(page,'qm_check'),false);
   assert.deepEqual(errors,[]);await context.close();}
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="677e7c99dd97bc23">
+<meta name="app-version" content="437103845f06c2ab">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -233,7 +233,7 @@
     .nm{font-size:10px}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=694d292250058967">
+<link rel="stylesheet" href="interface.css?v=5bbe2a17a464bca7">
 </head>
 <body>
 <div class="wrap">
@@ -1413,7 +1413,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function closeQuoteMiss(){document.getElementById('ovQuoteMiss').classList.remove('show');quoteMiss=null;}
 function setQuoteMissStatus(text,ok){const el=document.getElementById('qm_status');el.textContent=text;el.className='qm-status'+(text?(ok?' ok':' err'):'');}
 function quoteMissError(msg){
-  return /不支援/.test(msg||'')?'市場服務還是舊版本，沒有報價功能。請到「設定 → 市場與報價 → 設定教學」重新部署（管理部署 → 新版本）後再試。':`錯誤：${msg}`;
+  return /不支援/.test(msg||'')?'市場服務還是舊版本，沒有報價功能。請到「設定 → 市場與報價 → 更新服務程式」把新程式貼回原本的專案、發布新版本後再試。':`錯誤：${msg}`;
 }
 function saveQuoteMissPrice(){
   if(!quoteMiss)return;
@@ -1847,7 +1847,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=64c297a02d9d55f9"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=685da67024a9bfe3"></script><script src="glossary.js?v=05b8c35fe0c787f0"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=bf0337f101daf070"></script><script src="allocation.js?v=355cbc62a0a72cc0"></script>
-<script src="connect-code.js?v=3a73c4c9ccad72ad"></script>
-<script src="guide.js?v=5735e3caeab3048c"></script></body>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=64c297a02d9d55f9"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=9fa889962277b015"></script><script src="glossary.js?v=05b8c35fe0c787f0"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=e3561072c5e3656d"></script><script src="allocation.js?v=355cbc62a0a72cc0"></script>
+<script src="connect-code.js?v=a3a23dde1e739144"></script>
+<script src="guide.js?v=2ead91c5f2ef84d4"></script></body>
 </html>

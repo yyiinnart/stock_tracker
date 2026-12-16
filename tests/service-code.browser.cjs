@@ -29,10 +29,13 @@ try{assert.match(latest,/^[a-f0-9]{10}$/,'run node build-cloud.cjs first');
  {const {context,page,errors,state,status}=await open();
   await page.evaluate(()=>focusSetting('marketPanel'));assert.match(await status.innerText(),/服務程式：還沒檢查/);   /* 2026-12-11 設定頁改版: shorter chip */
   await page.evaluate(()=>setTab('market'));await page.locator('.market-code-warn').waitFor();
-  assert.equal(await page.locator('.market-code-warn').innerText(),'市場服務需要重新部署');
+  assert.equal(await page.locator('.market-code-warn').innerText(),'市場服務需要更新服務程式');
   await page.locator('.market-code-warn').click();assert.equal(await page.evaluate(()=>tab),'settings');
   const warn=await status.locator('.service-code.is-warn').innerText();
-  assert.match(warn,/服務程式不是最新版，請重新部署/);assert.match(warn,/複製服務程式/);assert.match(warn,/版本」選「新版本」/);assert.match(warn,/網址與驗證碼都不變/);
+  assert.match(warn,/服務程式不是最新版，要更新一次/);assert.match(warn,/網址、驗證碼、唯讀連線碼都不變/);
+  const row=page.locator('#marketRedeployRow');assert.equal(await row.evaluate(d=>d.open),true,'update steps open when the service is old');const steps=await row.innerText();
+  assert.match(steps,/需要更新/);assert.match(steps,/複製服務程式/);assert.match(steps,/貼回原本的專案/);assert.match(steps,/不要開新專案/);assert.match(steps,/版本」選「新版本」/);assert.match(steps,/不要按「新增部署」/);assert.doesNotMatch(steps,/產生新驗證碼|installTriggers/);
+  assert.equal(await page.locator('#marketMineBody .set-row', {hasText:'從頭架設教學'}).count(),1);
   // After redeploying: 重新檢查 → 最新版; the toolbar warning goes away.
   state.code=latest;await status.getByRole('button',{name:'重新檢查'}).click();
   await status.locator('.service-code.is-ok').waitFor();assert.match(await status.innerText(),/服務程式：最新版 ✓/);assert.match(await status.innerText(),/已是最新版/);

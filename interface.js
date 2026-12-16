@@ -82,6 +82,17 @@ function setStatusHtml(o){
 function setEntryHtml(o){
  return `<div class="set-entry${o.accent?' is-accent':''}"${o.id?` id="${o.id}"`:''}><div class="set-entry-head"><span class="set-tile">${icon(o.ic)}</span><div><h3>${o.title}</h3>${o.sub?`<small>${o.sub}</small>`:''}</div></div>${o.body||''}</div>`;
 }
+/* 2026-12-17：第一次架設與「更新服務程式」分開。已經在用的服務只要把新程式貼回原本的專案、發布新版本；
+   網址、驗證碼、排程、連線碼都不變。從頭架設（開新專案）另放一列，只有換新專案才需要。 */
+function redeployGuideHtml(o){
+ return `<ol class="redeploy-steps">
+  <li><b>複製新版程式</b><div class="setup-actions"><button class="btn" type="button" onclick="${o.copy}">${icon('copy')}複製服務程式</button><button class="text-btn" type="button" onclick="${o.download}">下載 Code.gs</button></div><p id="${o.statusId}" class="status-note" role="status"></p></li>
+  <li><b>貼回原本的專案</b><p class="wiz-p">到 Apps Script 打開原本的${o.project}專案（<b>不要開新專案</b>），在 Code.gs 全選、貼上取代，按儲存。</p><div class="setup-actions"><a class="btn" href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">${icon('external')}開啟 Apps Script</a></div></li>
+  <li><b>發布新版本</b><p class="wiz-p">部署 → 管理部署 → 按鉛筆（編輯）→「版本」選「新版本」→ 部署。<b>不要按「新增部署」</b>，那會產生新網址。</p></li>
+  ${o.check?`<li><b>回來確認</b><div class="setup-actions"><button class="btn primary" type="button" onclick="${o.check}">重新檢查</button></div></li>`:''}
+ </ol><p class="set-note">${icon('shield')}網址、驗證碼、每天的排程都不變，不用重新產生驗證碼或連線碼，其他裝置也不用重連。Google 若要求重新授權，照畫面允許即可。</p>`;
+}
+function setupAgainNote(where){return `<p class="set-note">${icon('info')}已經架設過了？不用重做：${where}</p>`;}
 // Grey row: icon + name + current value + ›; opens to edit.
 function setRowHtml(o){
  return `<details class="set-row${o.cls?' '+o.cls:''}"${o.id?` id="${o.id}"`:''}${o.open?' open':''}${o.attrs||''}><summary>${icon(o.ic)}<span class="set-row-name">${o.label}</span><span class="set-row-val">${o.value||''}</span>${icon('chevron','set-row-ch')}</summary><div class="set-row-body">${o.body||''}</div></details>`;
@@ -500,10 +511,10 @@ function renderCloudSetup(){
  if(connected){
   const tone=cloudTone();
   body.innerHTML=`<div class="set-card">${setStatusHtml({id:'cloudStatusCard',tone,ic:tone==='ok'?'check':'sync',title:`<span id="settingsCloudStatus">${safeText(state)}</span>`,chips:setChip('clock',`<span id="lastCloudTime">${safeText(agoText(cloudMeta.syncedAt)||'尚未完成')}</span>`)+setChip('drive','Google Drive'),actions:'<button class="btn primary" type="button" onclick="syncCloud(true)">立即同步</button>'})}</div>
- <div class="set-rows" id="cloudRows">${setRowHtml({id:'cloudConnRow',ic:'link',label:'連線設定',value:'修改・中斷',open:cloudFormOpen,attrs:' ontoggle="cloudFormOpen=this.open"',body:form+`<div class="setup-actions"><button class="btn danger" type="button" onclick="disconnectDriveSync()">${icon('power')}中斷連線</button></div>`})}${setRowHtml({ic:'book',label:'設定教學',cls:'setup-guide',body:guide})}</div>`;
+ <div class="set-rows" id="cloudRows">${setRowHtml({id:'cloudConnRow',ic:'link',label:'連線設定',value:'修改・中斷',open:cloudFormOpen,attrs:' ontoggle="cloudFormOpen=this.open"',body:form+`<div class="setup-actions"><button class="btn danger" type="button" onclick="disconnectDriveSync()">${icon('power')}中斷連線</button></div>`})}${setRowHtml({id:'syncRedeployRow',ic:'upload',label:'更新服務程式',value:'程式有更新時',cls:'setup-guide',body:redeployGuideHtml({copy:"copySetupFile('server','syncRedeployStatus')",download:"downloadSetupFile('server','syncRedeployStatus')",statusId:'syncRedeployStatus',project:'同步服務'})})}${setRowHtml({ic:'book',label:'從頭架設教學',value:'換新專案才需要',cls:'setup-guide',body:guide})}</div>`;
  }else{
   body.innerHTML=`<div class="set-entries" id="cloudEntry">${setEntryHtml({ic:'wrench',title:'自己架設',sub:'資料存在你的 Google Drive',body:`<div class="set-chips">${setChip('clock','約 10 分鐘')}${setChip('check','免費')}</div>`})}</div>
- <div class="set-card setup-guide">${guide}</div>
+ <div class="set-card setup-guide">${setupAgainNote('其他裝置已連線的話，在那台按「連接我的其他裝置」產生連線碼貼上；或用下方「手動輸入網址與驗證碼」填原本的網址與驗證碼。')}${guide}</div>
  <div class="set-rows" id="cloudRows">${setRowHtml({id:'cloudConnRow',ic:'edit',label:'手動輸入網址與驗證碼',open:cloudFormOpen,attrs:' ontoggle="cloudFormOpen=this.open"',body:form})}</div>`;
  }
 }
@@ -544,8 +555,8 @@ function ensureSetupAssets(){
  });
  return setupAssetsPromise;
 }
-async function copySetupFile(kind){const status=document.getElementById('setupCopyStatus');try{await navigator.clipboard.writeText(setupFile(kind));status.textContent='已複製 Code.gs，請到 Google 專案貼上。';}catch(e){status.textContent='無法自動複製，請改按「下載」，再打開檔案全選複製。';}}
-function downloadSetupFile(kind){try{download(new Blob([setupFile(kind)],{type:'text/plain;charset=utf-8'}),'Code.gs');document.getElementById('setupCopyStatus').textContent='已開始下載，請開啟檔案並貼入 Google 專案。';}catch(e){alert(e.message);}}
+async function copySetupFile(kind,statusId='setupCopyStatus'){const status=document.getElementById(statusId);try{await navigator.clipboard.writeText(setupFile(kind));status.textContent='已複製 Code.gs，請到 Google 專案貼上。';}catch(e){status.textContent='無法自動複製，請改按「下載」，再打開檔案全選複製。';}}
+function downloadSetupFile(kind,statusId='setupCopyStatus'){try{download(new Blob([setupFile(kind)],{type:'text/plain;charset=utf-8'}),'Code.gs');document.getElementById(statusId).textContent='已開始下載，請開啟檔案並貼入 Google 專案。';}catch(e){alert(e.message);}}
 function validServiceUrl(raw){try{const u=new URL(raw.trim());if(u.protocol!=='https:'||u.hostname!=='script.google.com'||u.username||u.password||u.port||!/^\/macros\/s\/[\w-]+\/exec$/.test(u.pathname))return null;return u.origin+u.pathname;}catch{return null;}}
 // Keep overlays reachable and return keyboard focus to the invoking control.
 const overlayFocus=new WeakMap();
