@@ -15,7 +15,7 @@ function scheduleSandbox({rows,recurring=[],dca=[],audit=[],today='2026-11-30'})
   vm.runInContext(`
     function dcaSharesForAmount(amt,price,fx,fee=0){const net=amt-fee*fx;if(!(net>0)||!(price>0)||!(fx>0))return 0;return Number((net/(price*fx)).toFixed(4));}
     ${block}
-    this.applyDueRecurring=applyDueRecurring;this.applyDueDCA=applyDueDCA;
+    this.applyDueRecurring=applyDueRecurring;this.applyDueDCA=applyDueDCA;this.revertDebit=revertDebit;
     this.state=()=>({data,audit,recurring,dca});`,ctx);
   return ctx;
 }
@@ -115,4 +115,31 @@ test('R3：補說明紀錄讓 scheduleGaps 不再報缺',()=>{
   const note={id:'n',type:'note',summary:{scheduleId:'rec_1',dueDate:'2026-11-26',cls:'貸款',auto:true}};
   assert.equal(core.scheduleGaps({recurring:[rule],audit:[...base,note]}).length,0);
   assert.equal(core.auditFilterMatch(note,'auto'),true);assert.equal(core.auditCategory(note),'cash');
+});
+
+test('扣款帳戶：定期定額同步從現金扣款，另寫一筆連結紀錄；刪除主紀錄時一併還原',()=>{
+  const row={_id:'A',code:'AAA',name:'測試',cls:'台股',shares:10,prin:1000,avg:100,price:100,fx:1,lastUp:'2026-10'};
+  const cash={_id:'C',code:'BANK',name:'扣款帳戶',cls:'現金',shares:50000,prin:50000,price:1,avg:1,fx:1};
+  const ctx=scheduleSandbox({rows:[row,cash],dca:[{code:'AAA',amt:1000,day:16,auto:true,start:'2026-11',fee:0,from:'BANK',applied:[]}]});
+  assert.equal(ctx.applyDueDCA(),1);
+  let s=ctx.state();const main=s.audit.find(a=>a.scheduleType==='dca'),debit=s.audit.find(a=>a.linkedTo===main.id);
+  assert.equal(s.data.find(r=>r._id==='C').shares,49000);assert.equal(s.data.find(r=>r._id==='A').shares,20);
+  assert.equal(debit.changes.length,1);assert.equal(debit.debit,1000);assert.equal(core.auditCategory(debit),'cash');
+  assert.equal(s.dca[0].runs['2026-11'].auditId,main.id);
+  assert.equal(ctx.applyDueDCA(),0,'不重複扣款');
+  assert.equal(ctx.revertDebit(main.id),'');
+  s=ctx.state();assert.equal(s.data.find(r=>r._id==='C').shares,50000);
+  assert.ok(s.audit.some(e=>e.refundOf===debit.id));ctx.revertDebit(main.id);assert.equal(ctx.state().data.find(r=>r._id==='C').shares,50000,'不重複退回');
+});
+
+test('扣款帳戶：貸款還本只扣實際還掉的本金；找不到帳戶時待確認、不動貸款',()=>{
+  const cash={_id:'C',code:'BANK',name:'扣款帳戶',cls:'現金',shares:20000,prin:20000,price:1,avg:1,fx:1};
+  const ctx=scheduleSandbox({rows:[{...loanRow,shares:-3000,prin:-3000},cash],recurring:[{...loanRule,from:'BANK',applied:['2026-10']}]});
+  assert.equal(ctx.applyDueRecurring(),1);
+  const s=ctx.state();
+  assert.equal(s.data[0].shares,0);assert.equal(s.data[1].shares,17000);
+  const missing=scheduleSandbox({rows:[{...loanRow}],recurring:[{...loanRule,from:'NOPE',applied:['2026-10']}]});
+  assert.equal(missing.applyDueRecurring(),0);
+  assert.equal(missing.state().recurring[0].runs['2026-11'].reason,'noSource');
+  assert.equal(missing.state().data[0].shares,-100000);
 });

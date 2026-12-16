@@ -353,6 +353,7 @@ function planReviewHtml(item,m,v){
   }else if(v.reason==='deleted'){msg=`${monthLabel(m)}的紀錄已刪除。`;actions=btn('重新記錄',`planRecordNow(${args})`,true)+skip;}
   else if(v.reason==='noPrice'){msg=`${monthLabel(m)}：缺少現價，更新報價後會自動重試。`;actions=skip;}
   else if(v.reason==='noTarget'){msg=`${monthLabel(m)}：找不到對應持倉，代碼需與持倉一致。`;actions=btn('編輯',`planEdit('${item.type}',${item.idx})`)+skip;}
+  else if(v.reason==='noSource'){msg=`${monthLabel(m)}：找不到扣款帳戶「${item.s.from||''}」，請確認現金部位代碼。`;actions=btn('編輯',`planEdit('${item.type}',${item.idx})`)+skip;}
   else if(v.reason==='amount'){msg=`${monthLabel(m)}：扣款金額扣除手續費後不足以買進。`;actions=btn('編輯',`planEdit('${item.type}',${item.idx})`)+skip;}
   else{msg=`${monthLabel(m)}需要確認。`;actions=btn('重新記錄',`planRecordNow(${args})`,true)+skip;}
   return `<div class="plan-review" role="group" aria-label="${safeText(item.name)} 待確認"><p>${safeText(msg)}</p><div class="plan-review-actions">${actions}</div></div>`;
@@ -414,7 +415,7 @@ function planLink(type,idx,m){const s=planRef(type,idx),v=getRun(s,m);if(!v.cand
 function planRecordNow(type,idx,m){
   const s=planRef(type,idx),snap=auditSnapshot();ensureRowIds();
   const result=type==='dca'?runDca(s,m,{force:true}):runRecurring(s,m);
-  if(result==='review'){planCommit(null);alert(planStatusText(getRun(s,m))+'：'+({noPrice:'缺少現價',noTarget:'找不到對應持倉',amount:'金額不足'}[getRun(s,m).reason]||'無法記錄'));return;}
+  if(result==='review'){planCommit(null);alert(planStatusText(getRun(s,m))+'：'+({noPrice:'缺少現價',noTarget:'找不到對應持倉',amount:'金額不足',noSource:'找不到扣款帳戶'}[getRun(s,m).reason]||'無法記錄'));return;}
   planCommit(`已記錄 ${monthLabel(m)}`,snap);
 }
 function planManual(type,idx,m){if(type==='dca'){document.getElementById('extraDialog')?.close();openDCA(dca[idx].code);}else planRecordNow(type,idx,m);}

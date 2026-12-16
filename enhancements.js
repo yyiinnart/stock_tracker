@@ -108,7 +108,19 @@ function scheduleEntry(type,s,month,before,next,extra){
   const now=new Date(),due=dueDate(month,s.day);
   return {id:rowId(),createdAt:now.toISOString(),at:now.toLocaleString('zh-TW'),auto:true,scheduleType:type,scheduleId:scheduleKey(type,s),dueDate:due,recordedAt:now.toISOString(),tradeDate:due,...extra,changes:PortfolioCore.changes(before,next)};
 }
-const RETRY_REASONS=['noTarget','noPrice','amount'];
+const RETRY_REASONS=['noTarget','noPrice','amount','noSource'];
+/* 扣款帳戶（選填 from）：定期定額與貸款還本到期時，另寫一筆連結的現金扣款紀錄（linkedTo 指向主紀錄）。
+   主紀錄與扣款紀錄各只改一個部位，才能各自重算、刪除；刪除主紀錄時一併還原扣款。 */
+function sourceRow(rows,s){return s.from?rows.find(x=>x.code===s.from&&x.cls==='現金'):null;}
+function debitEntry(type,s,month,rows,amount,parent){
+  const before=clone(rows),next=clone(rows),row=next.find(x=>x.code===s.from&&x.cls==='現金'),value=(Number(row.shares)||0)-amount;
+  Object.assign(row,{shares:value,prin:value,price:1,avg:1,fx:1});
+  if(!row.lastUp||month>=row.lastUp)row.lastUp=month;
+  const entry=scheduleEntry(type,s,month,before,next,{label:`排程扣款：${type==='dca'?s.code+' 定期定額':(s.name||s.code)+' 還本'}`,linkedTo:parent.id,debit:amount});
+  entry.scheduleType='debit';
+  return {rows:next,entry};
+}
+function linkedDebit(id){return audit.findIndex(a=>a.linkedTo===id&&a.debit>0&&!a.refundedBy&&!a.refundOf&&!a.undone&&!a.undoOf&&a.type!=='deleted');}
 // Due months that still need an automatic attempt.
 function schedulePending(s,active){
   if(!active||!s.start||!/^\d{4}-\d{2}$/.test(s.start)||!Number.isInteger(Number(s.day))||s.day<1||s.day>31)return [];
@@ -126,6 +138,8 @@ const reviewRun=(reason,extra)=>({status:'needsReview',reason,flaggedAt:new Date
 function runRecurring(r,month){
   const target=data.find(x=>x.code===r.code&&x.cls===(r.type==='loan'?'貸款':'現金'));
   if(!target){setRun(r,month,reviewRun('noTarget'));return 'review';}
+  const debit=r.type==='loan'&&r.from;
+  if(debit&&!sourceRow(data,r)){setRun(r,month,reviewRun('noSource'));return 'review';}
   const existing=scheduleRecorded('recurring',r,month);
   if(existing){setRun(r,month,autoRun(existing.id));return 'marked';}
   const before=clone(data),next=clone(data),row=next.find(x=>x._id===target._id),current=Number(row.shares)||0;
@@ -136,7 +150,10 @@ function runRecurring(r,month){
   const entry=scheduleEntry('recurring',r,month,before,next,{label:`${kind}：${r.name||r.code}`});
   // A cleared loan has nothing to change: the period still counts as handled.
   if(!entry.changes.length){setRun(r,month,autoRun(null,{note:'noChange'}));return 'marked';}
-  data=next;audit.push(entry);setRun(r,month,autoRun(entry.id));
+  data=next;audit.push(entry);
+  const paid=value-current;
+  if(debit&&paid>0){const d=debitEntry('recurring',r,month,data,paid,entry);data=d.rows;audit.push(d.entry);}
+  setRun(r,month,autoRun(entry.id));
   return 'recorded';
 }
 function manualBuyIn(target,month){return audit.find(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&!a.auto&&a.changes?.some(c=>c.id===target._id)&&PortfolioCore.tradeInput(a)?.direction==='buy'&&(a.input?.tradeDate||a.tradeDate||'').slice(0,7)===month);}
@@ -145,6 +162,7 @@ function runDca(p,month,{force=false}={}){
   const target=data.find(x=>x.code===p.code&&!['現金','貸款'].includes(x.cls));
   if(!target){setRun(p,month,reviewRun('noTarget'));return 'review';}
   if(!(target.price>0)||!(target.fx>0)||target.prin==null||!Number.isFinite(target.prin)){setRun(p,month,reviewRun('noPrice'));return 'review';}
+  if(p.from&&!sourceRow(data,p)){setRun(p,month,reviewRun('noSource'));return 'review';}
   const existing=scheduleRecorded('dca',p,month);
   if(existing&&!force){setRun(p,month,autoRun(existing.id));return 'marked';}
   const manual=!force&&manualBuyIn(target,month);
@@ -158,6 +176,7 @@ function runDca(p,month,{force=false}={}){
   const entry=scheduleEntry('dca',p,month,before,next,{label:'加碼',input});
   try{const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);data=plan.rows;audit=plan.audit;}
   catch(e){data=next;audit.push(entry);}
+  if(p.from){const d=debitEntry('dca',p,month,data,amt,entry);data=d.rows;audit.push(d.entry);}
   setRun(p,month,autoRun(entry.id));
   return 'recorded';
 }
@@ -188,8 +207,21 @@ function deleteAuditEntry(index,keepNumbers=false){
   const snapshot=auditSnapshot();
   try{const plan=PortfolioCore.removeEntry(data,audit,index,{keepNumbers});data=plan.rows;audit=plan.audit;}
   catch(e){alert(e.message);return;}
+  const debitNote=keepNumbers?'':revertDebit(a.id);
   save();persistNow();document.getElementById('extraDialog')?.close();render();
+  if(debitNote)alert(debitNote);
   showToast(PortfolioCore.tradeInput(a)?'已刪除這筆交易，後續交易已重算':keepNumbers?'已刪除紀錄，數字不變':'已還原到修改前',()=>restoreAuditSnapshot(snapshot));
+}
+// 主紀錄被刪除或撤銷時，把扣款金額加回扣款帳戶，另寫一筆「退回扣款」。
+// 不直接刪除扣款紀錄：現金紀錄重算時以餘額覆蓋，之後若還有其他扣款，刪除舊扣款不會改變餘額。
+function revertDebit(id){
+  const i=linkedDebit(id);if(i<0)return '';
+  const d=audit[i],cashId=d.changes?.[0]?.id,before=clone(data),next=clone(data),row=next.find(x=>x._id===cashId);
+  if(!row)return '扣款帳戶已不存在，'+numberText(d.debit)+' 元沒有退回，請手動校正現金餘額。';
+  const value=(Number(row.shares)||0)+d.debit;Object.assign(row,{shares:value,prin:value});
+  const now=new Date(),entry={id:rowId(),createdAt:now.toISOString(),at:now.toLocaleString('zh-TW'),label:d.label.replace('排程扣款：','退回扣款：'),linkedTo:id,refundOf:d.id,changes:PortfolioCore.changes(before,next)};
+  data=next;audit=[...audit,entry];audit[i]={...audit[i],refundedBy:entry.id};
+  return '';
 }
 function confirmDeleteAudit(index){
   const a=audit[index],t=a&&PortfolioCore.tradeInput(a);if(!a)return;
@@ -205,7 +237,7 @@ function applyAuditRevision(index,replacement){
   const old=audit[index],before=clone(data),oldInput=clone(old.input||null),plan=PortfolioCore.revise(data,audit,index,replacement);
   const now=new Date(),entry={id:rowId(),createdAt:now.toISOString(),at:now.toLocaleString('zh-TW'),label:(replacement?'修改交易：':'撤銷：')+old.label,changes:PortfolioCore.changes(before,plan.rows),subjectId:plan.subjectId,settledAfter:plan.rows.find(r=>r._id===plan.subjectId)||null,beforeInput:oldInput,afterInput:replacement?clone(plan.audit[index].input):null};
   if(replacement){entry.revisionOf=old.id;plan.audit[index].revisedAt=now.toISOString();}else{entry.undoOf=old.id;entry.undone=true;plan.audit[index].undoneAt=now.toISOString();}
-  data=plan.rows;audit=[...plan.audit,entry];save();persistNow();render();document.getElementById('extraDialog')?.close();showToast(replacement?'交易已修改，後續交易已重算':'已撤銷這筆，後續交易已重算',null);
+  data=plan.rows;audit=[...plan.audit,entry];const debitNote=replacement?'':revertDebit(old.id);save();persistNow();render();document.getElementById('extraDialog')?.close();if(debitNote)alert(debitNote);showToast(replacement?'交易已修改，後續交易已重算':'已撤銷這筆，後續交易已重算',null);
 }
 function undoAuditEntry(index){
   try{const plan=PortfolioCore.revise(data,audit,index),a=audit[index];if(!confirm(`撤銷 ${a.label}（${a.input?.tradeDate||auditDay(a)}）？\n會重算此標的後續交易，保留最新報價。`))return;applyAuditRevision(index,null);}

@@ -16,6 +16,7 @@
 |---|---|
 | `dca[].code`、`amt`、`day`、`auto`、`start`、`fee` | 定期定額設定。`auto:false` 代表手動記錄。排程識別碼為 `dca:代碼`。 |
 | `recurring[].id`、`name`、`type`（`loan`／`income`／`expense`）、`code`、`amount`、`day`、`start`、`enabled` | 固定收支與貸款還本。 |
+| `dca[].from`、`recurring[].from` | 選填扣款帳戶（現金部位代碼；`recurring` 只用於 `loan`）。到期記錄時另寫一筆扣款紀錄，見下方「排程扣款」。舊版頁面會忽略此欄位（只記主紀錄、不扣現金），不影響資料正確性，因此未調整 `schema`。 |
 | `runs` | `{ "YYYY-MM": { status, by, auditId, recordedAt, checkedAt, reason, candidateId } }`，每個排程每月一個狀態。 |
 | `applied` | 由 `runs` 推導的月份清單（所有非 `upcoming` 的月份），保留給舊版頁面判斷「已處理」，避免舊頁面重複扣款。 |
 
@@ -25,6 +26,7 @@
 - `needsReview`：待確認。`reason`：
   - `manual`：當月已有手動買進，`candidateId` 指向那筆紀錄，等使用者選「連結這筆」或「補記自動扣款」。
   - `noPrice`／`noTarget`／`amount`：缺現價、找不到持倉、金額不足；開頁時會自動重試。
+- `needsReview` 另有 `reason:'noSource'`：設定了扣款帳戶但找不到該現金部位；主紀錄也不寫入，修正後開頁自動重試。
 - `skipped`：略過本期。
 - `checkedAt`：選用的「已核對」時間，不影響任何計算。
 
@@ -36,6 +38,7 @@
 |---|---|---|
 | 一般紀錄 | 有 `changes` | 交易、餘額更新、部位編輯。同一部位同一天的非交易修改會合併（`mergedCount`）。 |
 | 自動紀錄 | `auto:true`、`scheduleType`、`scheduleId`、`dueDate`、`recordedAt` | 排程自動產生。舊資料以 `input.source==='定期定額自動記錄'` 或 label 開頭為「貸款自動還本／固定收入／固定支出」辨識。 |
+| 排程扣款 | `auto:true`、`scheduleType:'debit'`、`linkedTo`（主紀錄 id）、`debit`（扣款金額） | 只改扣款帳戶一個部位。主紀錄被刪除或撤銷時，不刪這筆，而是另寫「退回扣款」（`refundOf` 指向扣款紀錄，扣款紀錄加上 `refundedBy`）。現金紀錄重算時以餘額覆蓋，直接刪除較早的扣款不會改變後來的餘額，所以用退回而非刪除。 |
 | 已刪除摘要 | `type:'deleted'`、`summary` | 刪除交易後留下的灰色一行，只供顯示，不含 `changes`，不參與重算。 |
 | 補說明紀錄 | `type:'note'`、`summary`、`note` | 為「已套用但沒有紀錄」的期數補的說明，不改任何數字。 |
 | 基準點 | `checkpoint:true` | 永久刪除紀錄後保留的起始狀態，不顯示。 |
