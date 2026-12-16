@@ -36,10 +36,17 @@ try{assert.match(latest,/^[a-f0-9]{10}$/,'run node build-cloud.cjs first');
   const row=page.locator('#marketRedeployRow');assert.equal(await row.evaluate(d=>d.open),true,'update steps open when the service is old');const steps=await row.innerText();
   assert.match(steps,/需要更新/);assert.match(steps,/複製服務程式/);assert.match(steps,/貼回原本的專案/);assert.match(steps,/不要開新專案/);assert.match(steps,/版本」選「新版本」/);assert.match(steps,/不要按「新增部署」/);assert.doesNotMatch(steps,/產生新驗證碼|installTriggers/);
   assert.equal(await page.locator('#marketMineBody .set-row', {hasText:'從頭架設教學'}).count(),1);
+  // 2026-12-17: every page shows a banner and the 設定 tab gets a dot; 明天再提醒 hides the banner (the dot stays).
+  await page.evaluate(()=>setTab('hold'));const banner=page.locator('#serviceCodeBanner');assert.match(await banner.innerText(),/市場服務程式需要更新/);
+  assert.equal(await page.locator('.app-nav button[data-page=settings]').evaluate(b=>b.classList.contains('has-dot')),true);
+  await banner.getByRole('button',{name:'看更新步驟'}).click();await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>tab),'settings');assert.equal(await page.locator('#marketRedeployRow').evaluate(d=>d.open),true);
+  await banner.getByRole('button',{name:'明天再提醒'}).click();assert.equal(await page.locator('#serviceCodeBanner').count(),0);assert.equal(await page.locator('.app-nav button[data-page=settings]').evaluate(b=>b.classList.contains('has-dot')),true);
+  await page.evaluate(()=>localStorage.removeItem('portfolio_market_code_snooze'));
   // After redeploying: 重新檢查 → 最新版; the toolbar warning goes away.
   state.code=latest;await status.getByRole('button',{name:'重新檢查'}).click();
   await status.locator('.service-code.is-ok').waitFor();assert.match(await status.innerText(),/服務程式：最新版 ✓/);assert.match(await status.innerText(),/已是最新版/);
   await page.evaluate(()=>setTab('market'));assert.equal(await page.locator('.market-code-warn').count(),0);
+  assert.equal(await page.locator('#serviceCodeBanner').count(),0);assert.equal(await page.locator('.app-nav button[data-page=settings]').evaluate(b=>b.classList.contains('has-dot')),false);
   // An older stamp also counts as old.
   state.code='0000000000';await page.evaluate(()=>loadMarket());await page.locator('.market-code-warn').waitFor();
   assert.deepEqual(errors,[]);await context.close();}
@@ -48,5 +55,9 @@ try{assert.match(latest,/^[a-f0-9]{10}$/,'run node build-cloud.cjs first');
   await page.evaluate(()=>setTab('market'));await page.waitForTimeout(500);assert.equal(await page.locator('.market-code-warn').count(),0);
   await page.evaluate(()=>focusSetting('marketPanel'));assert.doesNotMatch(await page.locator('#marketSetupBody').innerText(),/服務程式/);
   assert.deepEqual(errors,[]);await context.close();}
+ // 3. 2026-12-17: without opening the market tab, a background check a few seconds after load shows the banner; the latest code shows nothing; guests never.
+ {const {context,page,errors}=await open();await page.locator('#serviceCodeBanner').waitFor({timeout:8000});assert.match(await page.locator('#serviceCodeBanner').innerText(),/需要更新/);assert.deepEqual(errors,[]);await context.close();}
+ {const {context,page,state,errors}=await open();state.code=latest;await page.waitForTimeout(4000);assert.equal(await page.locator('#serviceCodeBanner').count(),0);assert.equal(await page.evaluate(()=>serviceCodeState()),'latest');assert.deepEqual(errors,[]);await context.close();}
+ {const {context,page,errors}=await open({role:'guest'});await page.waitForTimeout(4000);assert.equal(await page.locator('#serviceCodeBanner').count(),0);assert.deepEqual(errors,[]);await context.close();}
  console.log('service code browser checks passed');
 }finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});

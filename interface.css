@@ -1520,3 +1520,6 @@ details[open]>summary .more-ico{transform:rotate(90deg)}
 .audit-delete-option{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}.audit-delete-option p{margin:8px 0 0}.audit-effects{margin:8px 0 0;padding-left:18px;font-size:13px}
 .plan-detail>.plan-menu{margin:0 0 14px}
 .redeploy-steps{margin:4px 0 12px;padding-left:22px;display:grid;gap:14px}.redeploy-steps>li>b{display:block;margin-bottom:6px}.redeploy-steps .wiz-p{margin:0 0 8px}
+.service-code-banner{align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}.service-code-banner .banner-actions{display:flex;gap:10px;align-items:center}.app-nav button[data-page="settings"].has-dot::after{background:var(--gold,#f5a623)}
+.service-code-banner .banner-actions button{margin-left:0}.service-code-banner .banner-actions .text-btn{background:transparent;color:var(--ink2);border:1px solid var(--line);text-decoration:none}
+.audit-row-copy .audit-cash{display:block;color:var(--ink2)}

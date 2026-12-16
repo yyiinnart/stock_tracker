@@ -254,6 +254,16 @@ function auditGapNote(){
   const items=gaps.map(g=>`<li><span>${safeText(g.name)} ${Number(g.month.slice(5))} 月</span><button type="button" class="text-btn" onclick="planAddNote('${g.type}','${safeText(g.type==='dca'?g.code:g.id)}','${g.month}')">補說明紀錄</button></li>`).join('');
   return `<div class="status-note audit-gap"><p>${gaps.length} 期自動排程已套用但沒有紀錄<button type="button" class="audit-info" onclick="alert(this.title)" title="通常是另一台裝置開著舊版頁面時套用的。餘額已變動，但當時的頁面沒有寫紀錄。補說明紀錄只留一筆說明，不改任何數字。" aria-label="說明：為什麼沒有紀錄">ⓘ</button></p><ul class="audit-gap-list">${items}</ul></div>`;
 }
+// 2026-12-17：排程扣款與主紀錄互相標示。主紀錄（定期定額、貸款還本）多一行「從哪個帳戶扣了多少、餘額變化」，
+// 扣款／退回紀錄標出對應哪一筆，篩「交易」時也看得到現金的變動。
+function auditCashLine(a){
+ const cash=e=>{const c=e.changes?.[0],r=c?.after||c?.before||{};return {name:`${r.name||r.code||'扣款帳戶'}（${r.code||''}）`,from:c?.before?.shares,to:c?.after?.shares};};
+ const parentText=e=>{if(!e)return '已刪除的紀錄';const t=PortfolioCore.tradeInput(e),r=e.changes?.[0]?.after||e.changes?.[0]?.before||{};return t?`${r.code||''} ${t.direction==='sell'?'減碼':'加碼'} ${numberText(t.shares)} 股`:String(e.label||'').replace('：',' · ');};
+ if(a.debit>0&&a.linkedTo){const p=audit.find(e=>e.id===a.linkedTo);return `對應：${parentText(p)}${a.refundedBy?' · 已退回':''}`;}
+ if(a.refundOf){const d=audit.find(e=>e.id===a.refundOf),p=d&&audit.find(e=>e.id===d.linkedTo);return `對應：${parentText(p)}（已刪除或撤銷）`;}
+ const d=audit.find(e=>e.linkedTo===a.id&&e.debit>0&&!e.refundOf);if(!d)return '';
+ const c=cash(d);return `從 ${c.name} 扣款 ${numberText(d.debit)} · 餘額 ${numberText(c.from)} → ${numberText(c.to)}${d.refundedBy?' · 已退回':''}`;
+}
 function renderAuditRow(a,index){
   const root=auditRoot(a),info=PortfolioCore.autoInfo(root);
   const actionable=!a.undone&&!a.undoOf&&!a.revisionOf&&a.changes?.length===1,editable=actionable&&!!PortfolioCore.tradeInput(a),r=auditPosition(a),t=PortfolioCore.tradeInput(a);
@@ -262,7 +272,7 @@ function renderAuditRow(a,index){
   const status=a.undone&&!a.undoOf?'已撤銷':a.revisedAt?'已修改':a.mergedCount>1?`同日 ${a.mergedCount} 次合併`:'';
   const badge=info?'<span class="audit-badge" title="排程自動記錄">自動</span>':'';
   const action=(icon,label,fn)=>iconAction(icon,label,`event.preventDefault();event.stopPropagation();${fn}`);
-  return `<details class="audit-entry${info?' is-auto':''}" data-audit-index="${index}"><summary><span class="audit-row-copy"><strong style="--category:${CLR[r.cls]||'var(--ink)'}">${title}${badge}${status?`<span class="audit-status">${status}</span>`:''}</strong><small>${safeText(auditSummary(a))}</small>${info&&!a.undoOf&&!a.revisionOf?`<small class="audit-meta">${safeText(autoMeta(info))}</small>`:''}</span><span class="audit-row-actions">${editable?action('edit','修改交易',`editAuditTrade(${index})`):''}${actionable?action('trash','刪除這筆',`confirmDeleteAudit(${index})`):''}</span></summary><div class="audit-detail">${auditCompactDetails(a)}<div class="audit-detail-footer"><span>交易日 ${safeText(auditDay(a)||'—')} · 登錄 ${safeText(a.at||a.createdAt||'—')}</span>${a.undone&&!a.undoOf&&!a.revisionOf?iconAction('trash','永久刪除這筆紀錄',`purgeAuditEntry(${index})`):''}</div></div></details>`;
+  return `<details class="audit-entry${info?' is-auto':''}" data-audit-index="${index}"><summary><span class="audit-row-copy"><strong style="--category:${CLR[r.cls]||'var(--ink)'}">${title}${badge}${status?`<span class="audit-status">${status}</span>`:''}</strong><small>${safeText(auditSummary(a))}</small>${(cl=>cl?`<small class="audit-cash">${safeText(cl)}</small>`:'')(auditCashLine(a))}${info&&!a.undoOf&&!a.revisionOf?`<small class="audit-meta">${safeText(autoMeta(info))}</small>`:''}</span><span class="audit-row-actions">${editable?action('edit','修改交易',`editAuditTrade(${index})`):''}${actionable?action('trash','刪除這筆',`confirmDeleteAudit(${index})`):''}</span></summary><div class="audit-detail">${auditCompactDetails(a)}<div class="audit-detail-footer"><span>交易日 ${safeText(auditDay(a)||'—')} · 登錄 ${safeText(a.at||a.createdAt||'—')}</span>${a.undone&&!a.undoOf&&!a.revisionOf?iconAction('trash','永久刪除這筆紀錄',`purgeAuditEntry(${index})`):''}</div></div></details>`;
 }
 /* R2: deleted trades (and legacy cancelled entries) show as one grey line. */
 let showDeletedAudit=(()=>{try{return localStorage.getItem('audit_show_deleted')!=='0';}catch{return true;}})();

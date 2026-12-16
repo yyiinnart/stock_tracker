@@ -26,6 +26,31 @@ const MARKET_CODE_KEY='portfolio_market_code';
 function noteServiceCode(result,connection){
  if(!result||!connection||connection.role==='guest'||result.role==='guest')return;
  try{localStorage.setItem(MARKET_CODE_KEY,JSON.stringify({code:typeof result.code==='string'?result.code:'',url:connection.url,at:new Date().toISOString()}));}catch(e){}
+ setTimeout(paintServiceCodeNotice);
+}
+/* 2026-12-17：服務程式需要更新時，每一頁上方都有一條提示（可「明天再提醒」），設定分頁加紅點。
+   開頁時若超過一天沒檢查過，背景問一次服務版本（只對自己的服務；唯讀連線不檢查）。 */
+const MARKET_CODE_SNOOZE_KEY='portfolio_market_code_snooze';
+function serviceCodeSnoozed(){try{return Date.now()<Number(localStorage.getItem(MARKET_CODE_SNOOZE_KEY)||0);}catch{return false;}}
+function snoozeServiceCode(){try{localStorage.setItem(MARKET_CODE_SNOOZE_KEY,String(Date.now()+864e5));}catch{}paintServiceCodeNotice();}
+function paintServiceCodeNotice(){
+ const old=serviceCodeState()==='old'&&!globalThis.demoMode;
+ const nav=document.querySelector('.app-nav'),btn=nav?.querySelector('button[data-page="settings"]');
+ if(btn){btn.classList.toggle('has-dot',old);btn.title=old?'市場服務程式需要更新':'';if(old)btn.setAttribute('aria-label','設定（市場服務程式需要更新）');else btn.removeAttribute('aria-label');}
+ let b=document.getElementById('serviceCodeBanner');
+ if(!old||serviceCodeSnoozed()){b?.remove();return;}
+ if(b||!nav)return;
+ b=document.createElement('div');b.id='serviceCodeBanner';b.className='histbanner show service-code-banner';b.setAttribute('role','status');
+ b.innerHTML='<span><b>市場服務程式需要更新</b>　把新程式貼回原本的專案、發布新版本，約 2 分鐘；網址與驗證碼不變。</span><span class="banner-actions"><button class="btn primary" type="button" onclick="focusSetting(\'marketPanel\');setTimeout(openMarketRedeploy,60)">看更新步驟</button><button class="text-btn" type="button" onclick="snoozeServiceCode()">明天再提醒</button></span>';
+ nav.after(b);
+}
+async function autoCheckServiceCode(){
+ if(!marketConnection||isMarketGuest()||globalThis.demoMode)return;
+ let v=null;try{v=JSON.parse(localStorage.getItem(MARKET_CODE_KEY)||'null');}catch{}
+ const fresh=v&&v.url===marketConnection.url&&Date.now()-Date.parse(v.at||0)<864e5;
+ if(fresh)return;
+ try{await callMarketService('info');}catch(e){}
+ paintServiceCodeNotice();if(typeof renderMarketSettings==='function')renderMarketSettings();
 }
 // 'latest' | 'old' | 'unknown' (not checked for this service yet) | null (not connected, or a read-only connection)
 function serviceCodeState(){
@@ -932,7 +957,7 @@ async function connectMarketService(){
 function disconnectMarketService(){
  if(!confirm('只移除此裝置的市場服務連線與快取，不影響持倉。確定？'))return;
  marketConnection=null;marketCache=null;
- try{[MARKET_CONN_KEY,MARKET_CACHE_KEY,MARKET_SIG_KEY].forEach(k=>localStorage.removeItem(k));}catch{}
+ try{[MARKET_CONN_KEY,MARKET_CACHE_KEY,MARKET_SIG_KEY].forEach(k=>localStorage.removeItem(k));}catch{}paintServiceCodeNotice();
  renderMarketSettings();renderMarketPage();
 }
 function generateMarketToken(){const token=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');const out=document.getElementById('generatedMarketToken');out.hidden=false;out.value=token;document.getElementById('marketServiceToken').value=token;}
@@ -958,6 +983,7 @@ function showMarketPage(){
  if(marketConnection&&(!Number.isFinite(age)||Date.now()-age>36e5))loadMarket();
 }
 window.addEventListener('portfoliochange',()=>{if(typeof tab!=='undefined'&&tab==='market')renderMarketPage();});
+paintServiceCodeNotice();setTimeout(autoCheckServiceCode,3000);
 /* Holdings table: a small position dot beside each code (2026-12-03). Colour matches the heatmap;
    clicking it opens the market tab at that row. No market data or too little history = no dot. */
 function marketDotHtml(code){
