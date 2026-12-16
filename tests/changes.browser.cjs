@@ -168,7 +168,7 @@ const server=http.createServer((req,res)=>{
     const recAudit=page.locator('#auditList .audit-entry:not(.is-deleted):not(.is-note)').filter({hasText:'每月固定支出'}).first();
     assert.equal(await recAudit.count(),1);
     await recAudit.getByRole('button',{name:'刪除這筆',exact:true}).click();
-    await page.locator('#extraDialog').getByRole('button',{name:'還原到修改前',exact:true}).click();
+    await page.locator('#extraDialog').getByRole('button',{name:'刪除並還原數字',exact:true}).click();
     assert.equal(await page.evaluate(()=>data[2].shares),50000);
     await page.reload();
     assert.equal(await page.evaluate(()=>data[2].shares),50000);

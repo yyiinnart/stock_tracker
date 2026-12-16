@@ -219,7 +219,8 @@ function deleteAuditEntry(index,keepNumbers=false){
   const debitNote=keepNumbers?'':revertDebit(a.id);
   save();persistNow();document.getElementById('extraDialog')?.close();render();
   if(debitNote)alert(debitNote);
-  showToast(PortfolioCore.tradeInput(a)?'已刪除這筆交易，後續交易已重算':keepNumbers?'已刪除紀錄，數字不變':'已還原到修改前',()=>restoreAuditSnapshot(snapshot));
+  const moved=effectLines(snapshot.data,data);
+  showToast(keepNumbers?'已刪除紀錄，數字未變動':'已刪除並還原數字'+(moved.length?'：'+moved[0]:''),()=>restoreAuditSnapshot(snapshot));
 }
 // 主紀錄被刪除或撤銷時，把扣款金額加回扣款帳戶，另寫一筆「退回扣款」。
 // 不直接刪除扣款紀錄：現金紀錄重算時以餘額覆蓋，之後若還有其他扣款，刪除舊扣款不會改變餘額。
@@ -232,24 +233,52 @@ function revertDebit(id){
   data=next;audit=[...audit,entry];audit[i]={...audit[i],refundedBy:entry.id};
   return '';
 }
+/* 刪除／撤銷前先試算，提示裡列出實際會變動的數字，分清「刪除並還原數字」與「只刪紀錄」。 */
+function effectLines(before,after){
+  const val=r=>['現金','貸款'].includes(r.cls)?`餘額 ${numberText(r.shares)}`:`股數 ${numberText(r.shares)}`;
+  return PortfolioCore.changes(before,after).map(c=>{
+    const b=c.before,n=c.after,code=(n||b).code;
+    if(!b)return `${code} 部位恢復`;if(!n)return `${code} 部位移除`;
+    if(b.shares===n.shares&&b.prin===n.prin)return `${code} ${val(n)} 不變（之後的紀錄已決定目前數字）`;
+    if(['現金','貸款'].includes(n.cls))return `${code} 餘額 ${numberText(b.shares)} → ${numberText(n.shares)}`;
+    return `${code} 股數 ${numberText(b.shares)} → ${numberText(n.shares)}，本金 ${numberText(b.prin)} → ${numberText(n.prin)}`;
+  });
+}
+function restoreEffects(index,undo=false){
+  const a=audit[index],plan=undo?PortfolioCore.revise(data,audit,index):PortfolioCore.removeEntry(data,audit,index);
+  const lines=effectLines(data,plan.rows),i=linkedDebit(a.id),info=PortfolioCore.autoInfo(a);
+  if(i>=0){const d=audit[i],cash=data.find(x=>x._id===d.changes?.[0]?.id);lines.push(`${cash?.code||'扣款帳戶'} 退回扣款 +${numberText(d.debit)}`);}
+  if(PortfolioCore.tradeInput(a)&&audit.slice(index+1).some(e=>!e.undone&&!e.undoOf&&e.type!=='deleted'&&PortfolioCore.tradeInput(e)&&e.changes?.[0]?.id===a.changes[0].id))lines.push('之後同標的的交易會依序重算');
+  if(info&&['dca','recurring'].includes(info.type)&&info.dueDate)lines.push(`${Number(info.dueDate.slice(5,7))} 月這期排程會變成「待確認」，可在投資計畫重新記錄`);
+  return lines;
+}
+function entryTitle(a){
+  const t=PortfolioCore.tradeInput(a),r=a.changes?.[0]?.after||a.changes?.[0]?.before||{};
+  return t?`${r.code||''} ${t.direction==='sell'?'減碼':'加碼'} ${numberText(t.shares)} 股（${t.tradeDate||'日期不明'}）`:`${r.code||''} ${r.name||''} · ${a.label||''}`;
+}
 function confirmDeleteAudit(index){
   const a=audit[index],t=a&&PortfolioCore.tradeInput(a);if(!a)return;
-  const r=a.changes?.[0]?.after||a.changes?.[0]?.before||{};
+  let lines=null,why='';try{lines=restoreEffects(index);}catch(e){why=e.message;}
   if(t){
-    if(!confirm(`刪除這筆交易？\n${r.code||''} ${t.direction==='sell'?'減碼':'加碼'} ${numberText(t.shares)} 股（${t.tradeDate||'日期不明'}）\n之後的同標的交易會重新計算。清單會留一行灰色摘要。`))return;
+    if(!lines){alert('這筆交易無法刪除並還原數字：'+why);return;}
+    if(!confirm(`刪除這筆交易，並把數字還原？\n${entryTitle(a)}\n\n會變動：\n${lines.map(x=>'・'+x).join('\n')}\n\n清單會留一行灰色「已刪除（數字已還原）」；刪除後 10 秒內可按「復原」。`))return;
     deleteAuditEntry(index);return;
   }
-  const keep=PortfolioCore.canDropRecordOnly(audit,index);
-  openExtra('刪除這筆紀錄',`<p>${safeText(r.code||'')} ${safeText(r.name||'')} · ${safeText(a.label||'')}</p><div class="audit-delete-choices"><button class="btn primary" onclick="deleteAuditEntry(${index})">還原到修改前</button><button class="btn" ${keep?'':'disabled title="這個部位之後還有其他紀錄"'} onclick="deleteAuditEntry(${index},true)">只刪紀錄、保留目前數字</button></div>${keep?'':'<p class="muted">這個部位之後還有其他紀錄，只能還原到修改前。</p>'}`);
+  const keep=PortfolioCore.canDropRecordOnly(audit,index),list=x=>x.length?`<ul class="audit-effects">${x.map(l=>`<li>${safeText(l)}</li>`).join('')}</ul>`:'';
+  openExtra('刪除這筆紀錄',`<p>${safeText(entryTitle(a))}</p>
+    <div class="audit-delete-option"><button class="btn primary" ${lines?'':'disabled'} onclick="deleteAuditEntry(${index})">刪除並還原數字</button><p class="muted">回到這筆之前的數字。</p>${lines?list(lines.length?lines:['數字不會變動']):'<p class="muted">無法自動還原：${safeText(why)}</p>'}</div>
+    <div class="audit-delete-option"><button class="btn" ${keep?'':'disabled'} onclick="deleteAuditEntry(${index},true)">只刪紀錄，數字不變</button><p class="muted">${keep?'只把這行從清單拿掉，目前的持倉數字完全不動。':'這個部位之後還有其他紀錄，不能只刪紀錄。'}</p></div>
+    <p class="muted">刪除後 10 秒內可按「復原」。</p>`);
 }
 function applyAuditRevision(index,replacement){
   const old=audit[index],before=clone(data),oldInput=clone(old.input||null),plan=PortfolioCore.revise(data,audit,index,replacement);
   const now=new Date(),entry={id:rowId(),createdAt:now.toISOString(),at:now.toLocaleString('zh-TW'),label:(replacement?'修改交易：':'撤銷：')+old.label,changes:PortfolioCore.changes(before,plan.rows),subjectId:plan.subjectId,settledAfter:plan.rows.find(r=>r._id===plan.subjectId)||null,beforeInput:oldInput,afterInput:replacement?clone(plan.audit[index].input):null};
   if(replacement){entry.revisionOf=old.id;plan.audit[index].revisedAt=now.toISOString();}else{entry.undoOf=old.id;entry.undone=true;plan.audit[index].undoneAt=now.toISOString();}
-  data=plan.rows;audit=[...plan.audit,entry];const debitNote=replacement?'':revertDebit(old.id);save();persistNow();render();document.getElementById('extraDialog')?.close();if(debitNote)alert(debitNote);showToast(replacement?'交易已修改，後續交易已重算':'已撤銷這筆，後續交易已重算',null);
+  const prior=clone(data);data=plan.rows;audit=[...plan.audit,entry];const debitNote=replacement?'':revertDebit(old.id);save();persistNow();render();document.getElementById('extraDialog')?.close();if(debitNote)alert(debitNote);
+  const moved=effectLines(prior,data);showToast((replacement?'交易已修改':'已撤銷並還原數字')+(moved.length?'：'+moved[0]:''),null);
 }
 function undoAuditEntry(index){
-  try{const plan=PortfolioCore.revise(data,audit,index),a=audit[index];if(!confirm(`撤銷 ${a.label}（${a.input?.tradeDate||auditDay(a)}）？\n會重算此標的後續交易，保留最新報價。`))return;applyAuditRevision(index,null);}
+  try{const plan=PortfolioCore.revise(data,audit,index),a=audit[index];const lines=restoreEffects(index,true);if(!confirm(`撤銷這筆，並把數字還原？\n${entryTitle(a)}\n\n會變動：\n${lines.map(x=>'・'+x).join('\n')||'・沒有數字變動'}\n\n最新報價保留。`))return;applyAuditRevision(index,null);}
   catch(e){alert(e.message);}
 }
 

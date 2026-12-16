@@ -1516,3 +1516,5 @@ details[open]>summary .more-ico{transform:rotate(90deg)}
  .ov-tile.ov-main b{font-size:24px}
  #planCard .plan-tools{width:auto}
 }
+
+.audit-delete-option{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}.audit-delete-option p{margin:8px 0 0}.audit-effects{margin:8px 0 0;padding-left:18px;font-size:13px}

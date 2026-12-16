@@ -262,10 +262,10 @@ function deletedText(d){
   const s=d.summary||{},label=String(d.label||'').replace(/：.*$/,'');
   const what=s.kind==='trade'?`${s.side==='sell'?'減碼':'加碼'} ${s.code} ${numberText(s.shares)} 股`:`${label} ${s.code}`;
   const day=localDay(d.deletedAt);
-  return `已刪除 · ${what}${s.auto?' · 自動':''}${day?' · '+shortDate(day)+' 刪除':''}`;
+  return `已刪除（數字已還原）· ${what}${s.auto?' · 自動':''}${day?' · '+shortDate(day)+' 刪除':''}`;
 }
 function renderNoteRow(a){const s=a.summary||{},text=`補記說明 · ${s.name||s.code||''} ${s.dueDate?Number(s.dueDate.slice(5,7))+' 月':''} · ${a.note||''}`;return `<div class="audit-entry is-note"><div class="audit-note-row" title="${safeText(text)}">${safeText(text)}</div></div>`;}
-function renderDeletedRow(d){return `<div class="audit-entry is-deleted"><div class="audit-deleted-row" title="${safeText(deletedText(d))}">${safeText(deletedText(d))}</div></div>`;}
+function renderDeletedRow(d){return `<div class="audit-entry is-deleted"><div class="audit-deleted-row" title="這筆交易已刪除，持股與本金已扣回，之後的交易也已重算。這行只是摘要，可在「⋯ 管理」清除，清除不會改數字。">${safeText(deletedText(d))}</div></div>`;}
 function purgeDeletedAudit(){
   const n=audit.filter(a=>a.type==='deleted').length;if(!n)return;
   if(!confirm(`清除 ${n} 行已刪除摘要？\n只移除灰色摘要，持倉數字與其他紀錄不變。這項清除無法復原。`))return;
@@ -350,7 +350,7 @@ function planReviewHtml(item,m,v){
     const e=audit.find(a=>a.id===v.candidateId),t=e&&PortfolioCore.tradeInput(e);
     msg=`${monthLabel(m)}已有一筆手動買進${t?`（${shortDate(t.tradeDate||auditDay(e))} · ${numberText(t.shares)} 股）`:''}。這筆就是定期定額嗎？`;
     actions=(e?btn('是，連結這筆',`planLink(${args})`,true):'')+btn('不是，補記自動扣款',`planRecordNow(${args})`)+skip;
-  }else if(v.reason==='deleted'){msg=`${monthLabel(m)}的紀錄已刪除。`;actions=btn('重新記錄',`planRecordNow(${args})`,true)+skip;}
+  }else if(v.reason==='deleted'){msg=`${monthLabel(m)}的紀錄已刪除，數字已還原。要重新記錄這期嗎？`;actions=btn('重新記錄',`planRecordNow(${args})`,true)+skip;}
   else if(v.reason==='noPrice'){msg=`${monthLabel(m)}：缺少現價，更新報價後會自動重試。`;actions=skip;}
   else if(v.reason==='noTarget'){msg=`${monthLabel(m)}：找不到對應持倉，代碼需與持倉一致。`;actions=btn('編輯',`planEdit('${item.type}',${item.idx})`)+skip;}
   else if(v.reason==='noSource'){msg=`${monthLabel(m)}：找不到扣款帳戶「${item.s.from||''}」，請確認現金部位代碼。`;actions=btn('編輯',`planEdit('${item.type}',${item.idx})`)+skip;}
