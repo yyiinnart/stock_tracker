@@ -81,10 +81,10 @@ const server=http.createServer((req,res)=>{
     // 4. Auto-DCA: default unchecked; enabling auto backfills due months with fractional shares + audit.
     await page.evaluate(()=>setTab('plans'));
     assert.equal(await page.locator('#planList .plan-item').count(),1);
-    await page.locator('#planList [data-plan="dca:0"] [aria-label="更多操作"]').click();
-    const menuBox=await page.locator('#extraDialog').boundingBox();assert.ok(menuBox.x>20&&menuBox.y>20,'menu dialog is centred, not stuck top-left');
-    assert.equal(await page.locator('#extraDialog').getByRole('button',{name:/改為手動記錄|啟用自動記錄|暫停/}).count(),0,'auto on/off lives in 編輯 only');
-    await page.locator('#extraDialog').getByRole('button',{name:'編輯',exact:true}).click();
+    await page.locator('#planList [data-plan="dca:0"] summary').click();
+    const rowActions=page.locator('#planList [data-plan="dca:0"] .plan-menu');assert.equal(await rowActions.isVisible(),true,'monthly actions sit in the expanded row');
+    assert.equal(await rowActions.getByRole('button',{name:/改為手動記錄|啟用自動記錄|暫停/}).count(),0,'auto on/off lives in 編輯 only');assert.equal(await page.locator('#extraDialog[open]').count(),0,'no sub-panel');
+    await page.locator('#planList [data-plan="dca:0"] [aria-label="編輯排程"]').click();
     assert.equal(await page.locator('#d_auto').isChecked(),false);
     assert.equal(await page.locator('#planDlgKind').isVisible(),false,'editing a DCA shows no type switch');
     // Unified dialog: editing a DCA cannot switch to a recurring type.
@@ -159,7 +159,7 @@ const server=http.createServer((req,res)=>{
     await page.locator('#planDlgKind').getByRole('radio',{name:'固定支出',exact:true}).click();
     assert.equal(await page.locator('#planRecFields').isVisible(),true);assert.equal(await page.locator('#planDcaFields').isVisible(),false);
     await page.locator('#recName').fill('每月固定支出');
-    await page.locator('#recCode').selectOption('CASH');
+    await page.locator('#recCode').selectOption({label:await page.locator('#recCode option').evaluateAll(o=>o.map(x=>x.textContent).find(t=>t.includes('（CASH）')))});
     await page.locator('#recAmount').fill('5000');
     await page.locator('#recDay').fill('1');
     await page.locator('#ovPlan').getByRole('button',{name:'儲存',exact:true}).click();

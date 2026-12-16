@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta name="app-version" content="aa53105b0a177535">
+<meta name="app-version" content="677e7c99dd97bc23">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StockTracker</title>
@@ -233,7 +233,7 @@
     .nm{font-size:10px}
   }
 </style>
-<link rel="stylesheet" href="interface.css?v=bf37bef22c53ee18">
+<link rel="stylesheet" href="interface.css?v=694d292250058967">
 </head>
 <body>
 <div class="wrap">
@@ -1455,12 +1455,20 @@ function closePlanDialog(){document.getElementById('ovPlan').classList.remove('s
 function planDialogSave(){if(planDlgKind==='dca')dcaSave();else saveRecurring();}
 function planDialogDelete(){if(planDlgKind==='dca')dcaDel();else deleteRecurring();}
 // 扣款帳戶選單：不扣款＋所有現金部位；已設定但部位已不存在時保留原值並標示。
-function fillCashSelect(id,value=''){
-  const sel=document.getElementById(id);sel.replaceChildren();
+// 選項值是部位 _id（現金部位可能同代碼）；s 是排程設定，舊設定只有 from 代碼時選第一個同代碼的部位。
+function fillCashSelect(id,s={}){
+  ensureRowIds();const sel=document.getElementById(id);sel.replaceChildren();
   const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.append(o);};
-  add('','不扣款');data.filter(x=>x.cls==='現金').forEach(x=>add(x.code,`${x.code} · ${x.name}`));
-  if(value&&![...sel.options].some(o=>o.value===value))add(value,value+'（找不到此現金部位）');
-  sel.value=value||'';
+  add('','不扣款');data.filter(x=>x.cls==='現金').forEach(x=>add(x._id,`${x.name||x.code}（${x.code}）`));
+  const hit=s.fromId?data.find(x=>x._id===s.fromId&&x.cls==='現金'):s.from?data.find(x=>x.code===s.from&&x.cls==='現金'):null;
+  if((s.fromId||s.from)&&!hit)add('missing:'+(s.fromId||''),(s.from||'')+'（找不到此現金部位）');
+  sel.value=hit?hit._id:(s.fromId||s.from)?'missing:'+(s.fromId||''):'';
+}
+// 讀選單：回傳 {fromId,from}；選到找不到的舊值時保留原設定。
+function readCashSelect(id,prev={}){
+  const v=document.getElementById(id).value;if(!v)return {};
+  if(v.startsWith('missing:'))return {...(prev.fromId?{fromId:prev.fromId}:{}),...(prev.from?{from:prev.from}:{})};
+  const row=data.find(x=>x._id===v);return row?{fromId:row._id,from:row.code}:{};
 }
 function resetDcaFields(){dcaEditIdx=-1;fillCashSelect('d_from');document.getElementById('d_lag').value='';d_code.value='';d_amt.value='';d_day.value='';document.getElementById('d_auto').checked=true;document.getElementById('d_start').value=curMonth();document.getElementById('d_fee').value='';toggleDcaAutoFields();}
 function resetRecFields(){recurringEdit=-1;fillCashSelect('recFrom');document.getElementById('recName').value='';document.getElementById('recAmount').value='';document.getElementById('recDay').value=5;document.getElementById('recStart').value=curMonth();document.getElementById('recEnabled').checked=true;}
@@ -1475,7 +1483,7 @@ function openDCAEdit(idx){
   document.getElementById('d_auto').checked=!!(p&&p.auto);
   document.getElementById('d_start').value=(p&&p.start)||curMonth();
   document.getElementById('d_fee').value=(p&&p.fee!=null&&p.fee!==0)?p.fee:'';
-  fillCashSelect('d_from',p?.from||'');
+  fillCashSelect('d_from',p||{});
   document.getElementById('d_lag').value=Number.isInteger(p?.lag)?String(p.lag):'';
   toggleDcaAutoFields();setPlanDialogKind('dca');showPlanDialog();
 }
@@ -1498,8 +1506,8 @@ function dcaSave(){
     if(!Number.isFinite(fee)||fee<0){alert('手續費請填入零或正數');return;}
   }
   const prev=dcaEditIdx>=0?dca[dcaEditIdx]:null;
-  const from=document.getElementById('d_from').value,lagRaw=document.getElementById('d_lag').value;
-  const item={code,amt,day,auto,start,fee:Number.isFinite(fee)&&fee>=0?fee:0,...(from?{from}:{}),...(lagRaw!==''?{lag:Number(lagRaw)}:{}),applied:prev?.applied?[...prev.applied]:[],runs:prev?.runs?JSON.parse(JSON.stringify(prev.runs)):{}};
+  const fromSel=readCashSelect('d_from',dcaEditIdx>=0?dca[dcaEditIdx]:{}),lagRaw=document.getElementById('d_lag').value;
+  const item={code,amt,day,auto,start,fee:Number.isFinite(fee)&&fee>=0?fee:0,...fromSel,...(lagRaw!==''?{lag:Number(lagRaw)}:{}),applied:prev?.applied?[...prev.applied]:[],runs:prev?.runs?JSON.parse(JSON.stringify(prev.runs)):{}};
   if(prev&&auto&&(prev.code!==item.code||prev.start!==item.start)&&item.applied.length){
     if(!confirm('更換代碼或開始月份，舊期數紀錄會保留以防重複扣款。確定儲存？'))return;
   }
@@ -1744,7 +1752,7 @@ function updateRecHelp(){
   document.getElementById('recAmountLabel').textContent=type==='loan'?'每月償還本金 (TWD)':'每月金額 (TWD)';
   document.getElementById('recHelp').textContent=type==='loan'?'選擇「貸款」部位；填入正數代表每月償還的本金，欠款會逐漸接近 0。利息不計入償還本金。':'選擇「現金」部位；應使用不會另外手動覆蓋餘額的專用帳戶，以免重複計算。';
   const sel=document.getElementById('recCode'),old=sel.value;sel.replaceChildren();
-  data.filter(x=>x.cls===(type==='loan'?'貸款':'現金')).forEach(x=>{const o=document.createElement('option');o.value=x.code;o.textContent=`${x.code} · ${x.name}`;sel.append(o);});
+  ensureRowIds();data.filter(x=>x.cls===(type==='loan'?'貸款':'現金')).forEach(x=>{const o=document.createElement('option');o.value=x._id;o.textContent=`${x.name||x.code}（${x.code}）`;sel.append(o);});
   if([...sel.options].some(x=>x.value===old))sel.value=old;
   updateRecPreview();
 }
@@ -1752,8 +1760,7 @@ function updateRecPreview(){
   const el=document.getElementById('recLoanPreview');if(!el)return;
   if(document.getElementById('recType').value!=='loan'){el.style.display='none';return;}
   el.style.display='block';
-  const code=document.getElementById('recCode').value;
-  const target=data.find(x=>x.code===code&&x.cls==='貸款');
+  const target=data.find(x=>x._id===document.getElementById('recCode').value&&x.cls==='貸款');
   const amount=Number(document.getElementById('recAmount').value);
   if(!target){el.textContent='請先選擇貸款持倉，才能預覽償還效果。';return;}
   const debt=Math.abs(Number(target.shares)||0);
@@ -1774,24 +1781,25 @@ function openRecurring(i=-1){
   recurringEdit=i;planIsNew=false;planDlgKind=recurring[i].type;const r={...recurring[i]};
   document.getElementById('recName').value=r.name;
   document.getElementById('recType').value=r.type;updateRecHelp();
-  if(r.code&&[...document.getElementById('recCode').options].some(o=>o.value===r.code))document.getElementById('recCode').value=r.code;
+  updatePlanCode(r);
   document.getElementById('recAmount').value=r.amount;
   updateRecPreview();
   document.getElementById('recDay').value=r.day;
   document.getElementById('recStart').value=r.start;
   document.getElementById('recEnabled').checked=r.enabled!==false;
-  fillCashSelect('recFrom',r.from||'');
-  setPlanDialogKind(r.type);updatePlanCode(r.code);updateRecPreview();showPlanDialog();
+  fillCashSelect('recFrom',r);
+  setPlanDialogKind(r.type);updatePlanCode(r);updateRecPreview();showPlanDialog();
 }
-function updatePlanCode(code){const sel=document.getElementById('recCode');if(code&&[...sel.options].some(o=>o.value===code))sel.value=code;}
+function updatePlanCode(r){const sel=document.getElementById('recCode'),hit=recurringTarget(data,r);if(hit&&[...sel.options].some(o=>o.value===hit._id))sel.value=hit._id;}
 function closeRecurring(){closePlanDialog();}
 function saveRecurring(){
   const v=id=>document.getElementById(id).value;
   const amt=Number(v('recAmount')),day=Number(v('recDay'));
   if(!v('recCode')||!v('recStart')||!Number.isFinite(amt)||amt<=0||!Number.isInteger(day)||day<1||day>31){alert('請確認持倉、開始月份、正確金額及扣款日（1～31）');return;}
-  const prev=recurringEdit>=0?recurring[recurringEdit]:null;
-  const r={id:prev?.id||`rec_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,name:v('recName').trim()||v('recCode'),type:v('recType'),code:v('recCode'),amount:amt,day,start:v('recStart'),enabled:document.getElementById('recEnabled').checked,...(v('recType')==='loan'&&v('recFrom')?{from:v('recFrom')}:{}),applied:prev?.applied||[],runs:prev?.runs?JSON.parse(JSON.stringify(prev.runs)):{}};
-  if(prev&&(prev.code!==r.code||prev.type!==r.type||prev.start!==r.start)){
+  const prev=recurringEdit>=0?recurring[recurringEdit]:null,target=data.find(x=>x._id===v('recCode'));
+  if(!target){alert('請選擇持倉');return;}
+  const r={id:prev?.id||`rec_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,name:v('recName').trim()||target.name||target.code,type:v('recType'),code:target.code,targetId:target._id,amount:amt,day,start:v('recStart'),enabled:document.getElementById('recEnabled').checked,...(v('recType')==='loan'?readCashSelect('recFrom',prev||{}):{}),applied:prev?.applied||[],runs:prev?.runs?JSON.parse(JSON.stringify(prev.runs)):{}};
+  if(prev&&(recurringTarget(data,prev)?._id!==target._id||prev.type!==r.type||prev.start!==r.start)){
     if(!confirm('更換持倉、類型或開始月份，舊期數紀錄會保留以防重複扣款。確定儲存？'))return;
   }
   if(recurringEdit<0)recurring.push(r);else recurring[recurringEdit]=r;
@@ -1839,7 +1847,7 @@ document.getElementById('trendRange').addEventListener('click',e=>{
 });
 try{if(localStorage.getItem('stratOpen')==='1'){const m=document.getElementById('stratMap'),t=document.getElementById('stratToggle');if(m){m.style.display='block';t.textContent='收合';}}}catch(e){}
 </script>
-<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=7cc68ff056594322"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=b24db7964ce34930"></script><script src="glossary.js?v=05b8c35fe0c787f0"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=bf0337f101daf070"></script><script src="allocation.js?v=355cbc62a0a72cc0"></script>
+<script src="portfolio-core.js?v=338a8e5d1afba086"></script><script src="enhancements.js?v=64c297a02d9d55f9"></script><script src="cloud-sync.js?v=62106bde2fc501cb"></script><script src="interface.js?v=685da67024a9bfe3"></script><script src="glossary.js?v=05b8c35fe0c787f0"></script><script src="dividends.js?v=dcb743938082a8e9"></script><script src="market.js?v=bf0337f101daf070"></script><script src="allocation.js?v=355cbc62a0a72cc0"></script>
 <script src="connect-code.js?v=3a73c4c9ccad72ad"></script>
 <script src="guide.js?v=5735e3caeab3048c"></script></body>
 </html>

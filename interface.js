@@ -377,7 +377,7 @@ function planRowHtml(item){
   const ico=item.type==='dca'?'calendar':item.loan?'bank':'swap';
   const mode=item.mode==='自動'?`<span class="plan-auto" title="自動" role="img" aria-label="自動">${actionIcon('repeat')}</span>`:`<small class="plan-mode">${safeText(item.mode)}</small>`;
   const st=PLAN_STATUS_ICON[v.status];
-  return `<div class="plan-item" data-plan="${item.type}:${item.idx}"><details class="plan-row"><summary><span class="plan-ico" title="${safeText(item.kind)}" role="img" aria-label="${safeText(item.kind)}">${actionIcon(ico)}</span><span class="plan-name"><strong><span>${safeText(item.name)}</span>${mode}</strong>${item.type==='dca'?`<small>${safeText(item.detail)}</small>`:''}</span><span class="plan-amt">${fmt(item.amount)}</span><span class="plan-day">${item.day?`${item.day} 日`:'—'}</span><span class="plan-status s-${v.status}" title="${safeText((focusOther?monthLabel(m)+' ':'')+planStatusText(v))}">${st?actionIcon(st):''}<span>${focusOther?monthLabel(m)+' ':''}${planStatusShort(v)}</span></span><span class="plan-actions">${iconAction('more','更多操作',`event.preventDefault();event.stopPropagation();openPlanMenu('${item.type}',${item.idx})`)}</span></summary><div class="plan-detail"><h4>近 6 期</h4>${planHistoryHtml(item)}</div></details>${v.status==='needsReview'?planReviewHtml(item,m,v):''}</div>`;
+  return `<div class="plan-item" data-plan="${item.type}:${item.idx}"><details class="plan-row"><summary><span class="plan-ico" title="${safeText(item.kind)}" role="img" aria-label="${safeText(item.kind)}">${actionIcon(ico)}</span><span class="plan-name"><strong><span>${safeText(item.name)}</span>${mode}</strong>${item.type==='dca'?`<small>${safeText(item.detail)}</small>`:''}</span><span class="plan-amt">${fmt(item.amount)}</span><span class="plan-day">${item.day?`${item.day} 日`:'—'}</span><span class="plan-status s-${v.status}" title="${safeText((focusOther?monthLabel(m)+' ':'')+planStatusText(v))}">${st?actionIcon(st):''}<span>${focusOther?monthLabel(m)+' ':''}${planStatusShort(v)}</span></span><span class="plan-actions">${iconAction('edit','編輯排程',`event.preventDefault();event.stopPropagation();planEdit('${item.type}',${item.idx})`)}</span></summary><div class="plan-detail">${planActionsHtml(item,m,v)}<h4>近 6 期</h4>${planHistoryHtml(item)}</div></details>${v.status==='needsReview'?planReviewHtml(item,m,v):''}</div>`;
 }
 function planGapsHtml(){
   const gaps=PortfolioCore.scheduleGaps({recurring,dca,audit});if(!gaps.length)return '';
@@ -435,21 +435,20 @@ function planTogglePause(type,idx){
 }
 function planEdit(type,idx){document.getElementById('extraDialog')?.close();if(type==='dca')openDCAEdit(idx);else openRecurring(idx);}
 function planOpenRecords(code){setTab('records');document.getElementById('auditSearch').value=code;document.getElementById('auditDate').value='';renderAuditPage();}
-function openPlanMenu(type,idx){
-  const item=planItems().find(i=>i.type===type&&i.idx===idx);if(!item)return;
-  const m=planFocusMonth(item),v=planMonthState(item,m),args=`'${type}',${idx},'${m}'`,b=(label,fn,extra='')=>`<button type="button" class="btn" ${extra} onclick="${fn}">${label}</button>`;
-  const can=['upcoming','due','pending'].includes(v.status)||v.status==='needsReview';
-  // 待確認時，處理方式已列在排程下方（連結／補記／略過），選單不再重複；暫停或手動記錄改在「編輯」裡切換。
-  const review=v.status==='needsReview';
+/* 2026-12-17 方案 A：拿掉「⋯」子面板。編輯在列上（✎），每月操作在展開區最上面；待確認時處理方式已列在列下方，這裡不重複。 */
+function planActionsHtml(item,m,v){
+  const type=item.type,idx=item.idx,args=`'${type}',${idx},'${m}'`,b=(label,fn)=>`<button type="button" class="btn" onclick="${fn}">${label}</button>`;
+  const can=['upcoming','due','pending'].includes(v.status),review=v.status==='needsReview',when=m!==curMonth()?monthLabel(m):'本期';
   const actions=[
-    can&&!review?b(type==='dca'?'手動記錄本期':'立即記錄本期',`planManual(${args})`):'',
-    review?'':v.status==='skipped'?b('取消略過',`planUnskip(${args})`):['recorded','checked'].includes(v.status)?'':b('略過本期',`planSkip(${args})`),
-    v.status==='recorded'?b('核對本期',`planCheck(${args})`):v.status==='checked'?b('取消核對',`planCheck(${args},false)`):'',
-    b('編輯',`planEdit('${type}',${idx})`),
-    b('查看紀錄',`document.getElementById('extraDialog').close();planOpenRecords('${safeText(item.code)}')`)
+    can?b(type==='dca'?`手動記錄${when}`:`立即記錄${when}`,`planManual(${args})`):'',
+    review?'':v.status==='skipped'?b(`取消略過${when}`,`planUnskip(${args})`):['recorded','checked'].includes(v.status)?'':b(`略過${when}`,`planSkip(${args})`),
+    v.status==='recorded'?b(`核對${when}`,`planCheck(${args})`):v.status==='checked'?b('取消核對',`planCheck(${args},false)`):'',
+    b('查看紀錄',`planOpenRecords('${safeText(item.code)}')`)
   ].filter(Boolean).join('');
-  openExtra(item.name,`<p class="muted">${safeText(item.kind)} · ${monthLabel(m)}：${planStatusText(v)}</p><div class="plan-menu">${actions}</div>`);
+  return `<div class="plan-menu" role="group" aria-label="${safeText(item.name)} 操作">${actions}</div>`;
 }
+// 舊入口保留：展開該排程列。
+function openPlanMenu(type,idx){const row=document.querySelector(`#planList [data-plan="${type}:${idx}"] details`);if(row){row.open=true;row.scrollIntoView({block:'nearest'});}}
 function openPlanAdd(){openPlanDialog('dca');}
 function planAddNote(type,id,m){
   const s=type==='dca'?dca.find(p=>p.code===id):recurring.find(r=>r.id===id);if(!s)return;

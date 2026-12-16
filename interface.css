@@ -1518,3 +1518,4 @@ details[open]>summary .more-ico{transform:rotate(90deg)}
 }
 
 .audit-delete-option{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}.audit-delete-option p{margin:8px 0 0}.audit-effects{margin:8px 0 0;padding-left:18px;font-size:13px}
+.plan-detail>.plan-menu{margin:0 0 14px}

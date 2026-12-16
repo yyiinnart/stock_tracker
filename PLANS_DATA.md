@@ -17,6 +17,7 @@
 | `dca[].code`、`amt`、`day`、`auto`、`start`、`fee` | 定期定額設定。`auto:false` 代表手動記錄。排程識別碼為 `dca:代碼`。 |
 | `recurring[].id`、`name`、`type`（`loan`／`income`／`expense`）、`code`、`amount`、`day`、`start`、`enabled` | 固定收支與貸款還本。 |
 | `dca[].lag` | 選填成交日延後天數（0–3）。到期判斷、自動紀錄的 `dueDate` 與交易日期都用「扣款日＋lag」；期數仍算在扣款月份，扣款紀錄維持扣款日。未設定時：對應持倉為美股或外幣計價（`fx>1.5`）預設 1，否則 0。 |
+| `dca[].fromId`、`recurring[].fromId`、`recurring[].targetId` | 扣款帳戶與固定收支目標部位的 `_id`。現金部位可能同代碼（例如都叫 TWD），有 id 時只用 id 找，找不到就待確認（`noSource`／`noTarget`），不改用同代碼的其他部位；舊設定沒有 id 時才用 `from`／`code` 找第一個符合的部位。`from`、`code` 仍會寫入，供顯示與舊版頁面使用。 |
 | `dca[].from`、`recurring[].from` | 選填扣款帳戶（現金部位代碼；`recurring` 只用於 `loan`）。到期記錄時另寫一筆扣款紀錄，見下方「排程扣款」。舊版頁面會忽略此欄位（只記主紀錄、不扣現金），不影響資料正確性，因此未調整 `schema`。 |
 | `runs` | `{ "YYYY-MM": { status, by, auditId, recordedAt, checkedAt, reason, candidateId } }`，每個排程每月一個狀態。 |
 | `applied` | 由 `runs` 推導的月份清單（所有非 `upcoming` 的月份），保留給舊版頁面判斷「已處理」，避免舊頁面重複扣款。 |

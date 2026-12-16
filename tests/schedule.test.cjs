@@ -162,3 +162,13 @@ test('成交日延後：美股預設晚 1 天才到期，交易日期記成交�
   const monthEnd=scheduleSandbox({rows:[{...us}],dca:[{...plan()[0],from:undefined,day:31}],today:'2026-12-01'});
   assert.equal(monthEnd.applyDueDCA(),1);assert.equal(monthEnd.state().audit[0].input.tradeDate,'2026-12-01');assert.ok(monthEnd.state().dca[0].runs['2026-11'],'仍算 11 月那期');
 });
+
+test('同代碼的現金部位：以 fromId／targetId 辨識，扣到選的那個帳戶',()=>{
+  const a={_id:'C1',code:'TWD',name:'國泰',cls:'現金',shares:50000,prin:50000,price:1,avg:1,fx:1},b={_id:'C2',code:'TWD',name:'凱基',cls:'現金',shares:30000,prin:30000,price:1,avg:1,fx:1};
+  const row={_id:'A',code:'AAA',name:'測試',cls:'台股',shares:10,prin:1000,avg:100,price:100,fx:1};
+  const ctx=scheduleSandbox({rows:[row,a,b],dca:[{code:'AAA',amt:1000,day:16,auto:true,start:'2026-11',from:'TWD',fromId:'C2',applied:[]}],recurring:[{id:'r1',name:'房租',type:'expense',code:'TWD',targetId:'C2',amount:500,day:1,start:'2026-11',enabled:true}]});
+  ctx.applyDueDCA();ctx.applyDueRecurring();
+  const s=ctx.state();assert.equal(s.data.find(r=>r._id==='C1').shares,50000);assert.equal(s.data.find(r=>r._id==='C2').shares,28500);
+  const gone=scheduleSandbox({rows:[row,a],dca:[{code:'AAA',amt:1000,day:16,auto:true,start:'2026-11',from:'TWD',fromId:'C2',applied:[]}]});
+  assert.equal(gone.applyDueDCA(),0,'選的帳戶不在了不會改扣同代碼的另一個');assert.equal(gone.state().dca[0].runs['2026-11'].reason,'noSource');
+});

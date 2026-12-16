@@ -120,9 +120,18 @@ function scheduleEntry(type,s,month,before,next,extra){
 const RETRY_REASONS=['noTarget','noPrice','amount','noSource'];
 /* 扣款帳戶（選填 from）：定期定額與貸款還本到期時，另寫一筆連結的現金扣款紀錄（linkedTo 指向主紀錄）。
    主紀錄與扣款紀錄各只改一個部位，才能各自重算、刪除；刪除主紀錄時一併還原扣款。 */
-function sourceRow(rows,s){return s.from?rows.find(x=>x.code===s.from&&x.cls==='現金'):null;}
+// 現金部位可能同代碼（例如都叫 TWD），以 fromId／targetId（部位 _id）辨識；只有舊設定才退回用代碼找。
+function sourceRow(rows,s){
+  if(s.fromId)return rows.find(x=>x._id===s.fromId&&x.cls==='現金')||null;
+  return s.from?rows.find(x=>x.code===s.from&&x.cls==='現金')||null:null;
+}
+function recurringTarget(rows,r){
+  const cls=r.type==='loan'?'貸款':'現金';
+  if(r.targetId)return rows.find(x=>x._id===r.targetId&&x.cls===cls)||null;
+  return rows.find(x=>x.code===r.code&&x.cls===cls)||null;
+}
 function debitEntry(type,s,month,rows,amount,parent){
-  const before=clone(rows),next=clone(rows),row=next.find(x=>x.code===s.from&&x.cls==='現金'),value=(Number(row.shares)||0)-amount;
+  const src=sourceRow(rows,s),before=clone(rows),next=clone(rows),row=next.find(x=>x._id===src._id),value=(Number(row.shares)||0)-amount;
   Object.assign(row,{shares:value,prin:value,price:1,avg:1,fx:1});
   if(!row.lastUp||month>=row.lastUp)row.lastUp=month;
   const paidOn=dueDate(month,s.day),entry=scheduleEntry(type,s,month,before,next,{dueDate:paidOn,tradeDate:paidOn,label:`排程扣款：${type==='dca'?s.code+' 定期定額':(s.name||s.code)+' 還本'}`,linkedTo:parent.id,debit:amount});
@@ -145,9 +154,9 @@ const autoRun=(id,extra)=>({status:'recorded',by:'auto',auditId:id,recordedAt:ne
 const reviewRun=(reason,extra)=>({status:'needsReview',reason,flaggedAt:new Date().toISOString(),...extra});
 // Returns 'recorded' | 'marked' | 'review'.
 function runRecurring(r,month){
-  const target=data.find(x=>x.code===r.code&&x.cls===(r.type==='loan'?'貸款':'現金'));
+  const target=recurringTarget(data,r);
   if(!target){setRun(r,month,reviewRun('noTarget'));return 'review';}
-  const debit=r.type==='loan'&&r.from;
+  const debit=r.type==='loan'&&(r.from||r.fromId);
   if(debit&&!sourceRow(data,r)){setRun(r,month,reviewRun('noSource'));return 'review';}
   const existing=scheduleRecorded('recurring',r,month);
   if(existing){setRun(r,month,autoRun(existing.id));return 'marked';}
@@ -171,7 +180,7 @@ function runDca(p,month,{force=false}={}){
   const target=data.find(x=>x.code===p.code&&!['現金','貸款'].includes(x.cls));
   if(!target){setRun(p,month,reviewRun('noTarget'));return 'review';}
   if(!(target.price>0)||!(target.fx>0)||target.prin==null||!Number.isFinite(target.prin)){setRun(p,month,reviewRun('noPrice'));return 'review';}
-  if(p.from&&!sourceRow(data,p)){setRun(p,month,reviewRun('noSource'));return 'review';}
+  if((p.from||p.fromId)&&!sourceRow(data,p)){setRun(p,month,reviewRun('noSource'));return 'review';}
   const existing=scheduleRecorded('dca',p,month);
   if(existing&&!force){setRun(p,month,autoRun(existing.id));return 'marked';}
   const manual=!force&&manualBuyIn(target,month);
@@ -185,7 +194,7 @@ function runDca(p,month,{force=false}={}){
   const entry=scheduleEntry('dca',p,month,before,next,{label:'加碼',input});
   try{const plan=PortfolioCore.revise(next,[...audit,entry],audit.length,input);data=plan.rows;audit=plan.audit;}
   catch(e){data=next;audit.push(entry);}
-  if(p.from){const d=debitEntry('dca',p,month,data,amt,entry);data=d.rows;audit.push(d.entry);}
+  if(p.from||p.fromId){const d=debitEntry('dca',p,month,data,amt,entry);data=d.rows;audit.push(d.entry);}
   setRun(p,month,autoRun(entry.id));
   return 'recorded';
 }
