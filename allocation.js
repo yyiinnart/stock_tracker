@@ -86,26 +86,22 @@ function allocScaleHtml(t,label='台股溫度'){
  const i=allocNum(t)?Math.min(4,Math.max(0,Math.floor((t>=100?99.9:t)/20))):-1;
  return `<div class="alloc-scale" role="img" aria-label="${i<0?label+'資料不足':`${label} ${t.toFixed(1)}，${names[i]}`}"><div class="alloc-scale-track">${names.map((n,k)=>`<span class="lv-${k}${k===i?' is-on':''}"></span>`).join('')}${i<0?'':`<b style="left:${Math.max(0,Math.min(100,t))}%"></b>`}</div><div class="alloc-scale-labels">${names.map((n,k)=>`<span class="${k===i?'is-on lv-'+k:''}">${n}</span>`).join('')}</div></div>`;
 }
-// 2026-12-11 介面精簡: the hub shows where the number comes from — solid ＝ 資料 (and VIX), half ＝ 近似, hollow ＝ 固定, ringed ＝ 手動.
+// 2026-12-17 方案 A：來源直接寫在名稱下（資料不標；近似／固定／手動加小標籤），弧線輔助：近似＝虛線、固定＝灰色。
+// 取代 12-11 的中心圓點（實心／半實心／空心太難分）與圖例。
 const ALLOC_HUB={data:'data',vix:'data',approx:'approx',fixed:'fixed',manual:'manual'};
+const ALLOC_TAG={approx:'近似',fixed:'固定',manual:'手動'};
 function allocGaugeSvg(v,src){
+ const k=ALLOC_HUB[src]||'data';
  const pt=(val,r)=>{const a=Math.PI*(1-val/100);return [(60+r*Math.cos(a)).toFixed(1),(58-r*Math.sin(a)).toFixed(1)];};
  const ok=allocNum(v),[x,y]=pt(ok?v:0,46),[nx,ny]=pt(ok?v:0,34);
  const ticks=[0,25,50,75,100].map(t=>{const [a,b]=pt(t,46),[c,d]=pt(t,39);return `<line class="alloc-g-tick" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`;}).join('');
- return `<svg class="alloc-gauge-svg" viewBox="0 0 120 66" aria-hidden="true"><path class="alloc-g-track" d="M14 58 A46 46 0 0 1 106 58"/>${ok&&v>0?`<path class="alloc-g-value" d="M14 58 A46 46 0 0 1 ${x} ${y}"/>`:''}${ticks}${ok?`<line class="alloc-g-needle" x1="60" y1="58" x2="${nx}" y2="${ny}"/>${allocHubSvg(60,58,src)}`:''}</svg>`;
-}
-function allocHubSvg(x,y,src,r=4.5){
- const k=ALLOC_HUB[src]||'data';
- return `<circle class="alloc-g-hub is-${k}" cx="${x}" cy="${y}" r="${r}"/>${k==='approx'?`<path class="alloc-g-half" d="M${x-r} ${y} A${r} ${r} 0 0 0 ${x+r} ${y} Z"/>`:''}${k==='manual'?`<circle class="alloc-g-ring" cx="${x}" cy="${y}" r="${r+2.5}"/>`:''}`;
+ return `<svg class="alloc-gauge-svg" viewBox="0 0 120 66" aria-hidden="true"><path class="alloc-g-track" d="M14 58 A46 46 0 0 1 106 58"/>${ok&&v>0?`<path class="alloc-g-value is-${k}" d="M14 58 A46 46 0 0 1 ${x} ${y}"/>`:''}${ticks}${ok?`<line class="alloc-g-needle" x1="60" y1="58" x2="${nx}" y2="${ny}"/><circle class="alloc-g-hub" cx="60" cy="58" r="4.5"/>`:''}</svg>`;
 }
 function allocGaugesHtml(r){
- const used=new Set();
- const g=`<div class="alloc-gauges">${AllocCore.KEYS.map(k=>{const t=r.temps[k];if(t)used.add(ALLOC_HUB[t.source]||'data');
+ const g=`<div class="alloc-gauges">${AllocCore.KEYS.map(k=>{const t=r.temps[k],hub=t?ALLOC_HUB[t.source]||'data':'none',tag=ALLOC_TAG[hub];
   const src=t?ALLOC_SOURCE[t.source]:'缺資料',tip=[`${AllocCore.NAMES[k]} ${t?t.value.toFixed(1):'無資料'}`,src,t?.note||''].filter(Boolean).join('・');
-  return `<div class="alloc-gauge${t?'':' is-missing'}" data-key="${k}" data-src="${t?t.source:'none'}" role="img" aria-label="${safeText(tip)}" title="${safeText(tip)}">${allocGaugeSvg(t&&t.value,t&&t.source)}<b>${t?Math.round(t.value):'—'}</b><span>${AllocCore.NAMES[k]}${t?.note?'＊':''}</span></div>`;}).join('')}</div>`;
- const names={data:'資料',approx:'近似',fixed:'固定',manual:'手動'};
- const legend=[...['data','approx','fixed','manual']].filter(k=>used.has(k)).map(k=>`<span><svg viewBox="0 0 16 16" aria-hidden="true">${allocHubSvg(8,8,k==='data'?'data':k,4)}</svg>${names[k]}</span>`).join('');
- return g+(legend?`<p class="alloc-legend">${legend}</p>`:'');
+  return `<div class="alloc-gauge src-${hub}${t?'':' is-missing'}" data-key="${k}" data-src="${t?t.source:'none'}" role="img" aria-label="${safeText(tip)}" title="${safeText(tip)}">${allocGaugeSvg(t&&t.value,t&&t.source)}<b>${t?Math.round(t.value):'—'}</b><span>${AllocCore.NAMES[k]}</span>${tag?`<small class="alloc-tag is-${hub}">${tag}</small>`:''}</div>`;}).join('')}</div>`;
+ return g;
 }
 /* ---------- card ---------- */
 function allocHelpHtml(p,more=''){

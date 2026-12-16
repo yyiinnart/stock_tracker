@@ -28,13 +28,14 @@ const tile=page.locator('.ov-tile.ov-main[data-tile=alloc]');assert.equal(await 
 assert.match(await tile.locator('.alloc-scale').getAttribute('aria-label'),new RegExp(`^台股溫度 ${temp.toFixed(1)}，(低溫|偏冷|中性|偏熱|過熱)$`));
 assert.equal(await tile.locator('.ov-val b').innerText(),String(Math.round(temp)),'one temperature: the tile (whole number) and the scale agree');
 assert.equal(await card.locator('.alloc-gauge').count(),5);assert.equal(await card.locator('button.alloc-gauge').count(),0);
-assert.deepEqual(await card.locator('.alloc-gauge span').allInnerTexts(),['散戶＊','外資','位階','社交','量能']);   // 2026-12-15: ＊ = 缺 CNN 恐懼與貪婪，用固定值
+assert.deepEqual(await card.locator('.alloc-gauge span').allInnerTexts(),['散戶','外資','位階','社交','量能']);   // 2026-12-17: the source is a tag under the name (資料 has none)
+assert.deepEqual(await card.locator('.alloc-gauge').evaluateAll(g=>g.map(x=>x.querySelector('.alloc-tag')?.textContent||'')),['固定','近似','','近似','']);assert.equal(await card.locator('.alloc-legend').count(),0);assert.equal(await card.locator('.alloc-g-value.is-approx').count(),2);
 assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),String(Math.round(expected.temps.position.value)));   // 2026-12-11 介面精簡: whole numbers; the source is the hub dot (data-src)
 assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'33');   // 2026-12-11: 散戶 fixed 33; 社交／外資 approximated from 位階
-assert.equal(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="social"] .alloc-g-half').count(),1);
-assert.match(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('aria-label'),/^社交 [\d.]+・近似/);assert.match(await card.locator('.alloc-legend').innerText(),/資料\s*近似\s*固定/);
+assert.equal(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="social"] .alloc-g-value.is-approx').count(),1);
+assert.match(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('aria-label'),/^社交 [\d.]+・近似/);
 assert.equal(await card.locator('.alloc-gauge[data-key="social"] b').innerText(),String(Math.round(Math.max(0,Math.min(100,0.751*expected.temps.position.value-0.6)))));
-assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'fixed');assert.equal(await card.locator('.alloc-gauge[data-key="retail"] .alloc-g-hub.is-fixed').count(),1);
+assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'fixed');assert.equal(await card.locator('.alloc-gauge[data-key="retail"].src-fixed').count(),1);
 assert.equal(await card.locator('.alloc-gauge[data-key="volume"]').getAttribute('data-src'),'data');
 assert.equal(await tile.locator('.ov-date').innerText(),days.at(-1).slice(5).replace('-','/'));
 assert.equal(await card.locator('#allocCalib').count(),0,'2026-12-10: calibration left the page');
@@ -45,7 +46,7 @@ assert.notEqual(await page.locator('#allocIn_mean').getAttribute('placeholder'),
 await page.locator('#allocT_position').fill('47.6');await page.locator('#allocIn_amount').fill('900');
 await card.getByRole('button',{name:'套用手動值',exact:true}).click();
 assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),'48');
-assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'manual');assert.equal(await card.locator('.alloc-gauge[data-key="position"] .alloc-g-ring').count(),1);
+assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'manual');assert.equal(await card.locator('.alloc-gauge[data-key="position"] .alloc-tag').innerText(),'手動');
 const local=await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolio_alloc_local')));
 assert.deepEqual(local.ov[days.at(-1)],{inputs:{amount:9e10},temps:{position:47.6}});
 assert.equal(await page.evaluate(()=>JSON.stringify(marketSettings).includes('47.6')),false,'overrides are not synced');

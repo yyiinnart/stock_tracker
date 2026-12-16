@@ -1475,14 +1475,6 @@ details[open]>summary .more-ico{transform:rotate(90deg)}
 .ov-main .alloc-scale{margin:10px 0 2px}
 .alloc-gauge,.alloc-gauge:hover{cursor:default;border-color:transparent;background:none}
 .market-temp-card .alloc-gauges{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.alloc-g-hub.is-data,.alloc-g-hub.is-manual{fill:var(--gold)}
-.alloc-g-hub.is-fixed,.alloc-g-hub.is-approx{fill:var(--panel)}
-.alloc-g-half{fill:var(--gold)}
-.alloc-g-ring{fill:none;stroke:var(--gold);stroke-width:1.2}
-.alloc-legend{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0;font-size:11.5px;color:var(--ink2)}
-.alloc-legend span{display:inline-flex;align-items:center;gap:4px}
-.alloc-legend svg{width:12px;height:12px}
-.alloc-legend .alloc-g-hub{stroke-width:2}
 #planCard .section-heading{flex-wrap:wrap}
 #planCard .plan-info{margin-right:auto}
 .plan-overview{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;justify-content:flex-start;margin:10px 0 4px}
@@ -1523,3 +1515,10 @@ details[open]>summary .more-ico{transform:rotate(90deg)}
 .service-code-banner{align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}.service-code-banner .banner-actions{display:flex;gap:10px;align-items:center}.app-nav button[data-page="settings"].has-dot::after{background:var(--gold,#f5a623)}
 .service-code-banner .banner-actions button{margin-left:0}.service-code-banner .banner-actions .text-btn{background:transparent;color:var(--ink2);border:1px solid var(--line);text-decoration:none}
 .audit-row-copy .audit-cash{display:block;color:var(--ink2)}
+/* 2026-12-17 台股溫度儀表：來源標籤取代中心圓點 */
+.alloc-g-hub{fill:var(--gold);stroke:none}
+.alloc-g-value.is-approx{stroke-dasharray:5 4;stroke-linecap:butt}
+.alloc-gauge.src-fixed .alloc-g-value,.alloc-gauge.src-fixed .alloc-g-needle{stroke:var(--ink3)}.alloc-gauge.src-fixed .alloc-g-hub{fill:var(--ink3)}.alloc-gauge.src-fixed b{color:var(--ink2)}
+.alloc-tag{font-size:11px;line-height:16px;padding:0 6px;border-radius:8px;border:1px solid var(--line);color:var(--ink2);margin-top:2px}
+.alloc-tag.is-approx{color:var(--gold);border-color:rgba(212,175,55,.45)}.alloc-tag.is-manual{color:var(--accent);border-color:var(--accent)}
+@media(max-width:640px){.alloc-tag{font-size:10px;line-height:14px;padding:0 4px}}
