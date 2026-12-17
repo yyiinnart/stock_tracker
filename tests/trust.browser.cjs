@@ -49,8 +49,8 @@ try{browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrom
   const calc=await card.locator('.rebal-calc').innerText();
   assert.match(calc,/台股溫度 ＝ 五項平均：（[\d. ＋]+）÷ 5 ＝ \d+\.\d/);assert.match(calc,/級距表：溫度落在「.+」那段 → 建議區間/);
   assert.match(calc,/目前持股比例 ＝ 股票市值 700,000 TWD ÷（股票市值 ＋ 要投資的現金 300,000 TWD）＝ 70\.0%/);
-  // 2026-12-11: 社交／外資 are approximated from 位階
-  assert.match(await card.locator('.rebal-calc-trust').innerText(),/5 項中 1 項固定值、2 項近似・公式回測 4 筆，平均差 1\.0 個百分點（樣本內）・可信度 低/);
+  // 2026-12-17: only fallbacks count (no CNN series → 散戶 33, no FX series → 外資 38); 社交 近似 is not a fallback
+  assert.match(await card.locator('.rebal-calc-trust').innerText(),/5 項中 2 項抓不到資料、用備援值（散戶、外資）・公式回測 4 筆，平均差 1\.0 個百分點（樣本內）・可信度 低/);
   // One temperature on the page: the basis line, the market tile and the calc agree.
   const t=await page.locator('.ov-tile.ov-main[data-tile=alloc] .ov-val b').innerText(),exact=calc.match(/÷ 5 ＝ (\d+\.\d)/)[1];   // 2026-12-11 介面精簡: whole numbers on the cards
   assert.equal(String(Math.round(+exact)),t);assert.match(await card.locator('.rebal-basis').innerText(),new RegExp(`^${t} `));assert.match(await card.locator('.rebal-basis').getAttribute('aria-label'),new RegExp(`^台股溫度 ${exact.replace('.','\\.')}，`));

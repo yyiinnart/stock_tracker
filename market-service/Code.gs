@@ -13,7 +13,7 @@
 var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3,GUEST_QUOTE_MAX=30,SHARED_ROLES=['tw','us','vix'];
 // Program version, stamped by node build-cloud.cjs from this file's content (do not edit by hand). The app compares it to tell
 // whether this deployment is the latest code (2026-12-11).
-var MARKET_CODE='40268963fe';
+var MARKET_CODE='01c95ea30c';
 function reply_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
 function doGet(){return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,code:MARKET_CODE});}
 function doPost(e){
@@ -243,12 +243,15 @@ function fetchMarketData_(budgetMs,props){
  // 4) CNN Fear & Greed (2026-12-15: 台股溫度的散戶項目). One request; failures keep the old series.
  var fg=seriesMap_(om.fearGreed);
  if(Date.now()<deadline){var fr=fetchFearGreed_(start);if(fr.rows)fr.rows.forEach(function(r){fg[r[0]]=r[1];});else errors.push({source:'cnn',error:fr.error});}
+ // 5) 央行新臺幣/美元銀行間收盤匯率 (2026-12-17: 台股溫度的外資項目). The page lists the last ~20 business days; failures keep the old series.
+ var fx=seriesMap_(om.usdTwd);
+ if(Date.now()<deadline){var xr=fetchUsdTwd_();if(xr.rows)xr.rows.forEach(function(r){fx[r[0]]=r[1];});else errors.push({source:'cbc',error:xr.error});}
  props.setProperty('TWSE_DAY_COUNT',JSON.stringify(count));
  var clean=function(o){var out={};Object.keys(o).forEach(function(k){if(o[k]!==null&&k>=start)out[k]=o[k];});return out;};
  // Today's figures arrive in the evening and are left to the daily runs, not the backfill.
  var pending=days.filter(function(d){return d<today&&(!(d in fn)||!(d in mg));}).length;
  var market={volume:mapSeries_(clean(vol)),foreignNet:mapSeries_(clean(fn)),margin:mapSeries_(clean(mg)),foreignFutOI:mapSeries_(clean(oi)),
-  fearGreed:mapSeries_(clean(fg)),pending:pending,errors:errors,updatedAt:new Date().toISOString()};
+  fearGreed:mapSeries_(clean(fg)),usdTwd:mapSeries_(clean(fx)),pending:pending,errors:errors,updatedAt:new Date().toISOString()};
  // Days already checked and found empty are remembered so they are not refetched forever.
  var empty=function(o){return Object.keys(o).filter(function(k){return o[k]===null&&k>=start;}).sort();};
  market.checkedEmpty={foreignNet:empty(fn),margin:empty(mg)};
@@ -270,6 +273,17 @@ function fetchFearGreed_(since){
   var rows=Object.keys(map).sort().map(function(d){return [d,map[d]];});
   return rows.length?{rows:rows}:{error:'CNN 恐懼與貪婪指數沒有資料'};
  }catch(e){return {error:'CNN 恐懼與貪婪指數回應無法解析'};}
+}
+/* 央行「新臺幣/美元 銀行間收盤匯率」→ [[Taipei date, NTD per USD]]. The page is a plain table of the latest business days. */
+function fetchUsdTwd_(){
+ try{
+  var res=UrlFetchApp.fetch('https://www.cbc.gov.tw/tw/lp-645-1.html',{muteHttpExceptions:true,headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'}});
+  if(res.getResponseCode()!==200)return {error:'央行匯率 HTTP '+res.getResponseCode()};
+  var html=String(res.getContentText('UTF-8')),re=/<span>\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*<\/span>\s*<\/td>\s*<td[^>]*>\s*<span>\s*([\d.]+)\s*<\/span>/g,m,map={};
+  while((m=re.exec(html))){var v=Number(m[4]);if(isFinite(v)&&v>10&&v<100)map[m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2)]=v;}
+  var rows=Object.keys(map).sort().map(function(d){return [d,map[d]];});
+  return rows.length?{rows:rows}:{error:'央行匯率頁面沒有資料'};
+ }catch(e){return {error:'央行匯率回應無法解析'};}
 }
 /* History fetched on the user's own computer (work/seed-market.cjs) can be uploaded once,
    so the service never has to request a year of TWSE pages from Google's servers. */

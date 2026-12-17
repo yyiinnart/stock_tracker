@@ -21,7 +21,7 @@ async function callMarketService(method,extra={},connection=marketConnection,tim
 /* 市場服務程式版本（2026-12-11）：Code.gs 的 MARKET_CODE 由 node build-cloud.cjs 依程式內容自動蓋章，同時寫進下面的
    MARKET_CODE_LATEST。擁有者的 info／getMarket 回覆帶 code；不一樣（或沒帶＝12/11 以前的程式）→ 設定頁與市場工具列提示重新部署。
    只記在這台裝置（localStorage），唯讀連線不檢查（對方不能部署）。 */
-const MARKET_CODE_LATEST='40268963fe';
+const MARKET_CODE_LATEST='01c95ea30c';
 const MARKET_CODE_KEY='portfolio_market_code';
 function noteServiceCode(result,connection){
  if(!result||!connection||connection.role==='guest'||result.role==='guest')return;
@@ -562,7 +562,7 @@ function rebalCalcHtml({sm,band,style,tol,split,r,floor,M,months,plan,range,trus
  }
  if(r.action==='add'&&!r.floorHit&&style==='balance')rows.push(`加碼 ${ntd(r.amount)} 後持股約 ${((S+r.amount)/total*100).toFixed(1)}%，剩現金約 ${ntd(C-r.amount)}${floor>0?`（安全金 ${ntd(floor)}）`:''}`);
  if(r.action==='trim'||r.action==='hot')rows.push(`超出上緣 ＝ ${ntd(S)} − ${pct(band.equity[1])} × ${ntd(total)} ＝ ${ntd(Math.max(0,S-band.equity[1]/100*total))}`);
- const tr=trust&&isMarketGuest()?`資料 ${allocMD(trust.date)} 收盤（${trustWhen(trust)}）・可信度 ${TRUST_TEXT[trust.level]}`:trust?[`資料 ${allocMD(trust.date)} 收盤（${trustWhen(trust)}）`,trust.missing?`${trust.missing} 項缺資料`:'',trust.fixed?`5 項中 ${[trust.fixedOnly?`${trust.fixedOnly} 項固定值`:'',trust.approx?`${trust.approx} 項近似`:''].filter(Boolean).join('、')||`${trust.fixed} 項是估計值`}`:'5 項都有資料',
+ const tr=trust&&isMarketGuest()?`資料 ${allocMD(trust.date)} 收盤（${trustWhen(trust)}）・可信度 ${TRUST_TEXT[trust.level]}`:trust?[`資料 ${allocMD(trust.date)} 收盤（${trustWhen(trust)}）`,trust.missing?`${trust.missing} 項缺資料`:'',trust.fixed?`5 項中 ${trust.fixed} 項抓不到資料、用備援值（${trust.fallback.map(k=>AllocCore.NAMES[k]).join('、')}）`:'5 項都有資料',
   Number.isFinite(trust.mae)?`公式回測 ${trust.n} 筆，平均差 ${trust.mae.toFixed(1)} 個百分點${trust.inSample?'（樣本內）':''}`:'公式還沒有回測資料',`可信度 ${TRUST_TEXT[trust.level]}`].filter(Boolean).join('・'):'';
  // 2026-12-11 介面精簡: one 明細 row = 最近變化 (chip on the summary, full text and chart inside) ＋ 怎麼算出來的.
  return `<details class="rebal-calc rebal-detail"${rebalOpen.calc?' open':''} ontoggle="rebalOpen.calc=this.open"><summary class="rebal-foot">${sig&&sig.change||''}<span class="rebal-more">明細${mIcon('chevronRight','more-ico')}</span></summary>

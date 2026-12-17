@@ -1,4 +1,4 @@
-/* 台股溫度（逆向工程版 v1；2026-12-10 位階、量能改新公式）: pure calculations shared by the page and node tests.
+/* 台股溫度（逆向工程版 v1；2026-12-10 位階、量能改新公式；2026-12-17 位階改高低區間、外資改用匯率）: pure calculations shared by the page and node tests.
    持股% = 100 − 五項溫度平均 ÷ 2. No tickers here: the index and VIX series come from the user's own
    market settings, and market amounts from the TWSE FMTQIK monthly report (元). */
 (function(root){
@@ -11,26 +11,35 @@
  const clamp=v=>Math.max(0,Math.min(100,v));
  const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
  /* ===== 公式參數（擁有者在這裡更新；2026-12-10 起畫面上不能調） =====
-    位階 = posA + posB × z，z =（今日收盤 − 近 posDays 日收盤平均）÷ 近 posDays 日收盤母體標準差（含今日）。
+    位階（2026-12-17 起）= posA + posB ×（今日收盤 − 近 posDays 日最低收盤）÷（近 posDays 日最高收盤 − 最低收盤），含今日；
+      最高＝最低（沒有波動）時取中間 0.5。取代 12-10 的 z 分數公式。
     量能 = volK ×（當日成交金額 ÷ 前 volDays 個交易日平均，不含當日）+ volC。兩項都限制在 0–100。
-    社交 = socialPosK × 位階 + socialPosC；外資 = foreignPosC + foreignPosK × 位階（2026-12-11 起，暫時的近似公式，
-      用 2026/12/2～12/11 的 12 筆讀數擬合；位階＝上面算出的位階溫度，有手動值時用手動值；結果限制在 0–100）。
-      位階算不出來時用 socialFixed／foreign 固定值。把 socialPosK/C 或 foreignPosK/C 設成 null 就回到下面的舊規則：
+    社交 = socialPosK × 位階 + socialPosC（2026-12-11 起，暫時的近似公式，用 2026/12/2～12/11 的 12 筆讀數擬合；
+      位階＝上面算出的位階溫度，有手動值時用手動值；結果限制在 0–100）。位階算不出來時用 socialFixed 固定值。
+    外資（2026-12-17 起，暫定；foreignFx 為 true 時）= foreignFxA + foreignFxB × z，
+      z =（今日新台幣兌美元收盤 − 近 fxDays 日平均）÷ 近 fxDays 日母體標準差；fxWithToday 為 true 時近 fxDays 日含今日，
+      false 時用今日之前的 fxDays 日。匯率＝央行「新臺幣/美元 銀行間收盤匯率」（市場服務抓取）；當天抓不到（且沒有手動值）時
+      沿用前一個營業日的 z（備援，最多 FX_MAX_AGE 天前），再沒有才用固定值 foreign。舊的位階近似（foreignPosC + foreignPosK × 位階）在 12/17 大漲日差了 20 分，已停用（設成 null）。
+    把 socialPosK/C 設成 null、foreignFx 設成 false 且 foreignPosK/C 為 null 就回到下面的舊規則：
     社交 = socialA − socialB × VIX（兩個都有值時），否則用 socialFixed。
     散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值（散戶 retail、外資 foreign）。
     散戶（2026-12-15 起，retailFng 為 true 時）= CNN 恐懼與貪婪指數，取計算日期之前最後一個美股交易日的收盤值，0–100 直接當溫度；
       抓不到（或最近一筆超過 FNG_MAX_AGE 天）且沒有手動值時用固定值 retail（33）。 */
- const MODEL={posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31.0,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:-0.385,foreignPosC:64.3,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true};
+ const MODEL={posDays:13,posA:9.85,posB:77.74,volK:87.6,volC:-20.3,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:null,foreignPosC:null,
+  foreignFx:true,fxDays:11,fxWithToday:true,foreignFxA:37.3,foreignFxB:14.7,
+  socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true};
+ // 外資匯率公式的註記（ⓘ 用）：舊的位階近似在哪一天差多少。
+ const FOREIGN_OLD={date:'2026-12-17',gap:20};
  // 散戶＝CNN 恐懼與貪婪指數的驗證：2026/12/2～12/15 共 10 筆讀數，散戶項目平均誤差約 2 分（擁有者回測）。
- const FNG_CHECK={from:'2026-12-02',to:'2026-12-15',n:10,mae:2},FNG_MAX_AGE=7;
+ const FNG_CHECK={from:'2026-12-02',to:'2026-12-15',n:10,mae:2},FNG_MAX_AGE=7,FX_MAX_AGE=7;
  // 回測準確度（擁有者私下回測後更新）：持股% 的平均絕對誤差。inSample＝公式就是用這幾筆擬合的，實際誤差可能較大。
  // 2026-12-11: 新公式（社交／外資用位階近似、散戶 33）回測 12/4、12/8、12/9、12/10 四筆收盤後讀數（樣本內）。
  const ACCURACY={version:'2026-12-11',n:4,holdingMae:1.0,holdingMax:1.9,bias:0.0,inSample:true};
  function defaultParams(){return {...MODEL};}
  function defaults(){return {version:1,params:defaultParams(),log:[]};}
  // [min, max, integer?, nullable?]
- const PARAM_RULES={socialPosK:[-1000,1000,false,true],socialPosC:[-1000,1000,false,true],foreignPosK:[-1000,1000,false,true],foreignPosC:[-1000,1000,false,true],posDays:[2,250,true],posA:[-1000,1000],posB:[-1000,1000],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
- const PARAM_NAMES={socialPosK:'社交（位階係數）',socialPosC:'社交（常數）',foreignPosK:'外資（位階係數）',foreignPosC:'外資（常數）',posDays:'位階天數',posA:'位階常數 a',posB:'位階係數 b',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
+ const PARAM_RULES={socialPosK:[-1000,1000,false,true],socialPosC:[-1000,1000,false,true],foreignPosK:[-1000,1000,false,true],foreignPosC:[-1000,1000,false,true],fxDays:[2,250,true],foreignFxA:[-1000,1000],foreignFxB:[-1000,1000],posDays:[2,250,true],posA:[-1000,1000],posB:[-1000,1000],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
+ const PARAM_NAMES={socialPosK:'社交（位階係數）',socialPosC:'社交（常數）',foreignPosK:'外資（位階係數）',foreignPosC:'外資（常數）',fxDays:'匯率天數',foreignFxA:'外資（匯率常數）',foreignFxB:'外資（匯率係數）',posDays:'位階天數',posA:'位階常數 a',posB:'位階係數 b',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
  function validateParams(p){
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('台股溫度參數格式不正確');
   for(const [k,[lo,hi,int,nullable]] of Object.entries(PARAM_RULES)){
@@ -65,8 +74,12 @@
   // Saved before the 2026-12-10 formulas (no posA): untouched old defaults move to the new ones; tuned values stay.
   if(v.params&&typeof v.params==='object'&&!('posA' in saved)){
    if(saved.posDays===14)saved.posDays=13;
-   if(saved.volK===76&&saved.volC===-3.5){saved.volK=107.6;saved.volC=-31.0;}
+   if(saved.volK===76&&saved.volC===-3.5){delete saved.volK;delete saved.volC;}
   }
+  // 2026-12-17: untouched 12-10／12-11 defaults move to the new 位階 range formula, 量能 coefficients and 外資 FX rule.
+  if(saved.posA===55.7&&saved.posB===29.4){delete saved.posA;delete saved.posB;}
+  if(saved.volK===107.6&&saved.volC===-31){delete saved.volK;delete saved.volC;}
+  if(saved.foreignPosK===-0.385&&saved.foreignPosC===64.3){delete saved.foreignPosK;delete saved.foreignPosC;}
   const out={version:1,params:{...defaultParams(),...saved},log:Array.isArray(v.log)?JSON.parse(JSON.stringify(v.log)):[]};
   validate(out);return out;
  }
@@ -125,13 +138,21 @@
   return 100-v.reduce((a,b)=>a+b,0)/KEYS.length/2;
  }
  const lastBefore=(rows,date,n)=>rows.filter(r=>r[0]<date).slice(-n).map(r=>r[1]);
+ // 外資匯率視窗：今日匯率 x 與近 fxDays 日（fxWithToday 為 true 時含今日）的平均、母體標準差；天數不足回傳 null.
+ function fxWindow(rows,date,x,p){
+  const today=p.fxWithToday!==false,need=today?p.fxDays-1:p.fxDays,prev=lastBefore(rows,date,need);
+  if(prev.length<need||!num(x))return null;
+  const win=today?[...prev,x]:prev,mean=win.reduce((a,b)=>a+b,0)/win.length;
+  return {mean,sd:Math.sqrt(win.reduce((a,b)=>a+(b-mean)**2,0)/win.length)};
+ }
+ const zOf=(x,w)=>w.sd>0?(x-w.mean)/w.sd:0;
  const onDate=(rows,date)=>{const r=rows.find(x=>x[0]===date);return r?r[1]:null;};
- /* opts: {index, amount, vix, fng: [[date,value]], date, params, overrides:{inputs:{close,hi,lo,amount,avg,vix}, temps:{key:value}}}
+ /* opts: {index, amount, vix, fng, fx: [[date,value]], date, params, overrides:{inputs:{close,hi,lo,amount,avg,vix,fng,fx,fxMean,fxSd}, temps:{key:value}}}
     date defaults to the latest day with both index and amount (else the latest index or amount date). Inputs default to the series; any input or temperature can be
-    overridden by hand. Returns temps {key:{value,source,note}} with source data|manual|fixed|vix. */
+    overridden by hand. Returns temps {key:{value,source,note}} with source data|manual|fixed|vix|approx|prev (prev＝沿用前一日，備援值). */
  function compute(opts){
   const o=opts||{},p={...defaultParams(),...(o.params||{})},ov=o.overrides||{},oi=ov.inputs||{},ot=ov.temps||{};
-  const index=cleanRows(o.index),amount=cleanRows(o.amount),vixRows=cleanRows(o.vix),fngRows=cleanRows(o.fng,1,true).filter(r=>r[1]<=100);
+  const index=cleanRows(o.index),amount=cleanRows(o.amount),vixRows=cleanRows(o.vix),fngRows=cleanRows(o.fng,1,true).filter(r=>r[1]<=100),fxRows=cleanRows(o.fx);
   // 2026-12-11: default to the latest day that has both the index close and the turnover (a finished trading day).
   // Before the exchange posts today's turnover, the index series can already hold today's intraday bar; using that day
   // left 量能 missing and 位階 on an intraday price. Without any common day, fall back to the latest date of either.
@@ -140,15 +161,20 @@
   const date=o.date&&DATE_RE.test(o.date)?o.date:latest;
   const inputs={},src={},temps={},missing=[];
   const pick=(key,auto)=>{if(num(oi[key])){src[key]='manual';return oi[key];}src[key]=auto==null?null:'data';return auto;};
-  // 位階: z of today's close against the last posDays closes (today included, population standard deviation).
+  // 位階 (2026-12-17): where today's close sits between the lowest and highest of the last posDays closes (today included).
   if(date){
    const prev=lastBefore(index,date,p.posDays-1);
    inputs.close=pick('close',onDate(index,date));
    const win=prev.length>=p.posDays-1&&num(inputs.close)?[...prev,inputs.close]:null;
-   const mean=win?win.reduce((a,b)=>a+b,0)/win.length:null;
-   inputs.mean=pick('mean',mean);
-   inputs.sd=pick('sd',win?Math.sqrt(win.reduce((a,b)=>a+(b-mean)**2,0)/win.length):null);
+   inputs.hi=pick('hi',win?Math.max(...win):null);
+   inputs.lo=pick('lo',win?Math.min(...win):null);
    inputs.posCount=prev.length+(num(inputs.close)?1:0);
+   // 外資 (2026-12-17): z of today's NTD/USD close against the last fxDays closes (population SD; today in or out by fxWithToday).
+   inputs.fx=pick('fx',onDate(fxRows,date));
+   const w=fxWindow(fxRows,date,inputs.fx,p);
+   inputs.fxMean=pick('fxMean',w?w.mean:null);
+   inputs.fxSd=pick('fxSd',w?w.sd:null);
+   inputs.fxCount=lastBefore(fxRows,date,p.fxDays).length+(num(inputs.fx)?1:0);
    // 量能: today's amount against the average of the volDays trading days before it (today not included).
    const prevA=lastBefore(amount,date,p.volDays);
    inputs.amount=pick('amount',onDate(amount,date));
@@ -161,9 +187,9 @@
    inputs.fng=pick('fng',fresh?g[1]:null);inputs.fngDate=src.fng==='data'?g[0]:null;
   }
   const set=(k,value,source,note)=>{temps[k]=num(value)?{value:clamp(value),source,...(note?{note}:{})}:null;};
-  if(num(inputs.close)&&num(inputs.mean)&&num(inputs.sd)&&inputs.sd>=0){
-   inputs.z=inputs.sd>0?(inputs.close-inputs.mean)/inputs.sd:0;
-   set('position',p.posA+p.posB*inputs.z,'data');
+  if(num(inputs.close)&&num(inputs.hi)&&num(inputs.lo)&&inputs.hi>=inputs.lo){
+   inputs.posRatio=inputs.hi>inputs.lo?(inputs.close-inputs.lo)/(inputs.hi-inputs.lo):0.5;
+   set('position',p.posA+p.posB*inputs.posRatio,'data');
   }else set('position',null);
   if(num(inputs.amount)&&num(inputs.avg)&&inputs.avg>0){inputs.ratio=inputs.amount/inputs.avg;set('volume',p.volK*inputs.ratio+p.volC,'data');}
   else set('volume',null);
@@ -178,14 +204,27 @@
   }else set('social',p.socialFixed,'fixed');
   // 散戶 ← 融資 20 日變化百分位, 外資 ← 外資現貨＋期貨百分位 (opts.raw, from the risk temperature).
   const raw=o.raw||{};inputs.retailRaw=num(raw.retail)?raw.retail:null;inputs.foreignRaw=num(raw.foreign)?raw.foreign:null;
-  if(foreignPos)fromPos('foreign','foreignPosK','foreignPosC',p.foreign);
+  // 2026-12-17: 外資 = foreignFxA + foreignFxB × 匯率 z (暫定), ahead of the old 位階 approximation.
+  const foreignFx=p.foreignFx===true;
+  if(foreignFx){
+   // Without today's rate (or its window) and no manual rate: the previous business day's z (source 'prev', a fallback),
+   // if that day is no older than FX_MAX_AGE days; otherwise the fixed value.
+   const prevDay=fxRows.filter(r=>r[0]<date).at(-1),prevW=prevDay&&(Date.parse(date)-Date.parse(prevDay[0]))/864e5<=FX_MAX_AGE?fxWindow(fxRows,prevDay[0],prevDay[1],p):null;
+   if(num(inputs.fx)&&num(inputs.fxMean)&&num(inputs.fxSd)&&inputs.fxSd>=0){
+    inputs.fxZ=zOf(inputs.fx,{mean:inputs.fxMean,sd:inputs.fxSd});
+    set('foreign',p.foreignFxA+p.foreignFxB*inputs.fxZ,'data');
+   }else if(prevW&&src.fx!=='manual'){
+    inputs.fxZ=zOf(prevDay[1],prevW);inputs.fxZDate=prevDay[0];
+    set('foreign',p.foreignFxA+p.foreignFxB*inputs.fxZ,'prev',`缺當天匯率，沿用 ${+prevDay[0].slice(5,7)}/${+prevDay[0].slice(8)} 的 z`);
+   }else set('foreign',p.foreign,'fixed','缺新台幣匯率，用固定值');
+  }else if(foreignPos)fromPos('foreign','foreignPosK','foreignPosC',p.foreign);
   // 2026-12-15: 散戶 = CNN 恐懼與貪婪指數 (0–100 as is); without it the fixed value.
   const fng=p.retailFng===true;
   if(fng){
    if(num(inputs.fng))set('retail',inputs.fng,src.fng==='manual'?'manual':'data');
    else set('retail',p.retail,'fixed','缺 CNN 恐懼與貪婪指數，用固定值');
   }
-  for(const k of [...(fng?[]:['retail']),...(foreignPos?[]:['foreign'])]){
+  for(const k of [...(fng?[]:['retail']),...(foreignFx||foreignPos?[]:['foreign'])]){
    const a=p[k+'A'],b=p[k+'B'],x=inputs[k+'Raw'];
    if(num(a)&&num(b)&&num(x))set(k,a+b*x,'data');
    else set(k,p[k],'fixed',num(a)&&num(b)?'缺資料，用固定值':'');
@@ -201,7 +240,7 @@
  function makeRecord({at,date,app,result,note}){
   const tool=Object.fromEntries(KEYS.map(k=>[k,r2(result&&result.values[k])]));tool.holding=r2(result&&result.holding);
   const i=result&&result.inputs||{},inputs={};
-  for(const k of ['close','mean','sd','amount','avg','vix','fng','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
+  for(const k of ['close','hi','lo','amount','avg','vix','fng','fx','fxMean','fxSd','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
   const out={at:String(at),...(date?{date}:{}),app:Object.fromEntries(VALUE_KEYS.map(k=>[k,Number(app[k])])),tool,inputs};
   if(note)out.note=String(note).slice(0,60);
   validateRecord(out);return out;
@@ -247,6 +286,6 @@
  // Smoothed temperature for rebalancing: mean of the daily five-item averages that exist.
  function smooth(temps){const v=(temps||[]).filter(num);return v.length?{value:v.reduce((a,b)=>a+b,0)/v.length,n:v.length}:null;}
  const tempOf=holding=>num(holding)?(100-holding)*2:null;
- root.AllocCore={ACCURACY,FNG_CHECK,FNG_MAX_AGE,KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
+ root.AllocCore={ACCURACY,FNG_CHECK,FOREIGN_OLD,FNG_MAX_AGE,FX_MAX_AGE,FALLBACK_SOURCES:['fixed','prev'],KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
  if(typeof module!=='undefined')module.exports=root.AllocCore;
 })(globalThis);

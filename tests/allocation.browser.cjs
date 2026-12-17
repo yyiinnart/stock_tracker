@@ -29,10 +29,10 @@ assert.match(await tile.locator('.alloc-scale').getAttribute('aria-label'),new R
 assert.equal(await tile.locator('.ov-val b').innerText(),String(Math.round(temp)),'one temperature: the tile (whole number) and the scale agree');
 assert.equal(await card.locator('.alloc-gauge').count(),5);assert.equal(await card.locator('button.alloc-gauge').count(),0);
 assert.deepEqual(await card.locator('.alloc-gauge span').allInnerTexts(),['散戶','外資','位階','社交','量能']);   // 2026-12-17: the source is a tag under the name (資料 has none)
-assert.deepEqual(await card.locator('.alloc-gauge').evaluateAll(g=>g.map(x=>x.querySelector('.alloc-tag')?.textContent||'')),['固定','近似','','近似','']);assert.equal(await card.locator('.alloc-legend').count(),0);assert.equal(await card.locator('.alloc-g-value.is-approx').count(),2);
+assert.deepEqual(await card.locator('.alloc-gauge').evaluateAll(g=>g.map(x=>x.querySelector('.alloc-tag')?.textContent||'')),['固定','固定','','近似','']);assert.equal(await card.locator('.alloc-legend').count(),0);assert.equal(await card.locator('.alloc-g-value.is-approx').count(),1);   // 2026-12-17: 外資 without FX → 固定
 assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),String(Math.round(expected.temps.position.value)));   // 2026-12-11 介面精簡: whole numbers; the source is the hub dot (data-src)
-assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'33');   // 2026-12-11: 散戶 fixed 33; 社交／外資 approximated from 位階
-assert.equal(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="social"] .alloc-g-value.is-approx').count(),1);
+assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'33');   // 2026-12-11: 散戶 fixed 33; 社交 approximated from 位階
+assert.equal(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('data-src'),'approx');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'fixed');assert.equal(await card.locator('.alloc-gauge[data-key="social"] .alloc-g-value.is-approx').count(),1);
 assert.match(await card.locator('.alloc-gauge[data-key="social"]').getAttribute('aria-label'),/^社交 [\d.]+・近似/);
 assert.equal(await card.locator('.alloc-gauge[data-key="social"] b').innerText(),String(Math.round(Math.max(0,Math.min(100,0.751*expected.temps.position.value-0.6)))));
 assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'fixed');assert.equal(await card.locator('.alloc-gauge[data-key="retail"].src-fixed').count(),1);
@@ -42,7 +42,7 @@ assert.equal(await card.locator('#allocCalib').count(),0,'2026-12-10: calibratio
 // 進階：計算資料 (owner only): overrides stay on this device only.
 await page.evaluate(()=>{allocHelpOpen=true;allocOpen.data=true;renderMarketPage();});   // 2026-12-11 介面精簡: inside 明細
 assert.match(await card.locator('#allocData > summary').innerText(),/^進階：計算資料/);
-assert.notEqual(await page.locator('#allocIn_mean').getAttribute('placeholder'),'無資料','mean/sd placeholders come from the data');
+assert.notEqual(await page.locator('#allocIn_hi').getAttribute('placeholder'),'無資料','hi/lo placeholders come from the data');assert.equal(await page.locator('#allocIn_fx').getAttribute('placeholder'),'無資料');
 await page.locator('#allocT_position').fill('47.6');await page.locator('#allocIn_amount').fill('900');
 await card.getByRole('button',{name:'套用手動值',exact:true}).click();
 assert.equal(await card.locator('.alloc-gauge[data-key="position"] b').innerText(),'48');
@@ -66,6 +66,26 @@ await page.evaluate(d=>{marketCache.market.fearGreed=[[d,61.4]];renderMarketPage
 assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'61');assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'data');
 assert.match(await card.locator('#allocData').innerText(),new RegExp('恐懼與貪婪取 '+days.at(-2).slice(5).replace('-','/')+' 美股收盤'));
 await page.evaluate(()=>{marketCache.market.fearGreed=[];renderMarketPage();});
+// 2026-12-17: 外資 = 37.3 + 14.7 × 匯率 z. Without the central bank series: fixed 38 and a note; manual rate; the service series once it arrives.
+assert.match(await card.locator('.temp-notes').innerText(),/外資抓不到央行新臺幣\/美元收盤匯率，暫用固定值 38/);
+assert.match(await card.locator('#allocData').innerText(),/抓不到央行新臺幣\/美元銀行間收盤匯率：可手動輸入/);
+await page.locator('#allocIn_fx').fill('33.2');await page.locator('#allocIn_fxMean').fill('33');await page.locator('#allocIn_fxSd').fill('0.1');await card.getByRole('button',{name:'套用手動值',exact:true}).click();
+assert.equal(await card.locator('.alloc-gauge[data-key="foreign"] b').innerText(),'67');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'data');
+await card.getByRole('button',{name:'清除手動值',exact:true}).click();
+const fxRows=days.map((d,i)=>[d,33+((i*7)%5)*0.01]);
+await page.evaluate(r=>{marketCache.market.usdTwd=r;renderMarketPage();},fxRows);
+const fxExp=A.compute({fx:fxRows,date:days.at(-1)}).temps.foreign;
+assert.equal(await card.locator('.alloc-gauge[data-key="foreign"] b').innerText(),String(Math.round(fxExp.value)));assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'data');
+assert.match(await card.locator('#allocData').innerText(),/匯率 z -?[\d.]+/);
+assert.equal(await card.locator('.temp-notes').innerText().then(t=>/外資抓不到/.test(t)),false);
+// No rate today → the previous day's z (沿用, a fallback: grey, counted by 可信度).
+await page.evaluate(r=>{marketCache.market.usdTwd=r;renderMarketPage();},fxRows.slice(0,-1));
+const prevExp=A.compute({fx:fxRows.slice(0,-1),date:days.at(-1)}).temps.foreign;assert.equal(prevExp.source,'prev');
+assert.equal(await card.locator('.alloc-gauge[data-key="foreign"]').getAttribute('data-src'),'prev');assert.equal(await card.locator('.alloc-gauge[data-key="foreign"] .alloc-tag').innerText(),'沿用');
+assert.equal(await card.locator('.alloc-gauge[data-key="foreign"] b').innerText(),String(Math.round(prevExp.value)));
+assert.match(await card.locator('.temp-notes').innerText(),new RegExp('外資今天抓不到新臺幣/美元收盤匯率，沿用 '));
+assert.equal(await page.evaluate(()=>allocTrust().fallback.includes('foreign')),true);
+await page.evaluate(()=>{marketCache.market.usdTwd=[];renderMarketPage();});
 // Pasting two FMTQIK months adds newer days and wins over the service data.
 const paste=fmt(2026,'02',[['12','90,000,000,000','1,100.00'],['13','70,000,000,000','900.00']])+'\n'+fmt(2026,'01',[['30','85,000,000,000','1,020.00']]);
 await page.locator('#allocPaste').fill(paste);await card.getByRole('button',{name:'讀取',exact:true}).click();

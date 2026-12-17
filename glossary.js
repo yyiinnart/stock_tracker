@@ -6,7 +6,8 @@
 // 2026-12-11: 散戶／外資／社交 wording follows allocation-core.js MODEL (the owner edits the coefficients there).
 const ALLOC_APPROX=(()=>{const p=typeof AllocCore!=='undefined'?AllocCore.defaultParams():{},n=v=>typeof v==='number'&&Number.isFinite(v),sg=v=>v<0?'−':'＋',FIT='這是暫時的近似公式，用 2026/12/2～12/11 的 12 筆讀數擬合。';
  return {social:n(p.socialPosK)&&n(p.socialPosC)?`目前用位階換算：${p.socialPosK} × 位階 ${sg(p.socialPosC)} ${Math.abs(p.socialPosC)}（0–100）。${FIT}`:n(p.socialA)?'參考美股波動指數 VIX：VIX 越低（越安心），這項越高。':`目前先用固定值 ${p.socialFixed??''}。`,
-  foreign:n(p.foreignPosK)&&n(p.foreignPosC)?`目前用位階換算：${p.foreignPosC} ${sg(p.foreignPosK)} ${Math.abs(p.foreignPosK)} × 位階（0–100）。${FIT}`:n(p.foreignA)?'':`目前先用固定值 ${p.foreign??''}。`,
+  foreign:p.foreignFx===true?(()=>{const o=AllocCore.FOREIGN_OLD,span=p.fxWithToday===false?`前 ${p.fxDays} 日`:`近 ${p.fxDays} 日（含今日）`;return `暫定用新台幣兌美元匯率換算：${p.foreignFxA} ${sg(p.foreignFxB)} ${Math.abs(p.foreignFxB)} × z，z＝今天央行收盤匯率比${span}平均高幾個標準差（0–100）。舊的位階近似在 ${+o.date.slice(5,7)}/${+o.date.slice(8)} 大漲日差了 ${o.gap} 分，已停用。`;})()
+   :n(p.foreignPosK)&&n(p.foreignPosC)?`目前用位階換算：${p.foreignPosC} ${sg(p.foreignPosK)} ${Math.abs(p.foreignPosK)} × 位階（0–100）。${FIT}`:n(p.foreignA)?'':`目前先用固定值 ${p.foreign??''}。`,
   retail:p.retailFng===true?'':n(p.retailA)?'':`目前先用固定值 ${p.retail??''}。`};})();
 const GLOSSARY_GROUPS=['持倉','市場溫度','持股建議','連線'];
 const GLOSSARY={
@@ -27,13 +28,13 @@ const GLOSSARY={
   return {group:'市場溫度',term:'散戶',short:`用 CNN 恐懼與貪婪指數（前一個美股交易日的收盤值），0–100 直接當溫度。越高代表投資人越貪婪、越積極。根據 ${md(c.from)}～${md(c.to)} 共 ${c.n} 筆讀數驗證，平均誤差約 ${c.mae} 分。`,more:`資料來源：CNN Fear & Greed（由市場服務每天抓取）。抓不到時可在「台股溫度 → 明細 → 進階：計算資料」手動輸入；數據缺漏時改用固定值 ${AllocCore.defaultParams().retail}。`};})()
   :{group:'市場溫度',term:'散戶',short:`散戶借錢買股（融資）的熱度。越高代表散戶越積極。${ALLOC_APPROX.retail}`},
 
- foreign:{group:'市場溫度',term:'外資',short:`外資買賣的方向。越高代表外資越偏向買進。${ALLOC_APPROX.foreign}`},
+ foreign:{group:'市場溫度',term:'外資',short:`外資買賣的方向。越高代表外資越偏向買進。${ALLOC_APPROX.foreign}`,...(typeof AllocCore!=='undefined'&&AllocCore.defaultParams().foreignFx===true?{more:`資料來源：央行「新臺幣/美元 銀行間收盤匯率」（由市場服務每天抓取）。當天抓不到時沿用前一日的 z（可信度會降低），也可在「台股溫度 → 明細 → 進階：計算資料」手動輸入；連前一日都沒有時改用固定值 ${AllocCore.defaultParams().foreign}。`}:{})},
 
- posIndex:{group:'市場溫度',term:'位階（大盤）',short:'大盤指數在最近幾週高低之間的位置。越高代表近期漲得越多。'},
+ posIndex:{group:'市場溫度',term:'位階（大盤）',short:'大盤指數在最近幾週高低之間的位置。越高代表近期漲得越多。',...(typeof AllocCore!=='undefined'?(()=>{const p=AllocCore.defaultParams();return {more:`${p.posA} ＋ ${p.posB} ×（今日收盤 − ${p.posDays} 日最低收盤）÷（${p.posDays} 日最高收盤 − ${p.posDays} 日最低收盤），${p.posDays} 日含今天，限制在 0–100。`};})():{})},
  social:{group:'市場溫度',term:'社交',short:`市場整體的恐慌或樂觀程度。${ALLOC_APPROX.social}`},
 
- volume:{group:'市場溫度',term:'量能',short:'今天成交量跟最近一個月平均比，熱不熱絡。越高代表交易越熱。'},
- source:{group:'市場溫度',term:'資料／近似／固定／手動',short:'儀表名稱下的小標籤說明數字來源：沒有標籤＝資料（用市場資料算出）；「近似」＝用其他項目換算的暫時公式（弧線是虛線）；「固定」＝這一項目前用固定值（儀表變灰）；「手動」＝自己輸入的值。近似和固定越多，溫度越不準。'},
+ volume:{group:'市場溫度',term:'量能',short:'今天成交量跟最近一個月平均比，熱不熱絡。越高代表交易越熱。',...(typeof AllocCore!=='undefined'?(()=>{const p=AllocCore.defaultParams();return {more:`${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 日平均成交金額）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}，限制在 0–100。`};})():{})},
+ source:{group:'市場溫度',term:'資料／近似／固定／手動',short:'儀表名稱下的小標籤說明數字來源：沒有標籤＝資料（用市場資料算出）；「近似」＝用其他項目換算的暫時公式（弧線是虛線）；「固定」＝資料抓不到，暫用固定值（儀表變灰）；「沿用」＝今天的資料抓不到，沿用前一日的算法結果（儀表變灰）；「手動」＝自己輸入的值。固定和沿用是備援值，越多溫度越不準，可信度也會降低。'},
 
  riskTemp:{group:'市場溫度',term:'風控溫度',short:'另一套估台股熱度的舊算法，用四項指標（大盤位階、外資、融資、成交量）。目前只用來對照台股溫度準不準，持股建議不看它，所以新裝置預設隱藏（設定 → 市場與報價 → 進階可以打開）。'},
  longStyle:{group:'持股建議',term:'長期投入（風格）',short:'依你自己的級距表決定持股比例，通常設在比較高的水準，溫度只做小幅調整：冷的時候加碼，熱的時候暫停加碼。適合打算長期持有、很少出場的人。'},
@@ -45,7 +46,7 @@ const GLOSSARY={
  maxReach:{group:'持股建議',term:'可達上限',short:'保留安全金之後，持股比例最多只能到這裡。建議區間超過這條線的部分達不到。'},
  pace:{group:'持股建議',term:'分月補齊',short:'長期投入不建議一次補足差距。便宜（低溫、偏冷）時約 6 個月補齊，中性約 12 個月，偏熱以上不額外加碼；會先把每月定期定額算進去。月數可在設定調整。',more:'估算時假設定期定額用每月新進的錢，不動計入的現金；額外加碼只用安全金以上的現金。股價變動會讓實際月數不同。'},
  income:{group:'持股建議',term:'每月有固定收入嗎',short:'有固定收入（薪水等）的人，現金會自己補回來；沒有固定收入（靠存款、退休金）的人，生活費會一直扣，所以安全金要留多一點、加碼要慢一點。選了之後會帶出不同的預設，之後都能改。'},
- trust:{group:'持股建議',term:'可信度',short:'台股溫度有多可靠。高：公式回測的平均差在 2 以內，而且五項都用即時資料；中：平均差在 4 以內，或還沒有回測；低：有項目缺資料、資料超過 5 天沒更新，或平均差超過 4。'},
+ trust:{group:'持股建議',term:'可信度',short:'台股溫度有多可靠。高：公式回測的平均差在 2 以內，而且沒有項目因為抓不到資料而改用備援值（固定值或沿用前一日）；中：平均差在 4 以內，或還沒有回測；低：有項目缺資料、資料超過 5 天沒更新，或平均差超過 4。'},
  stability:{group:'持股建議',term:'穩定度',short:'把台股溫度可能的誤差算進去後，建議會不會變。誤差用公式回測的平均差換算（溫度誤差約為平均差的 2 倍）；沒有回測時假設 ±8。穩定就照建議；可能會變時可以先觀察一兩天。'},
  adviceDiff:{group:'持股建議',term:'跟上次比',short:'這台裝置每天記一筆建議（溫度、建議區間、目前持股比例、建議金額），和前一筆比較。只存在這台裝置，不會同步。'},
  noMove:{group:'持股建議',term:'不動區',short:'離建議區間的差距不到總資產的 1% 時，不建議為了這點差距買賣，等差距變大再說。'},

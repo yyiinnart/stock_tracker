@@ -58,7 +58,9 @@ const margn=JSON.stringify({stat:'OK',tables:[{title:'信用交易統計',data:[
 const csv=['日期,商品名稱,身份別,a,b,c,d,e,f,g,h,i,j,多空未平倉口數淨額,k',`${D1.replace(/-/g,'/')},臺股期貨,外資及陸資,1,1,1,1,1,1,1,1,1,1,-90000,1`,`${D1.replace(/-/g,'/')},臺股期貨,投信,1,1,1,1,1,1,1,1,1,1,5,1`,`${D2.replace(/-/g,'/')},臺股期貨,外資及陸資,1,1,1,1,1,1,1,1,1,1,-80000,1`].join('\r\n');
 const fngX=d=>Date.parse(d+'T00:00:00Z');
 const fngBody=JSON.stringify({fear_and_greed:{score:23.5},fear_and_greed_historical:{data:[{x:fngX(D1),y:31.2857},{x:fngX(D2),y:29.28571},{x:fngX(D2)+15*3600e3,y:28.5},{x:fngX(D2)+864e5,y:'bad'}]}});
-const marketRoutes=extra=>({fearandgreed:{body:fngBody},FMTQIK:{body:fmtqik},BFI82U:{body:bfi},MI_MARGN:{body:margn},futContractsDateDown:{body:csv},...extra});
+const cbcRow=(d,v)=>`<tr>\n <td data-th="標題(日期)"><span>${d.replace(/-/g,'/')}</span></td>\n <td data-th="NTD/USD"><span>${v}</span></td>\n</tr>`;
+const cbcBody=`<table class="rwd-table"><tr><th>標題(日期)</th><th>NTD/USD</th></tr>${cbcRow(D2,'33.120')}${cbcRow(D1,'33.098')}<tr><td><span>2026/01/01</span></td><td><span>999</span></td></tr></table>`;
+const marketRoutes=extra=>({fearandgreed:{body:fngBody},'lp-645-1.html':{body:cbcBody},FMTQIK:{body:fmtqik},BFI82U:{body:bfi},MI_MARGN:{body:margn},futContractsDateDown:{body:csv},...extra});
 test('market data: turnover, foreign net, margin and futures OI are parsed into date series',()=>{
  const s=service({routes:marketRoutes()});const r=s.call({method:'refresh'});
  assert.equal(r.ok,true);assert.deepEqual(r.marketErrors,[]);assert.equal(r.marketPending,0);
@@ -151,4 +153,14 @@ test('market data: CNN Fear & Greed is stored by US date; a failure keeps the ol
  const r=t.call({method:'refresh'});assert.ok(r.marketErrors.some(e=>e.source==='cnn'&&/418/.test(e.error)));
  assert.deepEqual(t.content.market.fearGreed,[[D1,40]]);
  assert.equal(t.c.fearGreedDate_(Date.parse('2026-12-15T20:30:00Z')),'2026-12-15','non-midnight points read in US Eastern time');
+});
+// 2026-12-17: 央行新臺幣/美元銀行間收盤匯率 for the 台股溫度 外資 item.
+test('market data: the central bank NTD/USD closing rates are stored by date; a failure keeps the old series',()=>{
+ const s=service({routes:marketRoutes()});s.call({method:'refresh'});
+ assert.deepEqual(s.content.market.usdTwd,[[D1,33.098],[D2,33.12]],'rows parsed from the table; out-of-range values skipped');
+ assert.ok(s.calls.some(u=>u.includes('cbc.gov.tw/tw/lp-645-1.html')));
+ const t=service({routes:marketRoutes({'lp-645-1.html':{code:503,body:''}})});t.setContent({api:1,history:{},errors:[],market:{usdTwd:[[D1,33]]}});
+ const r=t.call({method:'refresh'});assert.ok(r.marketErrors.some(e=>e.source==='cbc'&&/503/.test(e.error)));
+ assert.deepEqual(t.content.market.usdTwd,[[D1,33]]);
+ const g=service({routes:marketRoutes({'lp-645-1.html':{body:'<html>維護中</html>'}})});assert.ok(g.call({method:'refresh'}).marketErrors.some(e=>e.source==='cbc'));
 });
