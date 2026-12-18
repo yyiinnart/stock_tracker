@@ -579,11 +579,17 @@ const statusBeforeUI=cloudStatus;
 cloudStatus=function(message){statusBeforeUI(message);const badge=document.getElementById('cloudState');if(badge)badge.dataset.state=/^已同步/.test(message)?'synced':/未完成|失敗|版本|離線|逾時/.test(message)?'error':/同步中|待同步|等待/.test(message)?'pending':'local';const detail=document.getElementById('settingsCloudStatus');if(detail)detail.textContent=message;const time=document.getElementById('lastCloudTime');if(time)time.textContent=agoText(cloudMeta.syncedAt)||'尚未完成';const card=document.getElementById('cloudStatusCard');if(card){const t=cloudTone();card.className='set-status is-'+t;card.querySelector('.set-status-ic').innerHTML=icon(t==='ok'?'check':'sync');}};
 const archiveBeforeUI=archiveNow;archiveNow=function(){archiveBeforeUI();if(tab==='analy')refreshComparison();};
 // Keep all five pages initialized without changing their data.
-const autoRecCount=applyDueRecurring();
-const autoDcaCount=applyDueDCA();
-const reviewCount=planReviewCount();
-if(autoRecCount||autoDcaCount){render();showToast(`已自動記錄 ${autoRecCount+autoDcaCount} 筆排程${reviewCount?`，另有 ${reviewCount} 期待確認`:''}`,null);}
-else{renderKPI();renderTable();if(reviewCount)showToast(`有 ${reviewCount} 期排程待確認，請到投資計畫查看`,null);}
+/* 開頁的排程自動記錄：有連雲端時，等開頁同步讀完雲端再跑（cloud-sync.js 的 syncOnOpen 呼叫），
+   先拿到其他裝置已記好的扣款，避免同一期在兩台各記一次、手機只是打開就和雲端衝突。 */
+let startupSchedulesDone=false;
+function runStartupSchedules(){
+ if(startupSchedulesDone)return;startupSchedulesDone=true;
+ const autoRecCount=applyDueRecurring(),autoDcaCount=applyDueDCA(),reviewCount=planReviewCount();
+ if(autoRecCount||autoDcaCount){render();showToast(`已自動記錄 ${autoRecCount+autoDcaCount} 筆排程${reviewCount?`，另有 ${reviewCount} 期待確認`:''}`,null);}
+ else if(reviewCount)showToast(`有 ${reviewCount} 期排程待確認，請到投資計畫查看`,null);
+}
+renderKPI();renderTable();
+if(!cloudAvailable()||globalThis.demoMode||cloudPaused)runStartupSchedules();
 renderSettings();setTab('hold');
 if(!cloudAvailable())cloudStatus('僅此裝置 · 未啟用同步');
 

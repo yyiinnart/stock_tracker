@@ -110,7 +110,9 @@ function dcaLag(p){
 function addDays(date,n){if(!n)return date;const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
 function scheduleDue(type,s,month){const due=dueDate(month,s.day);return type==='dca'?addDays(due,dcaLag(s)):due;}
 function scheduleKey(type,s){return type==='dca'?'dca:'+s.code:s.id;}
-function setRun(s,month,run){s.runs=PortfolioCore.scheduleRuns(s);if(run)s.runs[month]=run;else delete s.runs[month];PortfolioCore.syncApplied(s);}
+// A period still waiting for review for the same reason keeps its first mark, so re-checking it on every open changes nothing.
+const sameReview=(a,b)=>a?.status==='needsReview'&&b?.status==='needsReview'&&a.reason===b.reason&&(a.candidateId||'')===(b.candidateId||'');
+function setRun(s,month,run){s.runs=PortfolioCore.scheduleRuns(s);if(run&&sameReview(s.runs[month],run))return;if(run)s.runs[month]=run;else delete s.runs[month];PortfolioCore.syncApplied(s);}
 function getRun(s,month){return PortfolioCore.runView(PortfolioCore.scheduleRuns(s)[month],audit);}
 function scheduleRecorded(type,s,month){const key=scheduleKey(type,s);return audit.find(a=>!a.undone&&!a.undoOf&&!a.revisionOf&&a.auto&&a.scheduleType===type&&a.scheduleId===key&&String(a.dueDate||'').slice(0,7)===month);}
 function scheduleEntry(type,s,month,before,next,extra){
@@ -202,17 +204,18 @@ function runDca(p,month,{force=false}={}){
 function linkManualRun(code,month,auditId){
   for(const p of dca.filter(p=>p.code===code)){const v=getRun(p,month);if(v.status==='upcoming'||v.status==='needsReview')setRun(p,month,{status:'recorded',by:'manual',auditId,recordedAt:new Date().toISOString()});}
 }
-// Both return the number of new records; other state changes are saved silently.
+// Both return the number of new records; other state changes are saved silently, and only when something changed.
+const scheduleState=s=>JSON.stringify([s.runs,s.applied]);
 function applyDueRecurring(){
   ensureRowIds();let count=0,dirty=false;
-  for(const r of recurring)for(const month of schedulePending(r,r.enabled&&r.amount>0,'recurring')){const result=runRecurring(r,month);dirty=true;if(result==='recorded')count++;}
+  for(const r of recurring){const was=scheduleState(r);for(const month of schedulePending(r,r.enabled&&r.amount>0,'recurring')){if(runRecurring(r,month)==='recorded')count++;}if(scheduleState(r)!==was)dirty=true;}
   if(dirty)save();
   return count;
 }
 function applyDueDCA(){
   if(!isLive())return 0;
   ensureRowIds();let count=0,dirty=false;
-  for(const p of dca)for(const month of schedulePending(p,p.auto&&Number(p.amt)>0,'dca')){const result=runDca(p,month);dirty=true;if(result==='recorded')count++;}
+  for(const p of dca){const was=scheduleState(p);for(const month of schedulePending(p,p.auto&&Number(p.amt)>0,'dca')){if(runDca(p,month)==='recorded')count++;}if(scheduleState(p)!==was)dirty=true;}
   if(dirty)save();
   return count;
 }

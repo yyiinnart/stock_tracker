@@ -70,13 +70,15 @@ function reloadForSchema(){const url=new URL(location.href);url.searchParams.set
 if(PortfolioCore.schemaOf(store)>PortfolioCore.SCHEMA){globalThis.storeLocked=true;blockOldPage(PortfolioCore.schemaError(PortfolioCore.schemaOf(store)).message);}
 let lastCloudPull=0;
 function syncOnOpen(minGap=0){
- if(!cloudAvailable()||cloudBusy||cloudPaused||cloudConflict||formOpen())return;
- if(Date.now()-lastCloudPull<minGap)return;
+ if(!cloudAvailable()||cloudBusy||cloudPaused||cloudConflict||formOpen())return Promise.resolve();
+ if(Date.now()-lastCloudPull<minGap)return Promise.resolve();
  lastCloudPull=Date.now();
- syncCloud(false,true);
+ return syncCloud(false,true);
 }
+// 開頁先讀雲端、再跑排程自動記錄（interface.js）；有版本衝突時等使用者選好版本再跑。
+function startupSchedulesAfterSync(){if(typeof runStartupSchedules!=='function'||startupSchedulesDone)return;if(cloudConflict){setTimeout(startupSchedulesAfterSync,1000);return;}if(cloudBusy||formOpen()){setTimeout(startupSchedulesAfterSync,500);return;}runStartupSchedules();}
 // 開啟頁面：強制檢查一次
-window.addEventListener('load',()=>syncOnOpen(0));
+window.addEventListener('load',()=>{syncOnOpen(0).catch(()=>{}).finally(startupSchedulesAfterSync);});
 // 手機從背景切回來：頁面不會重新載入，所以要另外監聽（間隔 30 秒避免頻繁呼叫）
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncOnOpen(30000);});
 window.addEventListener('pageshow',e=>{if(e.persisted)syncOnOpen(0);});

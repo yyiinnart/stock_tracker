@@ -94,7 +94,11 @@ test('R3：當月已有手動買進 → 待確認，不自動扣；舊版頁面�
 test('R3：缺現價先標待確認，有價後自動重試',()=>{
   const row={_id:'A',code:'AAA',name:'測試',cls:'台股',shares:10,prin:1000,avg:100,price:0,fx:1};
   const ctx=scheduleSandbox({rows:[row],dca:[{code:'AAA',amt:1000,day:16,auto:true,start:'2026-11',applied:[]}]});
-  ctx.applyDueDCA();assert.equal(ctx.state().dca[0].runs['2026-11'].reason,'noPrice');
+  ctx.applyDueDCA();assert.equal(ctx.state().dca[0].runs['2026-11'].reason,'noPrice');assert.equal(ctx.saved,1);
+  // 2026-12-19: re-checking on every open with the same reason keeps the first mark and saves nothing,
+  // so just opening the app on a phone no longer looks like a local edit to cloud sync.
+  const mark=JSON.stringify(ctx.state().dca[0].runs);
+  assert.equal(ctx.applyDueDCA(),0);assert.equal(ctx.saved,1);assert.equal(JSON.stringify(ctx.state().dca[0].runs),mark);
   ctx.state().data[0].price=100;
   assert.equal(ctx.applyDueDCA(),1);assert.equal(ctx.state().dca[0].runs['2026-11'].status,'recorded');
 });
