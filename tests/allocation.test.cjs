@@ -8,7 +8,7 @@ test('defaults validate, carry the agreed parameters and no codes',()=>{
  const d=A.defaults();A.validate(d);
  assert.deepEqual(d.params,{kdDays:9,volK:87.6,volC:-20.3,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:null,foreignPosC:null,foreignFx:true,fxDays:11,fxWithToday:true,foreignFxA:37.3,foreignFxB:14.7,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true},/* 2026-12-11: 社交／外資 from 位階, 散戶 33 */'2026-12-10: fixed values from the owner\'s back-test');
  assert.deepEqual(d.log,[]);
- assert.equal(A.ACCURACY.n,4);assert.equal(A.ACCURACY.holdingMae,1.0);assert.equal(A.ACCURACY.inSample,true);/* 2026-12-11 new formula's back-test */
+ assert.deepEqual([A.ACCURACY.n,A.ACCURACY.holdingMae,A.ACCURACY.holdingMax,A.ACCURACY.inSample],[8,0.6,1.3,true]);/* 2026-12-19: measured with the current formulas (work/backtest-alloc.cjs) */
  assert.doesNotThrow(()=>A.validate(undefined));
 });
 test('holding = 100 − mean ÷ 2, bands follow the formula edges',()=>{

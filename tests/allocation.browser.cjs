@@ -132,7 +132,7 @@ await page.evaluate(()=>setTab('market'));assert.match(await page.locator('.temp
 // Settings: a read-only note about the formula; no parameter inputs (2026-12-10).
 await page.evaluate(()=>openMarketSettings('allocBlock'));
 const block=page.locator('#allocBlock');assert.equal(await block.count(),1);
-assert.match(await block.innerText(),/公式版本 12\/11・回測 4 筆，換算持股平均差 1\.0 個百分點（樣本內/   /* 2026-12-11 new back-test */);assert.equal(await block.locator('input').count(),0);
+assert.match(await block.innerText(),/公式版本 12\/19・回測 8 筆，換算持股平均差 0\.6、最大 1\.3 個百分點（樣本內/   /* 2026-12-19 measured back-test */);assert.equal(await block.locator('input').count(),0);
 // Saved params and log from older versions stay in the data, validate, sync, and are not used.
 await page.evaluate(()=>{const a=JSON.parse(JSON.stringify(marketSettings));a.alloc={version:1,params:{...AllocCore.defaultParams(),retail:99},log:[AllocCore.makeRecord({at:'2026-02-11T14:00',app:{retail:1,foreign:2,position:3,social:4,volume:5,holding:90},result:allocResult()})]};marketSettings=a;save();});
 await page.reload();await page.evaluate(()=>setTab('market'));await page.waitForTimeout(200);

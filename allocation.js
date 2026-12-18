@@ -80,7 +80,7 @@ function allocTrust(){
 // One line about the formula and its back-tested accuracy (settings and the 台股溫度 details).
 function allocModelNote(){
  const a=AllocCore.ACCURACY||{};
- return allocNum(a.holdingMae)?`公式版本 ${allocMD(a.version)}・回測 ${a.n} 筆，換算持股平均差 ${a.holdingMae.toFixed(1)} 個百分點${a.inSample?'（樣本內，實際可能較大）':''}`:`公式版本 ${allocMD(a.version)}・還沒有回測資料`;
+ return allocNum(a.holdingMae)?`公式版本 ${allocMD(a.version)}・回測 ${a.n} 筆，換算持股平均差 ${a.holdingMae.toFixed(1)}${allocNum(a.holdingMax)?`、最大 ${a.holdingMax.toFixed(1)}`:''} 個百分點${a.inSample?'（樣本內，實際可能較大）':''}`:`公式版本 ${allocMD(a.version)}・還沒有回測資料`;
 }
 // 台股溫度 for the last n trading days (oldest → newest, last = today's value); feeds the 長期投入 hysteresis. Daily values since 2026-12-11.
 function allocSmoothedHistory(n=20){

@@ -43,9 +43,11 @@
  // 畫面上的誤差文字都由這裡產生；換資料重測後更新這裡（tests/allocation.test.cjs 會用同一段資料重算核對）。
  const KD_BACKUP_CHECK={from:'2026-12-01',to:'2026-12-18',n:14,mae:5.4,max:9.5};
  const kdBackupError=()=>{const c=KD_BACKUP_CHECK;return `${+c.from.slice(5,7)}/${+c.from.slice(8)}～${+c.to.slice(5,7)}/${+c.to.slice(8)} 共 ${c.n} 天實測平均差 ${c.mae}、最大 ${c.max}`;};
- // 回測準確度（擁有者私下回測後更新）：持股% 的平均絕對誤差。inSample＝公式就是用這幾筆擬合的，實際誤差可能較大。
- // 2026-12-11: 新公式（社交／外資用位階近似、散戶 33）回測 12/4、12/8、12/9、12/10 四筆收盤後讀數（樣本內）。
- const ACCURACY={version:'2026-12-11',n:4,holdingMae:1.0,holdingMax:1.9,bias:0.0,inSample:true};
+ // 回測準確度（擁有者在本機回測後更新，一律寫實測值）：持股% 的平均絕對誤差、最大誤差、平均偏差（工具 − 讀數）。
+ // inSample＝公式大多是用這幾筆擬合的，實際誤差可能較大。讀數不進工具；本機用 work/backtest-alloc.cjs 重算並核對這裡。
+ // 2026-12-19: 目前公式（位階 KD、散戶恐懼貪婪、外資匯率 z、社交 0.751 × 位階 − 0.6、量能 87.6 × 量比 − 20.3），
+ //   12/4、12/8、12/9、12/10、12/14、12/15、12/17、12/18 八筆收盤後讀數。取代 12-11 舊公式的 4 筆回測（平均差 1.0、最大 1.9）。
+ const ACCURACY={version:'2026-12-19',from:'2026-12-04',to:'2026-12-18',n:8,holdingMae:0.6,holdingMax:1.3,bias:0.4,inSample:true};
  function defaultParams(){return {...MODEL};}
  function defaults(){return {version:1,params:defaultParams(),log:[]};}
  // [min, max, integer?, nullable?]
