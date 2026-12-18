@@ -61,6 +61,10 @@ await page.evaluate(()=>{window._taiex=marketCache.market.taiex;delete marketCac
 assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'backup');assert.equal(await card.locator('.alloc-gauge[data-key="position"] .alloc-tag').innerText(),'備援');
 assert.match(await card.locator('.temp-notes').innerText(),/位階抓不到加權指數的最高／最低價，改用收盤價算 K/);
 assert.equal(await page.evaluate(()=>allocTrust().fallback.includes('position')),true);
+// 2026-12-19: the service's own error for that source is shown with the note.
+await page.evaluate(()=>{marketCache.market.errors=[{source:'twse',error:'證交所暫時限制或無回應（HTTP 307），暫停 3 小時'}];renderMarketPage();});
+assert.match(await card.locator('.temp-notes').innerText(),/改用收盤價算 K[^・]*（市場服務回報：證交所暫時限制或無回應（HTTP 307），暫停 3 小時）/);
+await page.evaluate(()=>{marketCache.market.errors=[];renderMarketPage();});
 // Pasting the TWSE 指數高低 report brings the K back to data.
 const hlPaste=JSON.stringify({stat:'OK',fields:['日期','開盤指數','最高指數','最低指數','收盤指數'],data:hl.map(r=>[`115/${r[0].slice(5,7)}/${r[0].slice(8)}`,String(r[3]),String(r[1]),String(r[2]),String(r[3])])});
 await page.locator('#allocPaste').fill(hlPaste);await card.getByRole('button',{name:'讀取',exact:true}).click();

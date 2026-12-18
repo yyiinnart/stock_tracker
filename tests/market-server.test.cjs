@@ -96,6 +96,12 @@ test('Yahoo rows of the 大盤 index (role tw) also carry the day high and low; 
  assert.deepEqual(h['^TWII'].rows[1],['2026-01-06',101,1000],'no low that day: close and volume only');
  assert.deepEqual(h.AAA.rows[0],['2026-01-05',100,1000]);
 });
+// 2026-12-19: CNN and 央行 run first and outside the time budget, so a short refresh from the page still gets them.
+test('market data: CNN and the 央行 rate are fetched even when no time is left for TWSE',()=>{
+ const s=service({routes:marketRoutes()});s.c.updateMarketData_(-1000);
+ const m=s.content.market;assert.ok(m.fearGreed.length>0,'散戶 source');assert.deepEqual(m.usdTwd,[[D1,33.098],[D2,33.12]],'外資 source');
+ assert.equal(s.calls.filter(u=>u.includes('twse')).length,0,'no TWSE request without budget');
+});
 test('market data: a TWSE refusal pauses TWSE for 3 hours and stops the backfill polling',()=>{
  let blocked=true;
  const s=service({routes:marketRoutes({BFI82U:()=>blocked?{code:307,body:''}:{body:bfi}})});
