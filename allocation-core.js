@@ -29,14 +29,15 @@
     社交 = socialA − socialB × VIX（兩個都有值時），否則用 socialFixed。
     散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值（散戶 retail、外資 foreign）。
     散戶（2026-12-15 起，retailFng 為 true 時）= CNN 恐懼與貪婪指數，取計算日期之前最後一個美股交易日的收盤值，0–100 直接當溫度；
-      抓不到（或最近一筆超過 FNG_MAX_AGE 天）且沒有手動值時用固定值 retail（33）。 */
+      2026-12-20 起：那一天（usTradingDayBefore）有值＝資料；只有更早的值時沿用最近一個（來源 prev，最多 FNG_MAX_AGE 天前）；
+      再沒有（且沒有手動值）才用固定值 retail（33）。序列怎麼來見 parseFearGreed／mergeFearGreed。 */
  const MODEL={kdDays:9,volK:87.6,volC:-20.3,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:null,foreignPosC:null,
   foreignFx:true,fxDays:11,fxWithToday:true,foreignFxA:37.3,foreignFxB:14.7,
   socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true};
  // 外資匯率公式的註記（ⓘ 用）：舊的位階近似在哪一天差多少。
  const FOREIGN_OLD={date:'2026-12-17',gap:20};
  // 散戶＝CNN 恐懼與貪婪指數的驗證：2026/12/2～12/15 共 10 筆讀數，散戶項目平均誤差約 2 分（擁有者回測）。
- const FNG_CHECK={from:'2026-12-02',to:'2026-12-15',n:10,mae:2},FNG_MAX_AGE=7,FX_MAX_AGE=7;
+ const FNG_CHECK={from:'2026-12-02',to:'2026-12-15',n:10,mae:2},FNG_MAX_AGE=7,FX_MAX_AGE=7,FNG_KEEP=120;
  // 位階 K 值：遞推前至少要有幾個交易日（起始 K = 50 的影響降到 0.01 以下）；沿用前一日 K 最多幾天前。
  const KD_WARM=25,KD_MAX_AGE=7;
  // 位階收盤價備援的實測誤差（K 的差，收盤價算法 − 最高／最低算法）：2026/12/1～12/18 共 14 個交易日（證交所資料，10/01 起遞推）。
@@ -175,6 +176,69 @@
   return {date,close:upto.at(-1)[3],hi,lo,rsv,prevK,k,count:upto.length};
  }
  const closeAsHL=rows=>rows.map(r=>[r[0],r[1],r[1],r[1]]);
+ /* ---------- 美股交易日（2026-12-20，散戶用）---------- */
+ // NYSE full-day closures by rule (weekends excluded separately). Unscheduled closures are not known here.
+ const ymd=(y,m,d)=>new Date(Date.UTC(y,m-1,d)).toISOString().slice(0,10);
+ const nthDow=(y,m,dow,n)=>ymd(y,m,1+(dow-new Date(Date.UTC(y,m-1,1)).getUTCDay()+7)%7+(n-1)*7);
+ const lastDow=(y,m,dow)=>{const e=new Date(Date.UTC(y,m,0));return ymd(y,m,e.getUTCDate()-(e.getUTCDay()-dow+7)%7);};
+ // Saturday → the Friday before, Sunday → the Monday after.
+ const observed=(y,m,d)=>{const w=new Date(Date.UTC(y,m-1,d)).getUTCDay();return ymd(y,m,w===6?d-1:w===0?d+1:d);};
+ function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);return [Math.floor((h+l-7*m+114)/31),(h+l-7*m+114)%31+1];}
+ const holidayCache=new Map();
+ function usHolidays(y){
+  if(holidayCache.has(y))return holidayCache.get(y);
+  const [em,ed]=easter(y),ny=new Date(Date.UTC(y,0,1)).getUTCDay();
+  // New Year on a Saturday is not moved back into December; on a Sunday it moves to Monday.
+  const list=[ny===6?null:ny===0?ymd(y,1,2):ymd(y,1,1),nthDow(y,1,1,3),nthDow(y,2,1,3),ymd(y,em,ed-2),lastDow(y,5,1),y>=2022?observed(y,6,19):null,observed(y,7,4),nthDow(y,9,1,1),nthDow(y,11,4,4),observed(y,12,25)];
+  const s=new Set(list.filter(Boolean));holidayCache.set(y,s);return s;
+ }
+ function isUsTradingDay(d){
+  if(typeof d!=='string'||!DATE_RE.test(d))return false;
+  const w=new Date(d+'T00:00:00Z').getUTCDay();return w!==0&&w!==6&&!usHolidays(+d.slice(0,4)).has(d);
+ }
+ // The last US trading day strictly before date (YYYY-MM-DD).
+ function usTradingDayBefore(date){
+  if(typeof date!=='string'||!DATE_RE.test(date))return null;
+  let t=Date.parse(date+'T00:00:00Z');
+  for(let i=0;i<15;i++){t-=864e5;const d=new Date(t).toISOString().slice(0,10);if(isUsTradingDay(d))return d;}
+  return null;
+ }
+ // A time (ms or ISO text) → its date in New York.
+ function usDate(t){
+  const ms=typeof t==='number'?t:typeof t==='string'?Date.parse(t):NaN;if(!Number.isFinite(ms))return null;
+  try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms));}
+  catch{return new Date(ms-5*3600e3).toISOString().slice(0,10);}
+ }
+ // The trading session a time belongs to: its New York date, or the last trading day before it on a weekend／holiday.
+ function usSession(t){const d=usDate(t);return d?(isUsTradingDay(d)?d:usTradingDayBefore(d)):null;}
+ /* CNN 恐懼與貪婪 graphdata response → {rows:[[US date, value]], close:[date, value]|null, session}.
+    - fear_and_greed_historical.data: x at 00:00 UTC of its US date (other times read in New York time), y the value.
+    - fear_and_greed.timestamp: the session it belongs to (usSession) is still moving, so its point is not kept as a close.
+    - fear_and_greed.previous_close: the close of the trading day before that session; it replaces the array's value for that day
+      (measured 12/16、12/17: the array ran about 5 above previous_close). Without a timestamp the array's last day counts as the session. */
+ const fgNum=v=>{const x=typeof v==='string'&&v.trim()!==''?Number(v):v;return num(x)&&x>=0&&x<=100?Math.round(x*100)/100:null;};
+ function parseFearGreed(j){
+  const fg=j&&typeof j==='object'?j.fear_and_greed:null,hist=j&&typeof j==='object'?j.fear_and_greed_historical:null,data=hist&&Array.isArray(hist.data)?hist.data:[];
+  const pts=[];
+  for(const p of data){
+   const x=p&&typeof p==='object'?Number(p.x):NaN,v=p&&fgNum(p.y);
+   if(!Number.isFinite(x)||v==null)continue;
+   const d=x%864e5===0?new Date(x).toISOString().slice(0,10):usDate(x);if(d)pts.push([d,v]);
+  }
+  const ts=fg&&fg.timestamp!=null?fg.timestamp:hist&&hist.timestamp!=null?hist.timestamp:null;
+  const session=(ts!=null&&usSession(ts))||pts.map(r=>r[0]).sort().at(-1)||null;
+  const map=new Map();for(const [d,v] of pts)if(!session||d<session)map.set(d,v);
+  const pc=fg&&fgNum(fg.previous_close),cd=session?usTradingDayBefore(session):null,close=pc!=null&&cd?[cd,pc]:null;
+  if(close)map.set(close[0],close[1]);
+  if(!map.size)throw Error('回應裡沒有恐懼與貪婪指數');
+  return {rows:[...map.entries()].sort((a,b)=>a[0].localeCompare(b[0])),close,session};
+ }
+ // Saved daily values + one parsed response: previous_close always wins its day; the array only adds days not saved yet.
+ function mergeFearGreed(saved,parsed){
+  const map=new Map(cleanRows(saved,1,true).filter(r=>r[1]<=100)),close=parsed&&parsed.close;
+  for(const [d,v] of parsed&&Array.isArray(parsed.rows)?parsed.rows:[])if(!map.has(d)||(close&&close[0]===d))map.set(d,v);
+  return [...map.entries()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-FNG_KEEP);
+ }
  /* ---------- temperatures ---------- */
  function band(holding){
   if(!num(holding))return null;
@@ -241,9 +305,10 @@
    // US day D closes at 05:00 Taiwan time on D+1, so a Taiwan date D uses the last US close before D.
    const v=vixRows.filter(r=>r[0]<date).at(-1);
    inputs.vix=pick('vix',v?v[1]:null);inputs.vixDate=src.vix==='data'?v[0]:null;
-   // CNN 恐懼與貪婪: same rule — the last US close before D, if it is no older than FNG_MAX_AGE days.
+   // CNN 恐懼與貪婪: same rule — the last US close before D, if it is no older than FNG_MAX_AGE days. fngWant is the US trading
+   // day D should use; a value from an earlier day is a fallback (prev).
    const g=fngRows.filter(r=>r[0]<date).at(-1),fresh=g&&(Date.parse(date)-Date.parse(g[0]))/864e5<=FNG_MAX_AGE;
-   inputs.fng=pick('fng',fresh?g[1]:null);inputs.fngDate=src.fng==='data'?g[0]:null;
+   inputs.fng=pick('fng',fresh?g[1]:null);inputs.fngDate=src.fng==='data'?g[0]:null;inputs.fngWant=usTradingDayBefore(date);
   }
   const set=(k,value,source,note)=>{temps[k]=num(value)?{value:clamp(value),source,...(note?{note}:{})}:null;};
   if(num(inputs.close)&&num(inputs.hi)&&num(inputs.lo)&&inputs.hi>=inputs.lo&&num(inputs.prevK)){
@@ -280,9 +345,12 @@
    }else set('foreign',p.foreign,'fixed','缺新台幣匯率，用固定值');
   }else if(foreignPos)fromPos('foreign','foreignPosK','foreignPosC',p.foreign);
   // 2026-12-15: 散戶 = CNN 恐懼與貪婪指數 (0–100 as is); without it the fixed value.
+  // 2026-12-20: a value older than the US trading day D should use is the saved one carried over (prev).
   const fng=p.retailFng===true;
   if(fng){
-   if(num(inputs.fng))set('retail',inputs.fng,src.fng==='manual'?'manual':'data');
+   const md=d=>`${+d.slice(5,7)}/${+d.slice(8)}`,old=src.fng==='data'&&inputs.fngWant&&inputs.fngDate<inputs.fngWant;
+   if(num(inputs.fng)&&old)set('retail',inputs.fng,'prev',`缺 ${md(inputs.fngWant)} 收盤值，沿用 ${md(inputs.fngDate)} 的值`);
+   else if(num(inputs.fng))set('retail',inputs.fng,src.fng==='manual'?'manual':'data');
    else set('retail',p.retail,'fixed','缺 CNN 恐懼與貪婪指數，用固定值');
   }
   for(const k of [...(fng?[]:['retail']),...(foreignFx||foreignPos?[]:['foreign'])]){
@@ -347,6 +415,6 @@
  // Smoothed temperature for rebalancing: mean of the daily five-item averages that exist.
  function smooth(temps){const v=(temps||[]).filter(num);return v.length?{value:v.reduce((a,b)=>a+b,0)/v.length,n:v.length}:null;}
  const tempOf=holding=>num(holding)?(100-holding)*2:null;
- root.AllocCore={ACCURACY,FNG_CHECK,FOREIGN_OLD,FNG_MAX_AGE,FX_MAX_AGE,KD_WARM,KD_MAX_AGE,KD_BACKUP_CHECK,kdBackupError,FALLBACK_SOURCES:['fixed','prev','backup'],KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,cleanHL,parseFmtqik,parseTaiexHL,kdAt,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
+ root.AllocCore={ACCURACY,FNG_CHECK,FOREIGN_OLD,FNG_MAX_AGE,FNG_KEEP,usDate,usSession,isUsTradingDay,usTradingDayBefore,parseFearGreed,mergeFearGreed,FX_MAX_AGE,KD_WARM,KD_MAX_AGE,KD_BACKUP_CHECK,kdBackupError,FALLBACK_SOURCES:['fixed','prev','backup'],KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,cleanHL,parseFmtqik,parseTaiexHL,kdAt,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
  if(typeof module!=='undefined')module.exports=root.AllocCore;
 })(globalThis);

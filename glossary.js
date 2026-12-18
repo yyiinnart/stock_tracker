@@ -25,7 +25,7 @@ const GLOSSARY={
  tempLevel:{group:'市場溫度',term:'冷熱分段',short:'0–20 低溫、20–40 偏冷、40–60 中性、60–80 偏熱、80–100 過熱。'},
  allocHolding:{group:'市場溫度',term:'溫度換算持股',short:'依目前溫度換算的一般持股比例：越冷越高、越熱越低（50–100%）。你自己的建議要看「持股建議」卡，會再依風格與現金調整。'},
  retail:typeof AllocCore!=='undefined'&&AllocCore.defaultParams().retailFng===true?(()=>{const c=AllocCore.FNG_CHECK,md=d=>`${+d.slice(5,7)}/${+d.slice(8)}`;
-  return {group:'市場溫度',term:'散戶',short:`用 CNN 恐懼與貪婪指數（前一個美股交易日的收盤值），0–100 直接當溫度。越高代表投資人越貪婪、越積極。根據 ${md(c.from)}～${md(c.to)} 共 ${c.n} 筆讀數驗證，平均誤差約 ${c.mae} 分。`,more:`資料來源：CNN Fear & Greed（由市場服務每天抓取）。抓不到時可在「台股溫度 → 明細 → 進階：計算資料」手動輸入；數據缺漏時改用固定值 ${AllocCore.defaultParams().retail}。`};})()
+  return {group:'市場溫度',term:'散戶',short:`用 CNN 恐懼與貪婪指數（前一個美股交易日的收盤值），0–100 直接當溫度。越高代表投資人越貪婪、越積極。根據 ${md(c.from)}～${md(c.to)} 共 ${c.n} 筆讀數驗證，平均誤差約 ${c.mae} 分。`,more:`資料來源：CNN Fear & Greed（網頁直接抓取，失敗才用市場服務的資料；每天的值存在這台裝置）。當天要用的收盤值抓不到時沿用之前最近一個美股交易日的值（最多 ${AllocCore.FNG_MAX_AGE} 天前），也可在「台股溫度 → 明細 → 進階：計算資料」手動輸入；再沒有才用固定值 ${AllocCore.defaultParams().retail}。`};})()
   :{group:'市場溫度',term:'散戶',short:`散戶借錢買股（融資）的熱度。越高代表散戶越積極。${ALLOC_APPROX.retail}`},
 
  foreign:{group:'市場溫度',term:'外資',short:`外資買賣的方向。越高代表外資越偏向買進。${ALLOC_APPROX.foreign}`,...(typeof AllocCore!=='undefined'&&AllocCore.defaultParams().foreignFx===true?{more:`資料來源：央行「新臺幣/美元 銀行間收盤匯率」（由市場服務每天抓取）。當天抓不到時沿用前一日的 z（可信度會降低），也可在「台股溫度 → 明細 → 進階：計算資料」手動輸入；連前一日都沒有時改用固定值 ${AllocCore.defaultParams().foreign}。`}:{})},

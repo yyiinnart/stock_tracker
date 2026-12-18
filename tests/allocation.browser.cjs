@@ -74,7 +74,7 @@ await card.getByRole('button',{name:'清除貼上的資料',exact:true}).click()
 await page.evaluate(()=>{marketCache.market.taiex=window._taiex;renderMarketPage();});
 // 2026-12-15: 散戶 = CNN 恐懼與貪婪. Without the series: fixed 33 and a note pointing to manual input; a manual value replaces it;
 // the service series (last US close before the date) is used once it arrives.
-assert.match(await card.locator('.temp-notes').innerText(),/散戶抓不到 CNN 恐懼與貪婪指數，暫用固定值 33/);
+assert.match(await card.locator('.temp-notes').innerText(),/散戶抓不到 CNN 恐懼與貪婪指數（要 \d\d\/\d\d 或之前 7 天內的收盤值），暫用固定值 33：[^・]*（網頁直接抓取失敗：無法連線）/);   // 2026-12-20: the page's own CNN fetch is aborted here
 assert.match(await card.locator('#allocData').innerText(),/抓不到 CNN 恐懼與貪婪指數：可手動輸入/);
 await page.locator('#allocIn_fng').fill('101');await card.getByRole('button',{name:'套用手動值',exact:true}).click();
 assert.match(await card.locator('.alloc-message').innerText(),/CNN 恐懼與貪婪指數需為 0–100/);
@@ -85,6 +85,11 @@ await card.getByRole('button',{name:'清除手動值',exact:true}).click();
 await page.evaluate(d=>{marketCache.market.fearGreed=[[d,61.4]];renderMarketPage();},days.at(-2));
 assert.equal(await card.locator('.alloc-gauge[data-key="retail"] b').innerText(),'61');assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'data');
 assert.match(await card.locator('#allocData').innerText(),new RegExp('恐懼與貪婪取 '+days.at(-2).slice(5).replace('-','/')+' 美股收盤'));
+// 2026-12-20: only an earlier US day → 沿用 (prev): grey 沿用 tag, a note with both dates and why.
+await page.evaluate(d=>{marketCache.market.fearGreed=[[d,44.2]];renderMarketPage();},days.at(-3));
+assert.equal(await card.locator('.alloc-gauge[data-key="retail"]').getAttribute('data-src'),'prev');assert.equal(await card.locator('.alloc-gauge[data-key="retail"] .alloc-tag').innerText(),'沿用');
+const md=d=>d.slice(5).replace('-','/');
+assert.match(await card.locator('.temp-notes').innerText(),new RegExp(`散戶沒有 ${md(days.at(-2))} 的 CNN 恐懼與貪婪指數收盤值，沿用 ${md(days.at(-3))} 的 44\\.2（網頁直接抓取失敗：無法連線）`));
 await page.evaluate(()=>{marketCache.market.fearGreed=[];renderMarketPage();});
 // 2026-12-17: 外資 = 37.3 + 14.7 × 匯率 z. Without the central bank series: fixed 38 and a note; manual rate; the service series once it arrives.
 assert.match(await card.locator('.temp-notes').innerText(),/外資抓不到央行新臺幣\/美元收盤匯率，暫用固定值 38/);

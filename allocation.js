@@ -29,7 +29,7 @@ function allocSeries(){
   index:AllocCore.mergeRows(s.indexCode&&h[s.indexCode]?h[s.indexCode].rows:[],paste.map(r=>[r[0],r[2]])),
   amount:AllocCore.mergeRows(marketCache?.market?.volume||[],paste.map(r=>[r[0],r[1]])),
   vix:AllocCore.cleanRows(s.us?.vixCode&&h[s.us.vixCode]?h[s.us.vixCode].rows:[]),
-  fng:AllocCore.cleanRows(marketCache?.market?.fearGreed||[],1,true),   // 2026-12-15: CNN 恐懼與貪婪 (market service) → 散戶
+  fng:allocFngRows(),   // 2026-12-15: CNN 恐懼與貪婪 → 散戶 (2026-12-20: this page's own fetch first, then the market service)
   fx:AllocCore.cleanRows(marketCache?.market?.usdTwd||[]),   // 2026-12-17: 央行新臺幣/美元銀行間收盤匯率 (market service) → 外資
   hl:allocHL(s.indexCode&&h[s.indexCode]?h[s.indexCode].rows:[],allocLocal.paste?.hl||[])
  };
@@ -41,6 +41,59 @@ function allocHL(indexRows,pasted){
  const official=AllocCore.cleanHL(marketCache?.market?.taiex||[],pasted),last=official.at(-1)?.[0];
  const live=last?(indexRows||[]).filter(r=>Array.isArray(r)&&r[0]>last&&r.length>=5).map(r=>[r[0],r[3],r[4],r[1]]):[];
  return AllocCore.cleanHL(live,official);
+}
+/* 2026-12-20 散戶：CNN 恐懼與貪婪指數。Order: (a) this page fetches CNN itself (cross-origin reads work; the market service is
+   often refused with HTTP 418); (b) the market service's series; (c) the daily values saved on this device from earlier fetches —
+   compute() marks a day older than the one the date needs as 沿用 (prev, at most FNG_MAX_AGE days); (d) the fixed value.
+   Each successful fetch is merged into portfolio_fng (AllocCore.mergeFearGreed: previous_close wins its day, saved days stay). */
+const FNG_LOCAL_KEY='portfolio_fng',FNG_URL='https://production.dataviz.cnn.io/index/fearandgreed/graphdata/',FNG_DAYS=60,FNG_GAP=36e5,FNG_TIMEOUT=15000;
+let fngLocal=readFngLocal(),fngBusy=null;
+function readFngLocal(){
+ try{const o=JSON.parse(localStorage.getItem(FNG_LOCAL_KEY)||'null');
+  if(o&&typeof o==='object'&&!Array.isArray(o)){const s=k=>typeof o[k]==='string'?o[k]:null;return {rows:AllocCore.cleanRows(o.rows,1,true).filter(r=>r[1]<=100),at:s('at'),okAt:s('okAt'),error:s('error')||'',session:s('session')};}
+ }catch{}
+ return {rows:[],at:null,okAt:null,error:'',session:null};
+}
+function writeFngLocal(){try{localStorage.setItem(FNG_LOCAL_KEY,JSON.stringify(fngLocal));}catch{}}
+// Fetches at most once per FNG_GAP unless forced (「更新」); concurrent calls share one request. Resolves to {ok, error} or null when skipped.
+function fngFetch(force=false){
+ if(fngBusy)return fngBusy;
+ const last=Date.parse(fngLocal.at||'');
+ if(!force&&Number.isFinite(last)&&Date.now()-last<FNG_GAP)return Promise.resolve(null);
+ fngBusy=(async()=>{
+  const start=new Date(Date.now()-FNG_DAYS*864e5).toISOString().slice(0,10);
+  let parsed=null,error='';
+  const ctl=typeof AbortController==='function'?new AbortController():null,timer=ctl?setTimeout(()=>ctl.abort(),FNG_TIMEOUT):null;
+  try{
+   let res;
+   try{res=await fetch(FNG_URL+start,ctl?{signal:ctl.signal}:{});}catch(e){throw Error(e&&e.name==='AbortError'?'逾時':'無法連線');}
+   if(!res.ok)throw Error('HTTP '+res.status);
+   let j;try{j=await res.json();}catch{throw Error('回應無法解析');}
+   parsed=AllocCore.parseFearGreed(j);
+  }catch(e){error=String(e&&e.message||'無法連線').slice(0,80);}
+  finally{if(timer)clearTimeout(timer);}
+  const now=new Date().toISOString();
+  fngLocal=parsed?{rows:AllocCore.mergeFearGreed(fngLocal.rows,parsed),at:now,okAt:now,error:'',session:parsed.session}:{...fngLocal,at:now,error};
+  writeFngLocal();
+  return {ok:!!parsed,error};
+ })().finally(()=>{fngBusy=null;});
+ return fngBusy;
+}
+// The series 散戶 uses: the market service's, with this device's saved values winning their days. The service's own latest
+// session is left out (its array point there still moves; the service does not apply previous_close).
+function allocFngRows(){
+ const m=marketCache?.market||{},cut=AllocCore.usSession(m.updatedAt||marketCache?.updatedAt||'');
+ const map=new Map(AllocCore.cleanRows(m.fearGreed||[],1,true).filter(r=>r[1]<=100&&(!cut||r[0]<cut)));
+ for(const [d,v] of fngLocal.rows)map.set(d,v);
+ return [...map.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+}
+// Why 散戶 fell back: this page's fetch error, a close CNN has not published yet, and the market service's own report.
+function allocFngWhy(want){
+ const out=[];
+ if(fngLocal.error)out.push(`網頁直接抓取失敗：${fngLocal.error}`);
+ else if(want&&fngLocal.session&&want>=fngLocal.session)out.push(`CNN 還沒公布 ${allocMD(want)} 的收盤值，美股下一個交易日才會有`);
+ const e=(marketCache?.market?.errors||[]).find(x=>x&&x.source==='cnn'&&x.error);if(e)out.push(`市場服務回報：${e.error}`);
+ return out.length?`（${out.join('；')}）`:'';
 }
 // 外資／散戶 raw inputs: the risk temperature's foreign-flow and margin percentiles as of that date.
 function allocRawAt(date){
@@ -121,7 +174,7 @@ function allocHelpHtml(p,more=''){
  const g=typeof GLOSSARY!=='undefined'?GLOSSARY:{};
  const line=k=>g[k]?`<li><b>${g[k].term.replace(/（.*）/,'')}</b>：${g[k].short}</li>`:'';
  // 2026-12-11 介面精簡: 這怎麼算 and 進階：計算資料 are one 明細 row.
- return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="card-foot"><span class="rebal-more">明細${typeof mIcon==='function'?mIcon('chevronRight','more-ico'):''}</span></summary><h4>這怎麼算</h4><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：加權指數 KD 指標的 K 值（${p.kdDays} 日）。K ＝ 前一日 K × 2/3 ＋ 今日 RSV × 1/3；RSV ＝（今日收盤 − ${p.kdDays} 日最低價）÷（${p.kdDays} 日最高價 − ${p.kdDays} 日最低價）× 100，最高／最低用盤中價，${p.kdDays} 日含今日，最高＝最低時 RSV ＝ 50；從 K ＝ 50 開始、至少 ${AllocCore.KD_WARM} 個交易日前遞推。資料用證交所「發行量加權股價指數歷史資料」，盤中今天用即時的最高／最低／現價；抓不到最高／最低價時改用收盤價算（備援，誤差較大：${AllocCore.kdBackupError()}），兩種都沒有時沿用前一日的 K。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。位階、量能都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialPosK)&&allocNum(p.socialPosC)?`${p.socialPosK} × 位階 ${p.socialPosC<0?'−':'＋'} ${Math.abs(p.socialPosC)}（暫時的近似公式）`:allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:`固定 ${p.socialFixed}`}。外資：${p.foreignFx===true?`${p.foreignFxA} ${p.foreignFxB<0?'−':'＋'} ${Math.abs(p.foreignFxB)} × z（暫定），z ＝（今日新台幣兌美元收盤 − ${p.fxWithToday===false?'前':'近'} ${p.fxDays} 日平均）÷ ${p.fxWithToday===false?'前':'近'} ${p.fxDays} 日標準差（母體${p.fxWithToday===false?'，不含今日':'，含今日'}）；匯率用央行「新臺幣/美元 銀行間收盤匯率」，當天抓不到時沿用前一日的 z，再沒有才用固定值 ${p.foreign}`:allocNum(p.foreignPosK)&&allocNum(p.foreignPosC)?`${p.foreignPosC} ${p.foreignPosK<0?'−':'＋'} ${Math.abs(p.foreignPosK)} × 位階（暫時的近似公式）`:allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:`固定 ${p.foreign}`}。散戶：${p.retailFng===true?`CNN 恐懼與貪婪指數（前一個美股交易日的收盤值，0–100 直接當溫度；抓不到時用固定值 ${p.retail}）`:allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:`固定 ${p.retail}`}。${p.foreignFx===true?'社交的近似公式用 2026/12/2～12/11 的 12 筆讀數擬合；':'社交、外資的近似公式用 2026/12/2～12/11 的 12 筆讀數擬合；'}各項都限制在 0–100；位階算不出來時社交改用固定值。持股建議看的是當天的台股溫度。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div>${more}</details>`;
+ return `<details class="ov-how" ${allocHelpOpen?'open':''} ontoggle="allocHelpOpen=this.open"><summary class="card-foot"><span class="rebal-more">明細${typeof mIcon==='function'?mIcon('chevronRight','more-ico'):''}</span></summary><h4>這怎麼算</h4><div class="muted alloc-help" id="allocHelp"><p>五項指標各自換算成 0（冷）到 100（熱），平均起來就是台股溫度。越熱，溫度換算的持股比例越低（50–100%）。</p><ul class="alloc-plain">${['retail','foreign','posIndex','social','volume','source'].map(line).join('')}</ul><details class="alloc-advanced"><summary>進階：怎麼算</summary><p>持股% ＝ 100 − 五項溫度平均 ÷ 2（五項等權重，溫度 0–100，持股 50–100%）。</p><p>位階：加權指數 KD 指標的 K 值（${p.kdDays} 日）。K ＝ 前一日 K × 2/3 ＋ 今日 RSV × 1/3；RSV ＝（今日收盤 − ${p.kdDays} 日最低價）÷（${p.kdDays} 日最高價 − ${p.kdDays} 日最低價）× 100，最高／最低用盤中價，${p.kdDays} 日含今日，最高＝最低時 RSV ＝ 50；從 K ＝ 50 開始、至少 ${AllocCore.KD_WARM} 個交易日前遞推。資料用證交所「發行量加權股價指數歷史資料」，盤中今天用即時的最高／最低／現價；抓不到最高／最低價時改用收盤價算（備援，誤差較大：${AllocCore.kdBackupError()}），兩種都沒有時沿用前一日的 K。量能：${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 個交易日平均，不含當日）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}。位階、量能都限制在 0–100；成交金額用證交所「市場成交資訊」口徑（含 ETF 等）。社交：${allocNum(p.socialPosK)&&allocNum(p.socialPosC)?`${p.socialPosK} × 位階 ${p.socialPosC<0?'−':'＋'} ${Math.abs(p.socialPosC)}（暫時的近似公式）`:allocNum(p.socialA)?`${p.socialA} − ${p.socialB} × VIX`:`固定 ${p.socialFixed}`}。外資：${p.foreignFx===true?`${p.foreignFxA} ${p.foreignFxB<0?'−':'＋'} ${Math.abs(p.foreignFxB)} × z（暫定），z ＝（今日新台幣兌美元收盤 − ${p.fxWithToday===false?'前':'近'} ${p.fxDays} 日平均）÷ ${p.fxWithToday===false?'前':'近'} ${p.fxDays} 日標準差（母體${p.fxWithToday===false?'，不含今日':'，含今日'}）；匯率用央行「新臺幣/美元 銀行間收盤匯率」，當天抓不到時沿用前一日的 z，再沒有才用固定值 ${p.foreign}`:allocNum(p.foreignPosK)&&allocNum(p.foreignPosC)?`${p.foreignPosC} ${p.foreignPosK<0?'−':'＋'} ${Math.abs(p.foreignPosK)} × 位階（暫時的近似公式）`:allocNum(p.foreignA)?`${p.foreignA} ＋ ${p.foreignB} × 外資動向百分位`:`固定 ${p.foreign}`}。散戶：${p.retailFng===true?`CNN 恐懼與貪婪指數（前一個美股交易日的收盤值，0–100 直接當溫度）；網頁直接向 CNN 抓，失敗才用市場服務的資料，每天的值存在這台裝置；當天要用的收盤值抓不到時，沿用之前最近一個美股交易日的值（最多 ${AllocCore.FNG_MAX_AGE} 天前），再沒有才用固定值 ${p.retail}`:allocNum(p.retailA)?`${p.retailA} ＋ ${p.retailB} × 融資變化百分位`:`固定 ${p.retail}`}。${p.foreignFx===true?'社交的近似公式用 2026/12/2～12/11 的 12 筆讀數擬合；':'社交、外資的近似公式用 2026/12/2～12/11 的 12 筆讀數擬合；'}各項都限制在 0–100；位階算不出來時社交改用固定值。持股建議看的是當天的台股溫度。</p></details><p>這是用公開市場資料算出的近似估計，有誤差（回測平均差見上方「準確度」）；盤中讀數和收盤資料也會有落差。只供參考，不是投資建議。</p></div>${more}</details>`;
 }
 // 2026-12-19: why the service could not fetch a source — its own error from the last run (market.errors: cnn／cbc／twse), if any.
 function allocWhy(source){const e=(marketCache?.market?.errors||[]).find(x=>x&&x.source===source&&x.error);return e?`（市場服務回報：${e.error}）`:'';}
@@ -138,7 +191,9 @@ function allocDetailHtml(){
  if(r.temps.position?.source==='prev')notes.push(`位階今天沒有加權指數資料，${r.temps.position.note.replace(/^缺當天指數，/,'')}`);
  if(r.temps.foreign?.source==='prev')notes.push(`外資今天抓不到新臺幣/美元收盤匯率，${r.temps.foreign.note.replace(/^缺當天匯率，/,'')}`);
  if(r.temps.foreign?.source==='fixed'&&p.foreignFx===true)notes.push((owner?`外資抓不到央行新臺幣/美元收盤匯率，暫用固定值 ${p.foreign}：可在「明細 → 進階：計算資料」手動輸入`:`外資暫時沒有新臺幣/美元收盤匯率，暫用固定值 ${p.foreign}`)+allocWhy('cbc'));
- if(r.temps.retail?.source==='fixed'&&p.retailFng===true)notes.push((owner?`散戶抓不到 CNN 恐懼與貪婪指數，暫用固定值 ${p.retail}：可在「明細 → 進階：計算資料」手動輸入`:`散戶暫時沒有 CNN 恐懼與貪婪指數，暫用固定值 ${p.retail}`)+allocWhy('cnn'));
+ // 2026-12-20: 散戶 carried over from a saved day (prev) or fixed — with the dates and why (allocFngWhy).
+ if(r.temps.retail?.source==='prev'&&p.retailFng===true)notes.push(`散戶沒有 ${allocMD(r.inputs.fngWant)} 的 CNN 恐懼與貪婪指數收盤值，沿用 ${allocMD(r.inputs.fngDate)} 的 ${allocF1(r.inputs.fng)}`+allocFngWhy(r.inputs.fngWant));
+ if(r.temps.retail?.source==='fixed'&&p.retailFng===true)notes.push((owner?`散戶抓不到 CNN 恐懼與貪婪指數（要 ${allocMD(r.inputs.fngWant)} 或之前 ${AllocCore.FNG_MAX_AGE} 天內的收盤值），暫用固定值 ${p.retail}：可在「明細 → 進階：計算資料」手動輸入`:`散戶暫時沒有 CNN 恐懼與貪婪指數，暫用固定值 ${p.retail}`)+allocFngWhy(r.inputs.fngWant));
  if(r.date&&r.latest&&r.date!==r.latest)notes.push(`使用指定日期 ${allocMD(r.date)}`);
  if(r.date&&allocLocal.ov[r.date])notes.push('含手動值');
  return `<div class="alloc-detail" id="allocCard">${head}
@@ -168,7 +223,7 @@ function allocDataHtml(r){
  const kdNote=r.temps.position&&allocNum(i.rsv)?`位階 K：前一日 K ${allocF1(i.prevK)}・RSV ${allocF1(i.rsv)} → K ${allocF1(r.temps.position.value)}${kdHow?'（'+kdHow+'）':''}`
   :r.temps.position?.source==='prev'?`位階 K：今天沒有加權指數資料，沿用 ${allocMD(i.kdPrevDate)} 的 K ${allocF1(i.kdPrevK)}`
   :`位階 K：加權指數歷史還不夠（要 ${AllocCore.KD_WARM+1} 個交易日），目前 ${i.kdCount||0} 天：可貼上證交所近兩個月的指數資料，或手動輸入收盤、最高價、最低價與前一日 K`;
- const fngNote=i.fngDate?`恐懼與貪婪取 ${allocMD(i.fngDate)} 美股收盤`:r.sources.fng==='manual'?'恐懼與貪婪為手動值':`抓不到 CNN 恐懼與貪婪指數：可手動輸入（CNN 網站上前一個美股交易日的收盤值），否則散戶用固定值 ${p.retail}`;
+ const fngNote=i.fngDate?`恐懼與貪婪取 ${allocMD(i.fngDate)} 美股收盤${r.temps.retail?.source==='prev'?`（沒有 ${allocMD(i.fngWant)} 的收盤值，沿用）`:''}${fngLocal.okAt?`・網頁直接抓取最近成功 ${new Date(fngLocal.okAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}`:''}`:r.sources.fng==='manual'?'恐懼與貪婪為手動值':`抓不到 CNN 恐懼與貪婪指數：可手動輸入（CNN 網站上前一個美股交易日的收盤值），否則散戶用固定值 ${p.retail}`;
  return `<details class="alloc-details" id="allocData" ${allocOpen.data?'open':''} ontoggle="allocOpen.data=this.open"><summary class="disclosure-row"><span>進階：計算資料</span><small>${allocMD(r.date)}${r.date&&allocLocal.ov[r.date]?'・含手動值':''}</small></summary>
   <div class="alloc-date"><label>計算日期<input id="allocDate" type="date" value="${allocLocal.date||''}" onchange="allocSetDate(this.value)"></label><span class="muted">空白＝最新資料日（${allocMD(r.latest)}）</span></div>
   <form class="alloc-form" onsubmit="event.preventDefault();allocApplyOverrides()">

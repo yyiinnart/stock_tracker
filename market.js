@@ -127,7 +127,8 @@ function marketMissing(cache){
  const out=[];
  if(last('taiex')<day)out.push('指數高低');
  if(last('usdTwd')<day)out.push('匯率');
- const g=last('fearGreed');if(!g||(Date.parse(day)-Date.parse(g))/864e5>4)out.push('恐懼與貪婪指數');
+ // 2026-12-20: this page fetches CNN itself (allocation.js fngLocal); the service only needs to when neither has a recent day.
+ const g=[last('fearGreed'),typeof fngLocal!=='undefined'?fngLocal.rows.at(-1)?.[0]||'':''].sort().at(-1);if(!g||(Date.parse(day)-Date.parse(g))/864e5>4)out.push('恐懼與貪婪指數');
  return out;
 }
 function marketFillDue(){try{return Date.now()-Number(localStorage.getItem(MARKET_FILL_KEY)||0)>=MARKET_FILL_GAP;}catch{return true;}}
@@ -135,12 +136,15 @@ async function loadMarket({refresh=false,fill=false}={}){
  if(marketBusy)return;
  if(!marketConnection){marketMessage='尚未設定市場資料來源。';renderMarketPage();return;}
  marketBusy=true;marketMessage=refresh?'正在請服務重新抓取資料，可能需要一分鐘…':'讀取中…';renderMarketPage();
+ // 2026-12-20: CNN 恐懼與貪婪 straight from this page, alongside the service (forced by the buttons).
+ const fngP=typeof fngFetch==='function'?fngFetch(refresh||fill).catch(()=>null):null;
  try{
   const list=marketWatchlist();
   if(isMarketGuest())refresh=false;
   else if(await syncMarketWatchlist(list)&&list.some(i=>!marketCache?.history?.[i.code]))refresh=true;
   if(refresh)await callMarketService('refresh',{},marketConnection,150000);
   let r=await callMarketService('getMarket');
+  if(fngP)await fngP;
   if(isMarketGuest())applyGuestShared(r.shared);
   marketCache={...MarketCore.validateCache(r.market),fetchedAt:new Date().toISOString()};
   const missing=fill&&!refresh&&!isMarketGuest()?marketMissing(marketCache):[];
@@ -155,7 +159,7 @@ async function loadMarket({refresh=false,fill=false}={}){
   }else marketMessage='';
   try{localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(marketCache));}catch{marketMessage='資料已讀取，但此瀏覽器無法快取。';}
  }catch(e){marketMessage='讀取失敗：'+e.message+'。目前顯示上次快取的資料。';}
- finally{marketBusy=false;renderMarketPage();refreshHoldingDots();}
+ finally{marketBusy=false;renderMarketPage();refreshHoldingDots();if(fngP)fngP.then(r=>{if(r&&!marketBusy)renderMarketPage();});}
 }
 const signed=(n,d=1)=>n==null||!Number.isFinite(n)?'—':(n>0?'+':'')+n.toFixed(d)+'%';
 const marketDate=s=>s?s.slice(5).replace('-','/'):'—';
@@ -1004,9 +1008,12 @@ function showMarketPage(){
  renderMarketPage();
  const age=Date.parse(marketCache?.fetchedAt||'');
  if(marketConnection&&(!Number.isFinite(age)||Date.now()-age>36e5))loadMarket();
+ else if(typeof fngFetch==='function')fngFetch().then(r=>{if(r&&typeof tab!=='undefined'&&tab==='market')renderMarketPage();});
 }
 window.addEventListener('portfoliochange',()=>{if(typeof tab!=='undefined'&&tab==='market')renderMarketPage();});
 paintServiceCodeNotice();setTimeout(autoCheckServiceCode,3000);
+// 2026-12-20: refresh CNN 恐懼與貪婪 (散戶) at start for the holdings advice, at most once an hour (fngFetch).
+setTimeout(()=>{if((marketConnection||marketCache)&&typeof fngFetch==='function')fngFetch().then(r=>{if(!r)return;renderHoldAdvice();if(typeof tab!=='undefined'&&tab==='market')renderMarketPage();});},3500);
 /* Holdings table: a small position dot beside each code (2026-12-03). Colour matches the heatmap;
    clicking it opens the market tab at that row. No market data or too little history = no dot. */
 function marketDotHtml(code){
