@@ -18,7 +18,9 @@ await context.route(serviceUrl,async r=>{const body=JSON.parse(r.request().postD
  if(body.token!==token)return reply({ok:false,error:'市場服務驗證碼不正確或服務尚未設定'});
  if(body.method==='info')return reply({ok:true,service:'stock-tracker-market',api:1});
  if(body.method==='setWatchlist'){watch=body.items;return reply({ok:true,count:watch.length});}
- if(body.method==='refresh'){market={api:1,updatedAt:new Date().toISOString(),history:{AAA:{source:'yahoo',rows:rows(260,i=>i<259?100+i*0.2:110)},USX:{source:'yahoo',rows:rows(40,i=>20+i)}},errors:[{code:'USX',error:'Yahoo HTTP 429'}],market:{volume:rows(300,i=>1e11+(i%7)*1e9).map(r=>r.slice(0,2)),foreignNet:rows(300,i=>(i%11)-5).map(r=>r.slice(0,2)),foreignFutOI:rows(300,i=>-i).map(r=>r.slice(0,2)),margin:rows(300,i=>1e6-i*100).map(r=>r.slice(0,2)),pending:0}};return reply({ok:true,updatedAt:market.updatedAt,errors:market.errors});}
+ if(body.method==='refresh'){market={api:1,updatedAt:new Date().toISOString(),history:{AAA:{source:'yahoo',rows:rows(260,i=>i<259?100+i*0.2:110)},USX:{source:'yahoo',rows:rows(40,i=>20+i)}},errors:[{code:'USX',error:'Yahoo HTTP 429'}],market:{volume:rows(300,i=>1e11+(i%7)*1e9).map(r=>r.slice(0,2)),foreignNet:rows(300,i=>(i%11)-5).map(r=>r.slice(0,2)),foreignFutOI:rows(300,i=>-i).map(r=>r.slice(0,2)),margin:rows(300,i=>1e6-i*100).map(r=>r.slice(0,2)),pending:0,
+  // 2026-12-19: 匯率 and 恐懼與貪婪 for the latest day; the index high／low (taiex) is added before 「更新」 is tested.
+  usdTwd:rows(300,()=>32).map(r=>r.slice(0,2)),fearGreed:rows(300,()=>50).map(r=>r.slice(0,2)),...(globalThis.__drop||{})}};return reply({ok:true,updatedAt:market.updatedAt,errors:market.errors});}
  if(body.method==='getMarket')return reply({ok:true,service:'stock-tracker-market',api:1,market,watchlist:watch});
  return reply({ok:false,error:'不支援的操作'});});
 await context.addInitScript(seed=>{if(!localStorage.getItem('portfolioDemo_v3'))localStorage.setItem('portfolioDemo_v3',JSON.stringify(seed));},fixture);
@@ -60,7 +62,7 @@ assert.deepEqual(await page.locator('.market-temp-grid > *').evaluateAll(els=>el
 assert.equal(await page.locator('.market-overview .ov-tile.is-on').getAttribute('data-tile'),'alloc','台股溫度 opens by default');
 await page.locator('.market-overview .ov-tile[data-tile=risk]').click();
 assert.equal(await page.locator('.market-status-card').count(),0);assert.match(await page.locator('.market-toolbar .market-status').getAttribute('title'),/價格更新 .*・大盤資料至/);   // 2026-12-11 介面精簡: one time in the toolbar, both dates in the tooltip
-await page.locator('.market-toolbar .market-more > summary').click();assert.equal(await page.getByRole('button',{name:/請服務重新抓取/}).isVisible(),true);await page.locator('.market-toolbar .market-more > summary').click();
+await page.locator('.market-toolbar .market-more > summary').click();assert.equal(await page.getByRole('button',{name:/強制重新抓取全部/}).isVisible(),true);await page.locator('.market-toolbar .market-more > summary').click();
 // Temperature card sits above the list; without an index code the index part is reported missing.
 assert.equal(await page.locator('.market-temp-grid > .card').nth(1).evaluate(e=>e.classList.contains('market-temp-card')),true,'2026-12-10 版面整理: second, after the rebalance card');
 const temp=await page.locator('.market-temp-card').innerText();assert.match(temp,/風控溫度/);assert.match(temp,/缺 大盤位階（設定頁填大盤代號）/);assert.match(temp,/風控溫度\s*對照\s*\d+\s*(低溫|偏冷|中性|偏熱|過熱)/);assert.match(temp,/四項指標（只供對照）/);
@@ -91,8 +93,17 @@ assert.match(await page.locator('#temperatureSettingsStatus').innerText(),/已�
 await page.locator('[data-page=market]').click();assert.match(await page.locator('.market-rebal-card .rebal-mine').textContent(),/安全金 2 萬/);   // 2026-12-11 介面精簡
 // Cached data shows after reload without another call within the hour.
 const before=calls.length;await page.reload();await page.locator('[data-page=market]').click();await page.evaluate(()=>setMarketView('items'));await page.locator('.market-list-card .market-row[data-code=AAA] .pos-value').waitFor();assert.equal(calls.length,before);
-// Unchanged watchlist does not resend; manual read only fetches.
+// Unchanged watchlist does not resend; manual read only fetches (2026-12-19: when nothing 台股溫度 needs is missing).
+market.market.taiex=market.market.volume.map(r=>[r[0],1010,990,1000]);
 await page.getByRole('button',{name:'讀取最新資料'}).click();await page.waitForFunction(n=>window.__n===undefined&&document.querySelector('.market-status'),null);await page.waitForTimeout(200);assert.deepEqual(calls.slice(before),['getMarket']);
+// 2026-12-19: 「更新」 also asks the service to fetch when the stored data lacks what 台股溫度 needs — once, then not again for 30 minutes.
+{const stored=market;market={...market,market:{...market.market,usdTwd:[],taiex:market.market.taiex.slice(0,-1)}};globalThis.__drop={usdTwd:[]};const n=calls.length;
+ await page.getByRole('button',{name:'讀取最新資料'}).first().click();await page.waitForFunction(()=>!marketBusy);
+ assert.deepEqual(calls.slice(n),['getMarket','refresh','getMarket']);
+ assert.match(await page.locator('.market-message').innerText(),/已請服務重新抓取，仍缺指數高低、匯率：原因見台股溫度的提示/);
+ const m=calls.length;await page.getByRole('button',{name:'讀取最新資料'}).first().click();await page.waitForFunction(()=>!marketBusy);
+ assert.deepEqual(calls.slice(m),['getMarket'],'not again within 30 minutes');
+ globalThis.__drop=undefined;market=stored;await page.evaluate(()=>localStorage.removeItem('portfolio_market_fill_at'));}
 // Threshold editing: invalid input is refused, valid input persists, syncs into backups.
 await page.evaluate(()=>openMarketSettings('marketWatchBlock',true));
 await page.locator('#ms_bands').fill('40, 20, 60, 80');await page.getByRole('button',{name:'儲存門檻'}).click();assert.match(await page.locator('#marketSettingsStatus').innerText(),/✗ 位階分級/);

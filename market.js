@@ -117,7 +117,21 @@ async function fetchMarketQuotes(){
  if(over.length)r.overLimit=over.length;
  return r;
 }
-async function loadMarket({refresh=false}={}){
+/* 2026-12-19: 「更新」 reads what the service has stored; when that is missing what 台股溫度 needs (指數高低、匯率、恐懼與貪婪
+   for the latest trading day), it also asks the service to fetch (fill), at most once per MARKET_FILL_GAP. Before, only
+   ⋯ →「請服務重新抓取」 fetched, and 「更新」 looked like it should. Opening the page never fetches this way. */
+const MARKET_FILL_KEY='portfolio_market_fill_at',MARKET_FILL_GAP=30*60e3;
+function marketMissing(cache){
+ const m=cache?.market||{},last=k=>(Array.isArray(m[k])?m[k]:[]).at(-1)?.[0]||'',day=last('volume');
+ if(!day)return ['大盤資料'];
+ const out=[];
+ if(last('taiex')<day)out.push('指數高低');
+ if(last('usdTwd')<day)out.push('匯率');
+ const g=last('fearGreed');if(!g||(Date.parse(day)-Date.parse(g))/864e5>4)out.push('恐懼與貪婪指數');
+ return out;
+}
+function marketFillDue(){try{return Date.now()-Number(localStorage.getItem(MARKET_FILL_KEY)||0)>=MARKET_FILL_GAP;}catch{return true;}}
+async function loadMarket({refresh=false,fill=false}={}){
  if(marketBusy)return;
  if(!marketConnection){marketMessage='尚未設定市場資料來源。';renderMarketPage();return;}
  marketBusy=true;marketMessage=refresh?'正在請服務重新抓取資料，可能需要一分鐘…':'讀取中…';renderMarketPage();
@@ -126,11 +140,20 @@ async function loadMarket({refresh=false}={}){
   if(isMarketGuest())refresh=false;
   else if(await syncMarketWatchlist(list)&&list.some(i=>!marketCache?.history?.[i.code]))refresh=true;
   if(refresh)await callMarketService('refresh',{},marketConnection,150000);
-  const r=await callMarketService('getMarket');
+  let r=await callMarketService('getMarket');
   if(isMarketGuest())applyGuestShared(r.shared);
   marketCache={...MarketCore.validateCache(r.market),fetchedAt:new Date().toISOString()};
+  const missing=fill&&!refresh&&!isMarketGuest()?marketMissing(marketCache):[];
+  if(missing.length&&marketFillDue()){
+   try{localStorage.setItem(MARKET_FILL_KEY,String(Date.now()));}catch{}
+   marketMessage=`資料不齊（缺${missing.join('、')}），正在請服務重新抓取，約 1 分鐘…`;renderMarketPage();
+   await callMarketService('refresh',{},marketConnection,150000);
+   r=await callMarketService('getMarket');
+   marketCache={...MarketCore.validateCache(r.market),fetchedAt:new Date().toISOString()};
+   const still=marketMissing(marketCache);
+   marketMessage=still.length?`已請服務重新抓取，仍缺${still.join('、')}：原因見台股溫度的提示；服務每天 07:00、21:30 也會自動再抓。`:'';
+  }else marketMessage='';
   try{localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(marketCache));}catch{marketMessage='資料已讀取，但此瀏覽器無法快取。';}
-  marketMessage=marketMessage.startsWith('資料已讀取')?marketMessage:'';
  }catch(e){marketMessage='讀取失敗：'+e.message+'。目前顯示上次快取的資料。';}
  finally{marketBusy=false;renderMarketPage();refreshHoldingDots();}
 }
@@ -300,7 +323,7 @@ function usDetailHtml(t){
  const part=(name,p,extra)=>`<div class="temp-part${p?'':' is-missing'}"><span>${name}</span><div class="temp-part-bar"><i style="width:${p?Math.max(2,p.value):0}%"></i></div><b>${p?p.value.toFixed(0):'—'}</b><small>${p?'權重 '+p.weight+'%'+(extra||''):'未計入'}</small></div>`;
  const head='';   // 2026-12-11 介面精簡: the tile carries the name and the level scale
  const how=`<details class="ov-how"><summary class="card-foot"><span class="rebal-more">明細${mIcon('chevronRight','more-ico')}</span></summary><p class="muted">指數位階 60%＋VIX 百分位反向 40%（VIX 越高越冷）；只供參考，不影響台股溫度與持股建議。</p></details>`;
- const fixBtn=isMarketGuest()?'':`<button class="btn" type="button" onclick="loadMarket()" ${typeof marketBusy!=='undefined'&&marketBusy?'disabled':''}>讀取最新資料</button>`;
+ const fixBtn=isMarketGuest()?'':`<button class="btn" type="button" onclick="loadMarket({fill:true})" ${typeof marketBusy!=='undefined'&&marketBusy?'disabled':''}>讀取最新資料</button>`;
  if(t.value==null)return `${head}<div class="ov-alert" role="note"><p>${isMarketGuest()?'指數或 VIX 的資料還不夠，分享者的市場服務補上後會自動出現。':`指數或 VIX 的資料還不夠（需要約 ${MarketCore.MIN_HISTORY} 個交易日）。`}</p>${fixBtn}</div>${how}`;
  const fix=isMarketGuest()?'分享者的市場服務還沒有這份資料，補上後會自動出現':'讀取最新資料，或等下次自動更新（07:00、21:30）';
  const notes=[t.missing.length?`還沒有${t.missing.map(k=>k==='index'?'美股指數':'VIX').join('、')}的歷史資料：${fix}`:'',t.short?'VIX 資料未滿一年，以較短期間計算':''].filter(Boolean);
@@ -821,7 +844,7 @@ function renderMarketPage(){
  const mdate=MarketCore.marketTemperature(marketCache,marketSettings).dataDate;
  const views=guest?'':`<div class="seg market-views" role="tablist" aria-label="市場檢視"><button role="tab" class="${view==='temp'?'on':''}" aria-selected="${view==='temp'}" onclick="setMarketView('temp')">溫度</button><button role="tab" class="${view==='items'?'on':''}" aria-selected="${view==='items'}" onclick="setMarketView('items')">標的</button></div>`;
  el.innerHTML=`<div class="market-toolbar">${views}<p class="market-status" title="${when?`價格更新 ${safeText(when)}`:'尚未取得資料'}${mdate?`・大盤資料至 ${marketDate(mdate)}`:''}">${when?mIcon('clock'):''}<span>${safeText(status)}</span>${marketCache?.updatedAt&&stale?' <span class="market-label is-stale">資料過期</span>':''}${failed?` <span class="market-label is-warn">${failed} 檔更新失敗</span>`:''}${!guest&&serviceCodeState()==='old'?` <button class="text-btn link-btn market-code-warn" type="button" onclick="focusSetting('marketPanel');setTimeout(openMarketRedeploy,60)">市場服務需要更新服務程式</button>`:''}</p>
-  <div class="market-actions"><button class="btn market-refresh" title="讀取最新資料" aria-label="讀取最新資料" onclick="loadMarket()" ${marketBusy?'disabled':''}>${mIcon('refresh')}<span>更新</span></button>${guest?`<button class="btn" onclick="openMarketSettings()">設定</button>`:`<details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>請服務重新抓取（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details>`}</div>
+  <div class="market-actions"><button class="btn market-refresh" title="讀取最新資料（缺資料時會自動請服務重新抓取）" aria-label="讀取最新資料" onclick="loadMarket({fill:true})" ${marketBusy?'disabled':''}>${mIcon('refresh')}<span>更新</span></button>${guest?`<button class="btn" onclick="openMarketSettings()">設定</button>`:`<details class="market-more"><summary class="icon-action" aria-label="更多操作" title="更多操作">${typeof actionIcon==='function'?actionIcon('more'):'⋯'}</summary><div class="market-more-menu"><button class="text-btn" onclick="this.closest('details').open=false;loadMarket({refresh:true})" ${marketBusy?'disabled':''}>強制重新抓取全部（約 1 分鐘）</button><button class="text-btn" onclick="this.closest('details').open=false;openMarketSettings()">市場資料設定</button></div></details>`}</div>
   ${marketMessage?`<p class="status-note market-message" role="status">${safeText(marketMessage)}</p>`:''}</div>`+(view==='items'?itemsCardHtml():overviewCardHtml()+(guest?guestNoteHtml():''));
  const sel=document.getElementById('marketSort');if(sel)sel.value=marketSort;
  // 第 5 批: the card is on screen → this suggestion has been seen (clears the tab dot); the holdings line follows too.
