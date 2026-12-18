@@ -4,7 +4,8 @@ const {chromium}=require('../work/browser/node_modules/playwright');
 const root=path.resolve(__dirname,'..');
 const M=require('../market-core.js');
 const days=[];for(let d=new Date(Date.UTC(2026,0,1));days.length<30;d=new Date(+d+864e5))if(d.getUTCDay()%6)days.push(d.toISOString().slice(0,10));
-const cache={api:1,updatedAt:new Date().toISOString(),fetchedAt:new Date().toISOString(),errors:[],market:{volume:days.map((d,i)=>[d,8e10+((i*13)%7)*1e9]),foreignNet:[],foreignFutOI:[],margin:[]},
+const cache={api:1,updatedAt:new Date().toISOString(),fetchedAt:new Date().toISOString(),errors:[],market:{volume:days.map((d,i)=>[d,8e10+((i*13)%7)*1e9]),foreignNet:[],foreignFutOI:[],margin:[],
+  taiex:days.map((d,i)=>[d,1006+((i*37)%50),995+((i*37)%50),1000+((i*37)%50)])},   // 2026-12-19: index high／low for 位階 (KD), so it is not a fallback
  history:{IDXT:{source:'yahoo',rows:days.map((d,i)=>[d,1000+((i*37)%50),0])},VIXT:{source:'yahoo',rows:days.map((d,i)=>[d,15+i*0.2,0])}}};
 // A table with the same range at every temperature keeps these checks independent of the synthetic temperature.
 const FLAT=[{max:40,equity:[85,95],mode:'normal'},{max:70,equity:[85,95],mode:'normal'},{max:100,equity:[85,95],mode:'normal'}];

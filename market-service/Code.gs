@@ -10,10 +10,10 @@
    Family (guest) access: the owner's page creates MARKET_GUEST_TOKEN (guestToken / rotateGuestToken); never
    paste it here. A guest can only read market-wide data, the history of indices the owner marked as shared,
    and Yahoo quotes for codes it sends (not stored). It never sees the watchlist, other histories or errors. */
-var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3,GUEST_QUOTE_MAX=30,SHARED_ROLES=['tw','us','vix'];
+var MARKET_API=1,MARKET_KEEP=320,MARKET_START_DAYS=430,TWSE_GAP_MS=3500,TWSE_DAILY_CAP=150,TWSE_BACKOFF_MS=3*3600e3,DAILY_MARKET_BUDGET_MS=90000,WEB_MARKET_BUDGET_MS=20000,BACKFILL_BUDGET_MS=270000,KEEP_ROWS=320,KEEP_REMOVED_DAYS=30,MAX_ITEMS=80,FALLBACK_PER_RUN=3,GUEST_QUOTE_MAX=30,SHARED_ROLES=['tw','us','vix'],TAIEX_MONTHS=3,TAIEX_KEEP=90;
 // Program version, stamped by node build-cloud.cjs from this file's content (do not edit by hand). The app compares it to tell
 // whether this deployment is the latest code (2026-12-11).
-var MARKET_CODE='01c95ea30c';
+var MARKET_CODE='56c7c41380';
 function reply_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
 function doGet(){return reply_({ok:true,service:'stock-tracker-market',api:MARKET_API,code:MARKET_CODE});}
 function doPost(e){
@@ -109,7 +109,7 @@ function fetchYahoo_(items){
   var reqs=batch.map(function(p){return {url:'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(p.symbols[0])+'?range=2y&interval=1d&events=div%2Csplit',muteHttpExceptions:true,headers:{'User-Agent':'Mozilla/5.0'}};});
   var responses=UrlFetchApp.fetchAll(reqs);
   batch.forEach(function(p,i){
-   var symbol=p.symbols.shift(),parsed=parseYahoo_(responses[i]);
+   var symbol=p.symbols.shift(),parsed=parseYahoo_(responses[i],p.it.role==='tw');
    if(parsed.rows.length){out[p.it.code]={symbol:symbol,source:'yahoo',rows:parsed.rows};p.symbols=[];}
    else if(!p.symbols.length)out[p.it.code]={rows:[],error:parsed.error};
   });
@@ -117,14 +117,18 @@ function fetchYahoo_(items){
  }
  return out;
 }
-function parseYahoo_(response){
+// withHL (the 大盤 index only, 2026-12-19): rows also carry the day's high and low, so today's intraday bar can feed 位階 (KD)
+// before TWSE posts the day. Rows are [date, close, volume] or [date, close, volume, high, low].
+function parseYahoo_(response,withHL){
  try{
   if(response.getResponseCode()!==200)return {rows:[],error:'Yahoo HTTP '+response.getResponseCode()};
   var r=JSON.parse(response.getContentText()).chart.result[0],ts=r.timestamp||[],q=r.indicators.quote[0];
   var adj=r.indicators.adjclose&&r.indicators.adjclose[0]&&r.indicators.adjclose[0].adjclose,off=(r.meta&&r.meta.gmtoffset)||0,rows=[];
   for(var i=0;i<ts.length;i++){
    var c=adj&&adj[i]>0?adj[i]:q.close[i];if(!(c>0))continue;
-   rows.push([new Date((ts[i]+off)*1000).toISOString().slice(0,10),round_(c),q.volume&&q.volume[i]>0?q.volume[i]:null]);
+   var row=[new Date((ts[i]+off)*1000).toISOString().slice(0,10),round_(c),q.volume&&q.volume[i]>0?q.volume[i]:null];
+   if(withHL&&q.high&&q.low&&q.high[i]>0&&q.low[i]>0&&q.high[i]>=q.low[i])row.push(round_(q.high[i]),round_(q.low[i]));
+   rows.push(row);
   }
   return {rows:rows,error:rows.length?null:'Yahoo 沒有資料'};
  }catch(e){return {rows:[],error:'Yahoo 回應格式無法解析'};}
@@ -153,6 +157,7 @@ function round_(n){return Math.round(n*10000)/10000;}
    Series are [[YYYY-MM-DD, value], ...]:
    volume = TWSE turnover (NT$), foreignNet = foreign spot net buy (NT$),
    margin = TWSE margin balance (NT$ thousand), foreignFutOI = foreign TX futures net OI (contracts).
+   taiex (2026-12-19) = [[YYYY-MM-DD, high, low, close]] of the TAIEX (發行量加權股價指數歷史資料), for 位階 (KD).
    Network work happens outside the script lock; only the merge and write are locked. */
 function backfillMarket(){
  var m=updateMarketData_(BACKFILL_BUDGET_MS);
@@ -211,6 +216,20 @@ function fetchMarketData_(budgetMs,props){
   if(j.stat==='OK'||!(j.data||[]).length)done[key]=true;
  }
  props.setProperty('MARKET_VOL_MONTHS',JSON.stringify(done));props.setProperty('TWSE_DAY_COUNT',JSON.stringify(count));
+ // 1b) 發行量加權股價指數歷史資料 (2026-12-19: 台股溫度的位階＝KD 的 K 值, needs the daily high／low). One request per month:
+ //     the last 3 months once (≥25 trading days for the K to settle), then the current and previous month; failures keep the old rows.
+ var hl={},hlDone={};(om.taiex||[]).forEach(function(r){if(r&&typeof r[0]==='string')hl[r[0]]=r;});
+ try{hlDone=JSON.parse(props.getProperty('MARKET_HL_MONTHS')||'{}');}catch(e){}
+ var hlMonths=months.slice(-TAIEX_MONTHS),hlRecent=months.slice(-2);
+ for(var h=hlMonths.length-1;h>=0;h--){
+  var hk=hlMonths[h];if(hlDone[hk]&&hlRecent.indexOf(hk)<0)continue;
+  var x=twse('https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date='+hk.replace('-','')+'01&response=json');
+  if(!x)break;
+  var xf=x.fields||[],xh=xf.indexOf('最高指數')>=0?xf.indexOf('最高指數'):2,xl=xf.indexOf('最低指數')>=0?xf.indexOf('最低指數'):3,xc=xf.indexOf('收盤指數')>=0?xf.indexOf('收盤指數'):4;
+  (x.data||[]).forEach(function(r){var day=rocDate_(r[0]),hi=toNum_(r[xh]),lo=toNum_(r[xl]),cl=toNum_(r[xc]);if(day&&lo>0&&hi>=lo&&cl>=lo&&cl<=hi)hl[day]=[day,hi,lo,cl];});
+  if(x.stat==='OK'||!(x.data||[]).length)hlDone[hk]=true;
+ }
+ props.setProperty('MARKET_HL_MONTHS',JSON.stringify(hlDone));props.setProperty('TWSE_DAY_COUNT',JSON.stringify(count));
  var days=Object.keys(vol).filter(function(d){return d>=start;}).sort();
  // 2) Foreign spot net and margin balance: one request per trading day each, newest first.
  var stale=addDays_(today,-3);
@@ -251,7 +270,7 @@ function fetchMarketData_(budgetMs,props){
  // Today's figures arrive in the evening and are left to the daily runs, not the backfill.
  var pending=days.filter(function(d){return d<today&&(!(d in fn)||!(d in mg));}).length;
  var market={volume:mapSeries_(clean(vol)),foreignNet:mapSeries_(clean(fn)),margin:mapSeries_(clean(mg)),foreignFutOI:mapSeries_(clean(oi)),
-  fearGreed:mapSeries_(clean(fg)),usdTwd:mapSeries_(clean(fx)),pending:pending,errors:errors,updatedAt:new Date().toISOString()};
+  fearGreed:mapSeries_(clean(fg)),usdTwd:mapSeries_(clean(fx)),taiex:Object.keys(hl).sort().slice(-TAIEX_KEEP).map(function(k){return hl[k];}),pending:pending,errors:errors,updatedAt:new Date().toISOString()};
  // Days already checked and found empty are remembered so they are not refetched forever.
  var empty=function(o){return Object.keys(o).filter(function(k){return o[k]===null&&k>=start;}).sort();};
  market.checkedEmpty={foreignNet:empty(fn),margin:empty(mg)};

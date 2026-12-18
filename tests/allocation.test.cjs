@@ -6,7 +6,7 @@ const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} ≈ ${b}`);
 
 test('defaults validate, carry the agreed parameters and no codes',()=>{
  const d=A.defaults();A.validate(d);
- assert.deepEqual(d.params,{posDays:13,posA:9.85,posB:77.74,volK:87.6,volC:-20.3,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:null,foreignPosC:null,foreignFx:true,fxDays:11,fxWithToday:true,foreignFxA:37.3,foreignFxB:14.7,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true},/* 2026-12-11: 社交／外資 from 位階, 散戶 33 */'2026-12-10: fixed values from the owner\'s back-test');
+ assert.deepEqual(d.params,{kdDays:9,volK:87.6,volC:-20.3,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:null,foreignPosC:null,foreignFx:true,fxDays:11,fxWithToday:true,foreignFxA:37.3,foreignFxB:14.7,socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true},/* 2026-12-11: 社交／外資 from 位階, 散戶 33 */'2026-12-10: fixed values from the owner\'s back-test');
  assert.deepEqual(d.log,[]);
  assert.equal(A.ACCURACY.n,4);assert.equal(A.ACCURACY.holdingMae,1.0);assert.equal(A.ACCURACY.inSample,true);/* 2026-12-11 new formula's back-test */
  assert.doesNotThrow(()=>A.validate(undefined));
@@ -19,44 +19,77 @@ test('holding = 100 − mean ÷ 2, bands follow the formula edges',()=>{
  assert.deepEqual(A.band(85).equity,[85,100]);assert.deepEqual(A.band(84.9).equity,[70,85]);
  assert.deepEqual(A.band(70).equity,[70,85]);assert.deepEqual(A.band(65).equity,[60,70]);assert.deepEqual(A.band(50).equity,[50,60]);
 });
-test('position: posA + posB × (close − 13-day low) ÷ (13-day high − low), today included (2026-12-17); volume: today ÷ the 20 days before',()=>{
- const closes=[10,12,11,15,14,13,20,18,17,16,19,21,22,25,23];   // 15 days
- const amounts=Array.from({length:25},(_,i)=>100+i);
- const r=A.compute({index:series(closes),amount:series(amounts).slice(-25)});
- // index dates end at day 14, amount dates at day 24. 2026-12-11: the default is the last day with both (day 14), no longer day 24 with no close.
- assert.equal(r.date,day(14));assert.equal(r.latest,day(14));assert.ok(r.temps.position);
- const r1=A.compute({index:series(closes),amount:series(amounts).slice(-25),date:day(24)});
- assert.equal(r1.temps.position,null);assert.ok(r1.missing.includes('position'),'a chosen day without a close still reports it missing');
- const r2=A.compute({index:series(closes),amount:series(amounts),date:day(14)});
- const w=closes.slice(-13),lo=Math.min(...w),hi=Math.max(...w);
- assert.deepEqual([r2.inputs.lo,r2.inputs.hi],[11,25]);near(r2.inputs.posRatio,(23-lo)/(hi-lo));
- near(r2.temps.position.value,9.85+77.74*(23-11)/(25-11));
- assert.equal(r2.temps.volume,null,'only 14 amount days before day 14 → not enough for 20');
- const r3=A.compute({index:series(closes),amount:series(amounts),date:day(24),overrides:{inputs:{close:24}}});
- assert.equal(r3.sources.close,'manual');assert.ok(r3.temps.position,'manual close on a day without index data still uses the 12 days before');
- const avg=amounts.slice(4,24).reduce((a,b)=>a+b,0)/20;   // the 20 days before day 24, today not included
- near(r3.inputs.avg,avg);near(r3.temps.volume.value,Math.max(0,Math.min(100,87.6*124/avg-20.3)));
+// 2026-12-19: 位階＝加權指數 KD 的 K 值（9 日）。An independent reference: K = prev × 2/3 + RSV ÷ 3 from 50,
+// RSV over the last 9 rows' intraday high／low (fewer at the start), 50 when high = low.
+const hlSeries=rows=>rows.map((r,i)=>[day(i),...r]);
+function refK(rows,n=9){let k=50;for(let i=0;i<rows.length;i++){const w=rows.slice(Math.max(0,i-n+1),i+1),hi=Math.max(...w.map(r=>r[1])),lo=Math.min(...w.map(r=>r[2]));k=k*2/3+(hi>lo?(rows[i][3]-lo)/(hi-lo)*100:50)/3;}return k;}
+const wave=n=>Array.from({length:n},(_,i)=>{const c=100+10*Math.sin(i/3)+i*0.2;return [c+1+(i%4),c-1-(i%3),c];});
+test('position: the K of KD over the index high／low／close (2026-12-19); volume: today ÷ the 20 days before',()=>{
+ const hl=hlSeries(wave(40)),index=hl.map(r=>[r[0],r[3]]),amounts=Array.from({length:40},(_,i)=>100+i);
+ const r=A.compute({hl,index,amount:series(amounts),date:day(39)});
+ near(r.temps.position.value,refK(hl));assert.equal(r.temps.position.source,'data');assert.equal(r.inputs.kdMode,'hl');
+ const w=hl.slice(-9);assert.deepEqual([r.inputs.hi,r.inputs.lo],[Math.max(...w.map(x=>x[1])),Math.min(...w.map(x=>x[2]))]);
+ near(r.inputs.prevK,refK(hl.slice(0,-1)));near(r.inputs.rsv,(hl[39][3]-r.inputs.lo)/(r.inputs.hi-r.inputs.lo)*100);
+ assert.equal(r.inputs.kdCount,40);
+ // 25 trading days before the date are required (26 rows); fewer → none from high／low, and none from closes either.
+ near(A.compute({hl:hl.slice(-26),index:index.slice(-26),date:day(39)}).temps.position.value,refK(hl.slice(-26)));
+ const short=A.compute({hl:hl.slice(-25),index:index.slice(-25),date:day(39)});
+ assert.equal(short.temps.position,null);assert.ok(short.missing.includes('position'));assert.equal(short.inputs.kdCount,25);
+ // A chosen day without index data and no earlier day within KD_MAX_AGE: missing.
+ const r1=A.compute({hl,index,amount:series(amounts),date:day(49)});
+ assert.equal(r1.temps.position,null,'10 days after the last index day');
+ // 量能 unchanged.
+ const r3=A.compute({index,amount:series(amounts),date:day(30),overrides:{inputs:{amount:124}}});
+ const avg=amounts.slice(10,30).reduce((a,b)=>a+b,0)/20;near(r3.inputs.avg,avg);near(r3.temps.volume.value,Math.max(0,Math.min(100,87.6*124/avg-20.3)));
  const r4=A.compute({amount:series(amounts.slice(0,20)),date:day(19)});assert.equal(r4.temps.volume,null,'19 days before day 19 → not enough');
  const r5=A.compute({amount:series(amounts.slice(0,21)),date:day(20)});near(r5.inputs.avg,amounts.slice(0,20).reduce((a,b)=>a+b,0)/20);
 });
-test('position: flat window sits in the middle, parameters are adjustable, results clamp to 0–100',()=>{
- const flat=A.compute({index:series(Array(13).fill(10)),date:day(12)});
- near(flat.temps.position.value,9.85+77.74*0.5);
- const short=A.compute({index:series([1,2,3,4,5]),date:day(4),params:{posDays:5,posA:50,posB:10}});
- near(short.temps.position.value,60);
- near(A.compute({index:series([...Array(12).fill(10),20]),date:day(12)}).temps.position.value,9.85+77.74);   // a 13-day high is posA + posB
- near(A.compute({index:series([...Array(12).fill(10),5]),date:day(12)}).temps.position.value,9.85);   // a 13-day low is posA
- const man=A.compute({index:series(Array(13).fill(10)),date:day(12),overrides:{inputs:{hi:20,lo:0}}});
- assert.deepEqual([man.sources.hi,man.sources.lo],['manual','manual']);near(man.temps.position.value,9.85+77.74*0.5);
- const notEnough=A.compute({index:series([1,2,3,4,5]),date:day(4)});
- assert.equal(notEnough.temps.position,null);
- assert.equal(A.compute({index:series([...Array(12).fill(10),20]),date:day(12),params:{posA:50,posB:100}}).temps.position.value,100,'clamped');
- const hot=A.compute({amount:series([...Array(20).fill(100),500]),date:day(20)});
- assert.equal(hot.temps.volume.value,100);
- const cold=A.compute({amount:series([...Array(20).fill(100),1]),date:day(20)});
- assert.equal(cold.temps.volume.value,0);
- const k=A.compute({amount:series(Array(6).fill(100)),date:day(5),params:{volDays:5,volK:50,volC:10}});
- near(k.temps.volume.value,60);
+test('position: backup from closes, the previous day\'s K, manual inputs, flat days and clamping',()=>{
+ const hl=hlSeries(wave(40)),index=hl.map(r=>[r[0],r[3]]);
+ // No high／low: the same K from closes only (backup, a fallback source).
+ const b=A.compute({index,date:day(39)});
+ near(b.temps.position.value,refK(hl.map(r=>[r[0],r[3],r[3],r[3]])));assert.equal(b.temps.position.source,'backup');assert.match(b.temps.position.note,/收盤價/);
+ assert.ok(A.FALLBACK_SOURCES.includes('backup'));
+ // High／low history too short but closes long enough → backup as well.
+ assert.equal(A.compute({hl:hl.slice(-10),index,date:day(39)}).temps.position.source,'backup');
+ // Today missing from both: the previous trading day's K (prev), if no older than KD_MAX_AGE days.
+ const p=A.compute({hl:hl.slice(0,-1),index:index.slice(0,-1),date:day(39)});
+ assert.equal(p.temps.position.source,'prev');near(p.temps.position.value,refK(hl.slice(0,-1)));assert.match(p.temps.position.note,/沿用 2\/12 的 K/);
+ assert.equal(A.compute({hl:hl.slice(0,-1),index:index.slice(0,-1),date:day(38+A.KD_MAX_AGE+1)}).temps.position,null);
+ // Manual inputs: close, the 9-day high／low and the previous K.
+ const m=A.compute({hl,index,date:day(39),overrides:{inputs:{close:105,hi:110,lo:100,prevK:40}}});
+ near(m.temps.position.value,40*2/3+50/3);assert.deepEqual([m.sources.close,m.sources.hi,m.sources.lo,m.sources.prevK],['manual','manual','manual','manual']);
+ const mAll=A.compute({date:day(0),overrides:{inputs:{close:110,hi:110,lo:100,prevK:70}}});near(mAll.temps.position.value,70*2/3+100/3);
+ assert.equal(mAll.temps.position.source,'data');
+ // Flat: high = low → RSV 50, K stays 50.
+ near(A.compute({hl:hlSeries(Array(30).fill([10,10,10])),date:day(29)}).temps.position.value,50);
+ // A close outside the window is impossible in clean data; a manual one clamps RSV and K to 0–100.
+ assert.equal(A.compute({date:day(0),overrides:{inputs:{close:200,hi:110,lo:100,prevK:100}}}).temps.position.value,100);
+ assert.equal(A.compute({date:day(0),overrides:{inputs:{close:1,hi:110,lo:100,prevK:0}}}).temps.position.value,0);
+ // Rows that do not make sense (high below low, close outside) are dropped.
+ assert.deepEqual(A.cleanHL([['2026-12-01',10,11,10.5],['2026-12-02',12,10,13],['2026-12-03',12,10,11],['bad',1,1,1]]),[['2026-12-03',12,10,11]]);
+ // Volume clamping (unchanged).
+ assert.equal(A.compute({amount:series([...Array(20).fill(100),500]),date:day(20)}).temps.volume.value,100);
+ assert.equal(A.compute({amount:series([...Array(20).fill(100),1]),date:day(20)}).temps.volume.value,0);
+ near(A.compute({amount:series(Array(6).fill(100)),date:day(5),params:{volDays:5,volK:50,volC:10}}).temps.volume.value,60);
+});
+// 2026-12-19: TWSE 發行量加權股價指數歷史資料, 2026/10/01–12/18 (最高、最低、收盤). Starting at 10/01, the K must match the
+// agreed check values within ±0.5.
+const TAIEX=[["1001",48353.49,47893.42,48353.49],["1002",48491.62,48205.81,48475.74],["1005",49770.66,48574.95,49712.04],["1006",49968.92,49479.69,49822.55],["1007",49966.89,49567.52,49806.37],["1008",49783.06,49189.77,49313.44],["1012",49412.9,48768.82,49301.96],["1013",49126.27,48066.36,48341.31],["1014",49059.12,48382.64,48625.83],["1015",48382.75,46795.38,46969.87],["1016",47520.6,46995.03,47111.26],["1019",46844.64,46170,46822.08],["1020",46967.91,46163.03,46292.93],["1021",47254.93,46454.33,46887.77],["1022",47332.18,46041.43,46041.43],["1027",46585.45,45676.67,46096.23],["1028",47060.46,46402.79,47035.58],["1029",47015.45,46055.07,46368.33],["1030",46139.79,44726.26,45211.83],["1102",45156.17,44399.1,44920.14],["1103",44614.64,43191.58,43307.54],["1104",43741.54,41855.82,42948.91],["1105",42873.81,41513.57,41574.72],["1106",40435.83,37837.05,39701.64],["1109",42349.36,40347.28,41661.7],["1110",43135.92,41930.03,42711.92],["1111",44257.15,42708.05,44257.15],["1112",44525.24,42943.5,43091.87],["1113",44489.48,43534.12,43675.12],["1116",43512.42,41040.08,41040.08],["1117",41533.84,39786.45,40092.11],["1118",40938.2,39260.99,40194.91],["1119",40315.53,38259.7,38426.89],["1120",37646.13,35738.68,36033.29],["1123",37108.2,35442.41,36811.89],["1124",40180.38,39148.91,40122.35],["1125",39983.91,36681.9,38195.43],["1126",39459.95,38435.99,39151.81],["1127",39495.41,38890.53,39308.08],["1130",41208.27,39904.07,41119.55],["1201",42291.2,41118.57,41540.04],["1202",42655.36,40884.15,41252.01],["1203",42212.98,41034.21,42043.09],["1204",42466.63,40937.9,40963.46],["1207",40456.67,38886.28,38886.28],["1208",39253.95,38243.98,38976.81],["1209",38967.33,38323.2,38633.29],["1210",39600.83,38738.29,38880.12],["1211",37758.85,36743.82,36814.39],["1214",37811.58,36908.37,37028.17],["1215",36694.53,35980.87,36102.06],["1216",36947.41,34847.88,36866.52],["1217",38411.45,37487.85,38267.23],["1218",39409.04,38131.29,38437.38]];
+test('position: real TAIEX data from 10/01 reproduces the agreed K values; parseTaiexHL reads the monthly report',()=>{
+ const hl=TAIEX.map(([md,h,l,c])=>[`2026-${md.slice(0,2)}-${md.slice(2)}`,h,l,c]);
+ const check={'12-03':80.2,'12-04':77.3,'12-08':48.1,'12-09':35.0,'12-10':28.2,'12-14':14.4,'12-15':10.2,'12-17':30.7,'12-18':45.7};
+ for(const [d,want] of Object.entries(check)){const t=A.compute({hl,date:'2026-'+d}).temps.position;assert.equal(t.source,'data');assert.ok(Math.abs(t.value-want)<=0.5,`${d}: ${t.value.toFixed(2)} vs ${want}`);}
+ const roc=d=>`115/${d.slice(5,7)}/${d.slice(8)}`,fmt=v=>v.toLocaleString('en-US',{minimumFractionDigits:2});
+ const month=m=>JSON.stringify({stat:'OK',fields:['日期','開盤指數','最高指數','最低指數','收盤指數'],data:hl.filter(r=>r[0].slice(5,7)===m).map(r=>[roc(r[0]),fmt(r[3]),fmt(r[1]),fmt(r[2]),fmt(r[3])])});
+ const p=A.parseTaiexHL(month('11')+'\n'+month('12'));
+ assert.deepEqual(p.months,['2026-11','2026-12']);assert.deepEqual(p.rows,hl.filter(r=>r[0]>='2026-11'));
+ assert.throws(()=>A.parseTaiexHL('{"stat":"OK","fields":["日期","成交金額"],"data":[]}'),/找不到/);
+ // The close-price backup's error shown on screen (KD_BACKUP_CHECK) is the measured one over the same data.
+ const c=A.KD_BACKUP_CHECK,index=hl.map(r=>[r[0],r[3]]),days=hl.map(r=>r[0]).filter(d=>d>=c.from&&d<=c.to);
+ const err=days.map(d=>Math.abs(A.compute({index,date:d}).temps.position.value-A.compute({hl,index,date:d}).temps.position.value));
+ assert.equal(days.length,c.n);near(err.reduce((a,b)=>a+b,0)/err.length,c.mae,0.05);near(Math.max(...err),c.max,0.05);
+ assert.equal(A.kdBackupError(),'12/1～12/18 共 14 天實測平均差 5.4、最大 9.5');
 });
 test('social: fixed until calibrated, then a − b × VIX (last US close before the Taiwan date)',()=>{
  // 2026-12-11: this is the older rule, used only when the 位階 approximation is switched off (socialPosK/C null).
@@ -90,6 +123,7 @@ test('parseFmtqik reads one or two pasted months, ROC dates and comma numbers',(
  assert.deepEqual(A.parseFmtqik(JSON.parse(mk('12',[['03','5','6']]))).rows,[['2026-12-03',5,6]]);
  assert.throws(()=>A.parseFmtqik('{"stat":"很抱歉，沒有符合條件的資料!"}'),/找不到/);
  assert.throws(()=>A.parseFmtqik('not json'),/找不到/);
+ assert.throws(()=>A.parseFmtqik(JSON.stringify({stat:'OK',fields:['日期','開盤指數','最高指數','最低指數','收盤指數'],data:[['115/12/01','1','2','1','1.5']]})),/找不到/,'2026-12-19: the 指數高低 report is not read as 市場成交資訊');
  const merged=A.mergeRows([['2026-12-01',1],['2026-12-02',2]],[['2026-12-02',3,9]]);
  assert.deepEqual(merged,[['2026-12-01',1],['2026-12-02',3]]);
 });
@@ -116,18 +150,21 @@ test('fitSocial needs 5 records with VIX and recovers a line',()=>{
 });
 test('validate rejects bad parameters and records; normalize fills gaps',()=>{
  const d=A.defaults();
- for(const bad of [{...d,version:2},{...d,params:{...d.params,posDays:1}},{...d,params:{...d.params,posDays:14.5}},{...d,params:{...d.params,socialA:100}},{...d,params:{...d.params,retail:101}},{...d,log:'x'},{...d,log:[{at:'t'}]},{...d,log:Array(201).fill(null)}])
+ for(const bad of [{...d,version:2},{...d,params:{...d.params,kdDays:1}},{...d,params:{...d.params,kdDays:9.5}},{...d,params:{...d.params,socialA:100}},{...d,params:{...d.params,retail:101}},{...d,log:'x'},{...d,log:[{at:'t'}]},{...d,log:Array(201).fill(null)}])
   assert.throws(()=>A.validate(bad));
  const n=A.normalize({version:1,params:{retail:40},log:[]});
- assert.equal(n.params.retail,40);assert.equal(n.params.posDays,13);
+ assert.equal(n.params.retail,40);assert.equal(n.params.kdDays,9);
  // Saved before the 2026-12-10 formulas: untouched old defaults move to the new ones, tuned values stay.
  const old=A.normalize({version:1,params:{posDays:14,volK:76,volC:-3.5,volDays:20,retail:40},log:[]});
- assert.deepEqual([old.params.posDays,old.params.posA,old.params.posB,old.params.volK,old.params.volC],[13,9.85,77.74,87.6,-20.3]);
- // Saved with the 2026-12-10／12-11 defaults: they move to the 2026-12-17 formulas (位階 range, 量能, 外資 FX).
+ assert.deepEqual([old.params.kdDays,old.params.volK,old.params.volC],[9,87.6,-20.3]);
+ // 2026-12-19: the 位階 range／z-score parameters (posDays, posA, posB) are dropped; 位階 is the KD K value.
+ for(const k of ['posDays','posA','posB'])assert.equal(k in old.params,false,k);
+ // Saved with the 2026-12-10／12-11 defaults: they move to the 2026-12-17 formulas (量能, 外資 FX).
  const d1210=A.normalize({version:1,params:{posDays:13,posA:55.7,posB:29.4,volK:107.6,volC:-31,volDays:20,foreignPosK:-0.385,foreignPosC:64.3},log:[]}).params;
- assert.deepEqual([d1210.posA,d1210.posB,d1210.volK,d1210.volC,d1210.foreignPosK,d1210.foreignPosC,d1210.foreignFx],[9.85,77.74,87.6,-20.3,null,null,true]);
- const tuned=A.normalize({version:1,params:{posDays:10,volK:80,volC:-5},log:[]});assert.deepEqual([tuned.params.posDays,tuned.params.volK,tuned.params.volC],[10,80,-5]);
- const nowSaved=A.normalize({version:1,params:{...A.defaultParams(),posDays:14},log:[]});assert.equal(nowSaved.params.posDays,14,'new-format params are kept as saved');
+ assert.deepEqual([d1210.posA,d1210.posB,d1210.volK,d1210.volC,d1210.foreignPosK,d1210.foreignPosC,d1210.foreignFx],[undefined,undefined,87.6,-20.3,null,null,true]);
+ const d1217=A.normalize({version:1,params:{posDays:13,posA:9.85,posB:77.74,volK:87.6,volC:-20.3},log:[]}).params;assert.deepEqual([d1217.posA,d1217.kdDays],[undefined,9]);
+ const tuned=A.normalize({version:1,params:{posDays:10,volK:80,volC:-5},log:[]});assert.deepEqual([tuned.params.volK,tuned.params.volC],[80,-5]);
+ const nowSaved=A.normalize({version:1,params:{...A.defaultParams(),kdDays:14},log:[]});assert.equal(nowSaved.params.kdDays,14,'new-format params are kept as saved');
  assert.deepEqual(A.normalize(null),A.defaults());
 });
 test('market settings carry alloc through defaults, validate and normalize',()=>{
@@ -137,7 +174,7 @@ test('market settings carry alloc through defaults, validate and normalize',()=>
  const old=M.normalize({version:1,indexCode:'',extraWatch:[]});
  assert.deepEqual(old.alloc,A.defaults(),'settings saved before the module get the defaults');
  assert.deepEqual(M.normalize({version:1,indexCode:'',extraWatch:[],alloc:{version:9}}).alloc,A.defaults(),'a broken section falls back without losing the rest');
- assert.throws(()=>M.validate({...M.defaults(),alloc:{version:1,params:{posDays:0},log:[]}}),/位階天數/);
+ assert.throws(()=>M.validate({...M.defaults(),alloc:{version:1,params:{kdDays:0},log:[]}}),/位階天數/);
 });
 
 test('外資／散戶 use a + b × the risk percentiles once fitted; otherwise the fixed values',()=>{
@@ -167,7 +204,7 @@ test('settings saved by an older version (no 外資／散戶 a, b yet) still val
  assert.deepEqual(A.normalize(old).params,{...A.defaultParams(),socialFixed:23.8,retail:30.8,foreign:51.1},'saved values are kept in the data (the page ignores them since 2026-12-10)');
  assert.doesNotThrow(()=>M.validate({...M.defaults(),alloc:old}),'market settings from the cloud copy');
  assert.throws(()=>A.validate({...old,params:{...old.params,retailA:5}}),/散戶 a、b/,'half a pair is still refused');
- assert.throws(()=>A.validate({...old,params:{...old.params,posDays:'x'}}),/位階天數/);
+ assert.throws(()=>A.validate({...old,params:{...old.params,kdDays:'x'}}),/位階天數/);
 });
 test('parseQuick: one pasted line → time and the six app readings (2026-12-10)',()=>{
  const now=new Date(2026,11,10,15,0);
@@ -187,8 +224,8 @@ test('defaults to the last day with both index and turnover',()=>{
 });
 // 2026-12-11: 社交 = 0.751 × 位階 − 0.6（0–100，暫時的近似）；位階缺時用固定值。外資的位階近似 2026-12-17 起停用（foreignFx false 且 foreignPosK/C 有值才用）。
 test('社交 follows 位階; clamped; fixed when 位階 is missing; the old 外資 approximation only on request',()=>{
- const closes=[10,12,11,15,14,13,20,18,17,16,19,21,22,25,23],idx=closes.map((c,i)=>[day(i),c]);
- const r=A.compute({index:idx,date:day(14)}),pos=r.temps.position.value;
+ const hl=hlSeries(wave(30));
+ const r=A.compute({hl,date:day(29)}),pos=r.temps.position.value;
  near(r.temps.social.value,Math.max(0,Math.min(100,0.751*pos-0.6)));
  assert.deepEqual([r.temps.social.source,r.temps.foreign.source,r.temps.retail.source],['approx','fixed','fixed']);assert.equal(r.temps.retail.value,33);
  const lo=A.compute({date:day(0),overrides:{temps:{position:0}}});assert.equal(lo.temps.social.value,0,'0.751 × 0 − 0.6 → 0');
@@ -214,7 +251,7 @@ test('外資 uses the z of today\'s NTD/USD close; manual input; the previous da
  assert.equal(prev.temps.foreign.source,'prev');assert.equal(prev.inputs.fxZDate,day(10));near(prev.inputs.fxZ,(33.10-rates.slice(0,11).reduce((a,b)=>a+b,0)/11)/Math.sqrt(rates.slice(0,11).reduce((a,b)=>a+(b-rates.slice(0,11).reduce((x,y)=>x+y,0)/11)**2,0)/11));
  near(prev.temps.foreign.value,37.3+14.7*prev.inputs.fxZ);assert.match(prev.temps.foreign.note,/沿用 1\/15 的 z/);
  assert.equal(A.compute({fx:fx.slice(0,11),date:day(18)}).temps.foreign.source,'fixed','the previous rate is older than FX_MAX_AGE days');
- assert.deepEqual(A.FALLBACK_SOURCES,['fixed','prev']);
+ assert.deepEqual(A.FALLBACK_SOURCES,['fixed','prev','backup']);
  const man=A.compute({fx:fx.slice(0,11),date:day(11),overrides:{inputs:{fx:33.2}}});assert.equal(man.sources.fx,'manual');near(man.inputs.fxZ,zOf(rates.slice(1)));
  const manAll=A.compute({date:day(11),overrides:{inputs:{fx:33.2,fxMean:33.0,fxSd:0.1}}});near(manAll.temps.foreign.value,37.3+14.7*2);
  const flat=A.compute({fx:series(Array(11).fill(33)),date:day(10)});near(flat.temps.foreign.value,37.3);   // no movement → z = 0

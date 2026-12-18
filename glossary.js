@@ -30,11 +30,11 @@ const GLOSSARY={
 
  foreign:{group:'市場溫度',term:'外資',short:`外資買賣的方向。越高代表外資越偏向買進。${ALLOC_APPROX.foreign}`,...(typeof AllocCore!=='undefined'&&AllocCore.defaultParams().foreignFx===true?{more:`資料來源：央行「新臺幣/美元 銀行間收盤匯率」（由市場服務每天抓取）。當天抓不到時沿用前一日的 z（可信度會降低），也可在「台股溫度 → 明細 → 進階：計算資料」手動輸入；連前一日都沒有時改用固定值 ${AllocCore.defaultParams().foreign}。`}:{})},
 
- posIndex:{group:'市場溫度',term:'位階（大盤）',short:'大盤指數在最近幾週高低之間的位置。越高代表近期漲得越多。',...(typeof AllocCore!=='undefined'?(()=>{const p=AllocCore.defaultParams();return {more:`${p.posA} ＋ ${p.posB} ×（今日收盤 − ${p.posDays} 日最低收盤）÷（${p.posDays} 日最高收盤 − ${p.posDays} 日最低收盤），${p.posDays} 日含今天，限制在 0–100。`};})():{})},
+ posIndex:{group:'市場溫度',term:'位階（大盤）',short:'加權指數的 KD 指標 K 值：收盤落在最近兩週最高與最低價之間的哪裡，再和前幾天平滑。越高代表近期漲得越多。',...(typeof AllocCore!=='undefined'?(()=>{const p=AllocCore.defaultParams();return {more:`K ＝ 前一日 K × 2/3 ＋ 今日 RSV × 1/3；RSV ＝（今日收盤 − ${p.kdDays} 日最低價）÷（${p.kdDays} 日最高價 − ${p.kdDays} 日最低價）× 100，最高／最低用盤中價，${p.kdDays} 日含今天，限制在 0–100。資料用證交所「發行量加權股價指數歷史資料」；抓不到最高／最低價時改用收盤價（備援，誤差較大：${AllocCore.kdBackupError()}）。`};})():{})},
  social:{group:'市場溫度',term:'社交',short:`市場整體的恐慌或樂觀程度。${ALLOC_APPROX.social}`},
 
  volume:{group:'市場溫度',term:'量能',short:'今天成交量跟最近一個月平均比，熱不熱絡。越高代表交易越熱。',...(typeof AllocCore!=='undefined'?(()=>{const p=AllocCore.defaultParams();return {more:`${p.volK} ×（當日成交金額 ÷ 前 ${p.volDays} 日平均成交金額）${p.volC<0?'−':'＋'} ${Math.abs(p.volC)}，限制在 0–100。`};})():{})},
- source:{group:'市場溫度',term:'資料／近似／固定／手動',short:'儀表名稱下的小標籤說明數字來源：沒有標籤＝資料（用市場資料算出）；「近似」＝用其他項目換算的暫時公式（弧線是虛線）；「固定」＝資料抓不到，暫用固定值（儀表變灰）；「沿用」＝今天的資料抓不到，沿用前一日的算法結果（儀表變灰）；「手動」＝自己輸入的值。固定和沿用是備援值，越多溫度越不準，可信度也會降低。'},
+ source:{group:'市場溫度',term:'資料／近似／固定／手動',short:'儀表名稱下的小標籤說明數字來源：沒有標籤＝資料（用市場資料算出）；「近似」＝用其他項目換算的暫時公式（弧線是虛線）；「固定」＝資料抓不到，暫用固定值（儀表變灰）；「沿用」＝今天的資料抓不到，沿用前一日的算法結果（儀表變灰）；「備援」＝位階抓不到指數最高／最低價，改用收盤價計算（儀表變灰）；「手動」＝自己輸入的值。固定、沿用、備援都是備援值，越多溫度越不準，可信度也會降低。'},
 
  riskTemp:{group:'市場溫度',term:'風控溫度',short:'另一套估台股熱度的舊算法，用四項指標（大盤位階、外資、融資、成交量）。目前只用來對照台股溫度準不準，持股建議不看它，所以新裝置預設隱藏（設定 → 市場與報價 → 進階可以打開）。'},
  longStyle:{group:'持股建議',term:'長期投入（風格）',short:'依你自己的級距表決定持股比例，通常設在比較高的水準，溫度只做小幅調整：冷的時候加碼，熱的時候暫停加碼。適合打算長期持有、很少出場的人。'},

@@ -8,9 +8,11 @@ const fixture={live:[{_id:'a',code:'AAA',name:'測試股票',cls:'台股',shares
 // 30 weekdays of synthetic data ending 2026-02-11.
 const days=[];for(let d=new Date(Date.UTC(2026,0,1));days.length<30;d=new Date(+d+864e5))if(d.getUTCDay()%6)days.push(d.toISOString().slice(0,10));
 const closes=days.map((_,i)=>1000+((i*37)%50)),amounts=days.map((_,i)=>8e10+((i*13)%7)*1e9);
-const cache={api:1,updatedAt:new Date().toISOString(),fetchedAt:new Date().toISOString(),errors:[],market:{volume:days.map((d,i)=>[d,amounts[i]]),foreignNet:[],foreignFutOI:[],margin:[]},
- history:{IDXT:{source:'yahoo',rows:days.map((d,i)=>[d,closes[i],0])},VIXT:{source:'yahoo',rows:days.map((d,i)=>[d,15+i*0.2,0])},AAA:{source:'yahoo',rows:[]}}};
-const expected=A.compute({index:days.map((d,i)=>[d,closes[i]]),amount:days.map((d,i)=>[d,amounts[i]]),vix:days.map((d,i)=>[d,15+i*0.2])});
+// 2026-12-19 位階 (KD): the service's official TAIEX high／low (taiex) ends the day before; the last day's live high／low sits on the index row.
+const hl=days.map((d,i)=>[d,closes[i]+5+(i%3),closes[i]-4-(i%2),closes[i]]);
+const cache={api:1,updatedAt:new Date().toISOString(),fetchedAt:new Date().toISOString(),errors:[],market:{volume:days.map((d,i)=>[d,amounts[i]]),foreignNet:[],foreignFutOI:[],margin:[],taiex:hl.slice(0,-1)},
+ history:{IDXT:{source:'yahoo',rows:days.map((d,i)=>i===days.length-1?[d,closes[i],0,hl[i][1],hl[i][2]]:[d,closes[i],0])},VIXT:{source:'yahoo',rows:days.map((d,i)=>[d,15+i*0.2,0])},AAA:{source:'yahoo',rows:[]}}};
+const expected=A.compute({hl,index:days.map((d,i)=>[d,closes[i]]),amount:days.map((d,i)=>[d,amounts[i]]),vix:days.map((d,i)=>[d,15+i*0.2])});
 const fmt=(y,m,rows)=>JSON.stringify({stat:'OK',fields:['日期','成交股數','成交金額','成交筆數','發行量加權股價指數','漲跌點數'],data:rows.map(([d,a,x])=>[`${y-1911}/${m}/${d}`,'1',a,'1',x,'0'])});
 const server=http.createServer((req,res)=>{const name=decodeURIComponent(req.url.split('?')[0]);const file=path.join(root,name==='/'?'index.html':name);if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}try{res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8');res.end(fs.readFileSync(file));}catch(e){res.writeHead(404).end();}});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;let browser;
@@ -52,6 +54,20 @@ assert.deepEqual(local.ov[days.at(-1)],{inputs:{amount:9e10},temps:{position:47.
 assert.equal(await page.evaluate(()=>JSON.stringify(marketSettings).includes('47.6')),false,'overrides are not synced');
 await card.getByRole('button',{name:'清除手動值',exact:true}).click();
 assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'data');
+assert.match(await card.locator('#allocData').innerText(),/位階 K：前一日 K [\d.]+・RSV [\d.]+ → K [\d.]+（最高／最低用盤中價）/);
+assert.equal(await page.locator('#allocIn_hi').getAttribute('placeholder'),String(Math.max(...hl.slice(-9).map(r=>r[1]))),'hi = the 9-day intraday high, today\'s live high included');
+// No official high／low (a service on older code): the K comes from closes — 備援 tag, a note, and it counts as a fallback.
+await page.evaluate(()=>{window._taiex=marketCache.market.taiex;delete marketCache.market.taiex;renderMarketPage();});
+assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'backup');assert.equal(await card.locator('.alloc-gauge[data-key="position"] .alloc-tag').innerText(),'備援');
+assert.match(await card.locator('.temp-notes').innerText(),/位階抓不到加權指數的最高／最低價，改用收盤價算 K/);
+assert.equal(await page.evaluate(()=>allocTrust().fallback.includes('position')),true);
+// Pasting the TWSE 指數高低 report brings the K back to data.
+const hlPaste=JSON.stringify({stat:'OK',fields:['日期','開盤指數','最高指數','最低指數','收盤指數'],data:hl.map(r=>[`115/${r[0].slice(5,7)}/${r[0].slice(8)}`,String(r[3]),String(r[1]),String(r[2]),String(r[3])])});
+await page.locator('#allocPaste').fill(hlPaste);await card.getByRole('button',{name:'讀取',exact:true}).click();
+assert.match(await card.locator('.alloc-paste').innerText(),/市場成交資訊 0 天、指數高低 30 天/);
+assert.equal(await card.locator('.alloc-gauge[data-key="position"]').getAttribute('data-src'),'data');
+await card.getByRole('button',{name:'清除貼上的資料',exact:true}).click();
+await page.evaluate(()=>{marketCache.market.taiex=window._taiex;renderMarketPage();});
 // 2026-12-15: 散戶 = CNN 恐懼與貪婪. Without the series: fixed 33 and a note pointing to manual input; a manual value replaces it;
 // the service series (last US close before the date) is used once it arrives.
 assert.match(await card.locator('.temp-notes').innerText(),/散戶抓不到 CNN 恐懼與貪婪指數，暫用固定值 33/);
@@ -89,7 +105,7 @@ await page.evaluate(()=>{marketCache.market.usdTwd=[];renderMarketPage();});
 // Pasting two FMTQIK months adds newer days and wins over the service data.
 const paste=fmt(2026,'02',[['12','90,000,000,000','1,100.00'],['13','70,000,000,000','900.00']])+'\n'+fmt(2026,'01',[['30','85,000,000,000','1,020.00']]);
 await page.locator('#allocPaste').fill(paste);await card.getByRole('button',{name:'讀取',exact:true}).click();
-assert.match(await card.locator('.alloc-paste').innerText(),/已貼上 2026-01、2026-02，共 3 天/);
+assert.match(await card.locator('.alloc-paste').innerText(),/已貼上 2026-01、2026-02：市場成交資訊 3 天、指數高低 0 天/);
 assert.equal(await tile.locator('.ov-date').innerText(),'02/13');
 // Picking a date recomputes for that day.
 await page.locator('#allocDate').fill(days.at(-1));await page.locator('#allocDate').dispatchEvent('change');
@@ -123,7 +139,7 @@ await page.reload();await page.evaluate(()=>setTab('market'));await page.waitFor
 assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('portfolioDemo_v3')).market.alloc.log.length),1);
 assert.equal(await page.evaluate(()=>portfolioPayload().market.alloc.log.length),1);
 assert.equal(await page.locator('#allocCard .alloc-gauge[data-key="retail"] b').innerText(),'33','saved params are ignored; the formula in the code wins (2026-12-11: 散戶 33)');
-assert.equal(await page.evaluate(()=>{try{PortfolioCore.validate({...portfolioPayload(),market:{...marketSettings,alloc:{version:1,params:{posDays:0},log:[]}}});return 'accepted';}catch(e){return 'rejected';}}),'rejected');
+assert.equal(await page.evaluate(()=>{try{PortfolioCore.validate({...portfolioPayload(),market:{...marketSettings,alloc:{version:1,params:{kdDays:0},log:[]}}});return 'accepted';}catch(e){return 'rejected';}}),'rejected');
 // 390 layout.
 await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{setTab('market');allocHelpOpen=true;allocOpen.data=true;renderMarketPage();});await page.waitForTimeout(150);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no horizontal overflow at 390');

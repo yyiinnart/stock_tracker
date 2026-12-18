@@ -60,7 +60,9 @@ const fngX=d=>Date.parse(d+'T00:00:00Z');
 const fngBody=JSON.stringify({fear_and_greed:{score:23.5},fear_and_greed_historical:{data:[{x:fngX(D1),y:31.2857},{x:fngX(D2),y:29.28571},{x:fngX(D2)+15*3600e3,y:28.5},{x:fngX(D2)+864e5,y:'bad'}]}});
 const cbcRow=(d,v)=>`<tr>\n <td data-th="標題(日期)"><span>${d.replace(/-/g,'/')}</span></td>\n <td data-th="NTD/USD"><span>${v}</span></td>\n</tr>`;
 const cbcBody=`<table class="rwd-table"><tr><th>標題(日期)</th><th>NTD/USD</th></tr>${cbcRow(D2,'33.120')}${cbcRow(D1,'33.098')}<tr><td><span>2026/01/01</span></td><td><span>999</span></td></tr></table>`;
-const marketRoutes=extra=>({fearandgreed:{body:fngBody},'lp-645-1.html':{body:cbcBody},FMTQIK:{body:fmtqik},BFI82U:{body:bfi},MI_MARGN:{body:margn},futContractsDateDown:{body:csv},...extra});
+// 2026-12-19: 發行量加權股價指數歷史資料 (位階 KD). The last row is inconsistent (high below low) and is skipped.
+const hlBody=JSON.stringify({stat:'OK',fields:['日期','開盤指數','最高指數','最低指數','收盤指數'],data:[[roc(D1),'20,000.00','20,300.50','19,900.00','20,000.50'],[roc(D2),'20,000.00','20,200.00','20,050.00','20,100.00'],['115/01/02','1','1','2','1']]});
+const marketRoutes=extra=>({fearandgreed:{body:fngBody},'lp-645-1.html':{body:cbcBody},FMTQIK:{body:fmtqik},MI_5MINS_HIST:{body:hlBody},BFI82U:{body:bfi},MI_MARGN:{body:margn},futContractsDateDown:{body:csv},...extra});
 test('market data: turnover, foreign net, margin and futures OI are parsed into date series',()=>{
  const s=service({routes:marketRoutes()});const r=s.call({method:'refresh'});
  assert.equal(r.ok,true);assert.deepEqual(r.marketErrors,[]);assert.equal(r.marketPending,0);
@@ -75,6 +77,24 @@ test('market data: turnover, foreign net, margin and futures OI are parsed into 
  assert.equal(again.filter(u=>u.includes('BFI82U')||u.includes('MI_MARGN')).length,0,'known days are not refetched');
  assert.ok(again.filter(u=>u.includes('FMTQIK')).length<=2,'only the last two months are refreshed');
  assert.equal(s.content.history&&typeof s.content.history,'object','price history kept alongside');
+});
+test('market data: the TAIEX daily high／low (位階 KD) — 3 months once, then the last two; failures keep old rows',()=>{
+ const s=service({routes:marketRoutes()});s.call({method:'refresh'});
+ assert.deepEqual(s.content.market.taiex,[[D1,20300.5,19900,20000.5],[D2,20200,20050,20100]]);
+ assert.equal(s.calls.filter(u=>u.includes('/TAIEX/MI_5MINS_HIST?date=')).length,3,'first run: the last 3 months');
+ let n=s.calls.length;s.call({method:'refresh'});
+ assert.equal(s.calls.slice(n).filter(u=>u.includes('MI_5MINS_HIST')).length,2,'later: the current and previous month');
+ const t=service({routes:marketRoutes({MI_5MINS_HIST:{body:JSON.stringify({stat:'OK',data:[]})}})});
+ t.setContent({api:1,history:{},errors:[],market:{taiex:[[D1,2,1,1.5]]}});t.call({method:'refresh'});
+ assert.deepEqual(t.content.market.taiex,[[D1,2,1,1.5]],'an empty month keeps the stored rows');
+});
+test('Yahoo rows of the 大盤 index (role tw) also carry the day high and low; other codes do not',()=>{
+ const body=d=>{const j=JSON.parse(yahoo(2));const q=j.chart.result[0].indicators.quote[0];q.high=[110,111];q.low=[90,null];return JSON.stringify(j);};
+ const s=service({watch:[{code:'^TWII',market:'RAW',role:'tw'},{code:'AAA',market:'TW'}],routes:{'%5ETWII?':{body:body()},'AAA.TW?':{body:body()}}});
+ s.call({method:'refresh'});const h=s.content.history;
+ assert.deepEqual(h['^TWII'].rows[0],['2026-01-05',100,1000,110,90]);
+ assert.deepEqual(h['^TWII'].rows[1],['2026-01-06',101,1000],'no low that day: close and volume only');
+ assert.deepEqual(h.AAA.rows[0],['2026-01-05',100,1000]);
 });
 test('market data: a TWSE refusal pauses TWSE for 3 hours and stops the backfill polling',()=>{
  let blocked=true;

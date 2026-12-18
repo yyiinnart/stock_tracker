@@ -1,6 +1,7 @@
-/* 台股溫度（逆向工程版 v1；2026-12-10 位階、量能改新公式；2026-12-17 位階改高低區間、外資改用匯率）: pure calculations shared by the page and node tests.
+/* 台股溫度（逆向工程版 v1；2026-12-10 量能改新公式；2026-12-17 外資改用匯率；2026-12-19 位階改 KD 的 K 值）: pure calculations shared by the page and node tests.
    持股% = 100 − 五項溫度平均 ÷ 2. No tickers here: the index and VIX series come from the user's own
-   market settings, and market amounts from the TWSE FMTQIK monthly report (元). */
+   market settings, market amounts from the TWSE FMTQIK monthly report (元), and the index's daily high／low from
+   the TWSE MI_5MINS_HIST monthly report (發行量加權股價指數歷史資料). */
 (function(root){
  const KEYS=['retail','foreign','position','social','volume'];
  const NAMES={retail:'散戶',foreign:'外資',position:'位階',social:'社交',volume:'量能'};
@@ -11,8 +12,12 @@
  const clamp=v=>Math.max(0,Math.min(100,v));
  const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
  /* ===== 公式參數（擁有者在這裡更新；2026-12-10 起畫面上不能調） =====
-    位階（2026-12-17 起）= posA + posB ×（今日收盤 − 近 posDays 日最低收盤）÷（近 posDays 日最高收盤 − 最低收盤），含今日；
-      最高＝最低（沒有波動）時取中間 0.5。取代 12-10 的 z 分數公式。
+    位階（2026-12-19 起）= 加權指數 KD 指標的 K 值（kdDays 日，預設 9）：
+      RSV =（今日收盤 − 近 kdDays 日最低價）÷（近 kdDays 日最高價 − 最低價）× 100，最高／最低用盤中最高價、最低價，kdDays 日含今日；
+      最高＝最低時 RSV = 50。K = 前一日 K × 2/3 + 今日 RSV × 1/3，從第一筆資料的 K = 50 開始遞推，當天之前至少要有 KD_WARM（25）個交易日；
+      結果限制在 0–100。資料＝證交所「發行量加權股價指數歷史資料」（市場服務抓取）；盤中今天還沒有正式值時，用市場服務的即時最高／最低／現價。
+      備援：抓不到最高／最低價時改用收盤價算同一個 K（誤差較大，實測見 KD_BACKUP_CHECK，來源 backup）；兩種都算不出來時沿用前一個交易日的 K
+      （來源 prev，最多 KD_MAX_AGE 天前）。取代 12-17 的「posA + posB × 13 日收盤區間位置」。
     量能 = volK ×（當日成交金額 ÷ 前 volDays 個交易日平均，不含當日）+ volC。兩項都限制在 0–100。
     社交 = socialPosK × 位階 + socialPosC（2026-12-11 起，暫時的近似公式，用 2026/12/2～12/11 的 12 筆讀數擬合；
       位階＝上面算出的位階溫度，有手動值時用手動值；結果限制在 0–100）。位階算不出來時用 socialFixed 固定值。
@@ -25,21 +30,27 @@
     散戶／外資 = a + b × 風控溫度的融資變化／外資動向百分位（a、b 都有值時），否則用固定值（散戶 retail、外資 foreign）。
     散戶（2026-12-15 起，retailFng 為 true 時）= CNN 恐懼與貪婪指數，取計算日期之前最後一個美股交易日的收盤值，0–100 直接當溫度；
       抓不到（或最近一筆超過 FNG_MAX_AGE 天）且沒有手動值時用固定值 retail（33）。 */
- const MODEL={posDays:13,posA:9.85,posB:77.74,volK:87.6,volC:-20.3,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:null,foreignPosC:null,
+ const MODEL={kdDays:9,volK:87.6,volC:-20.3,volDays:20,socialPosK:0.751,socialPosC:-0.6,foreignPosK:null,foreignPosC:null,
   foreignFx:true,fxDays:11,fxWithToday:true,foreignFxA:37.3,foreignFxB:14.7,
   socialA:null,socialB:null,socialFixed:46,retail:33,foreign:38,retailA:null,retailB:null,foreignA:null,foreignB:null,retailFng:true};
  // 外資匯率公式的註記（ⓘ 用）：舊的位階近似在哪一天差多少。
  const FOREIGN_OLD={date:'2026-12-17',gap:20};
  // 散戶＝CNN 恐懼與貪婪指數的驗證：2026/12/2～12/15 共 10 筆讀數，散戶項目平均誤差約 2 分（擁有者回測）。
  const FNG_CHECK={from:'2026-12-02',to:'2026-12-15',n:10,mae:2},FNG_MAX_AGE=7,FX_MAX_AGE=7;
+ // 位階 K 值：遞推前至少要有幾個交易日（起始 K = 50 的影響降到 0.01 以下）；沿用前一日 K 最多幾天前。
+ const KD_WARM=25,KD_MAX_AGE=7;
+ // 位階收盤價備援的實測誤差（K 的差，收盤價算法 − 最高／最低算法）：2026/12/1～12/18 共 14 個交易日（證交所資料，10/01 起遞推）。
+ // 畫面上的誤差文字都由這裡產生；換資料重測後更新這裡（tests/allocation.test.cjs 會用同一段資料重算核對）。
+ const KD_BACKUP_CHECK={from:'2026-12-01',to:'2026-12-18',n:14,mae:5.4,max:9.5};
+ const kdBackupError=()=>{const c=KD_BACKUP_CHECK;return `${+c.from.slice(5,7)}/${+c.from.slice(8)}～${+c.to.slice(5,7)}/${+c.to.slice(8)} 共 ${c.n} 天實測平均差 ${c.mae}、最大 ${c.max}`;};
  // 回測準確度（擁有者私下回測後更新）：持股% 的平均絕對誤差。inSample＝公式就是用這幾筆擬合的，實際誤差可能較大。
  // 2026-12-11: 新公式（社交／外資用位階近似、散戶 33）回測 12/4、12/8、12/9、12/10 四筆收盤後讀數（樣本內）。
  const ACCURACY={version:'2026-12-11',n:4,holdingMae:1.0,holdingMax:1.9,bias:0.0,inSample:true};
  function defaultParams(){return {...MODEL};}
  function defaults(){return {version:1,params:defaultParams(),log:[]};}
  // [min, max, integer?, nullable?]
- const PARAM_RULES={socialPosK:[-1000,1000,false,true],socialPosC:[-1000,1000,false,true],foreignPosK:[-1000,1000,false,true],foreignPosC:[-1000,1000,false,true],fxDays:[2,250,true],foreignFxA:[-1000,1000],foreignFxB:[-1000,1000],posDays:[2,250,true],posA:[-1000,1000],posB:[-1000,1000],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
- const PARAM_NAMES={socialPosK:'社交（位階係數）',socialPosC:'社交（常數）',foreignPosK:'外資（位階係數）',foreignPosC:'外資（常數）',fxDays:'匯率天數',foreignFxA:'外資（匯率常數）',foreignFxB:'外資（匯率係數）',posDays:'位階天數',posA:'位階常數 a',posB:'位階係數 b',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
+ const PARAM_RULES={socialPosK:[-1000,1000,false,true],socialPosC:[-1000,1000,false,true],foreignPosK:[-1000,1000,false,true],foreignPosC:[-1000,1000,false,true],fxDays:[2,250,true],foreignFxA:[-1000,1000],foreignFxB:[-1000,1000],kdDays:[2,60,true],volDays:[2,250,true],volK:[-1000,1000],volC:[-1000,1000],socialA:[-1000,1000,false,true],socialB:[-1000,1000,false,true],socialFixed:[0,100],retail:[0,100],foreign:[0,100],retailA:[-1000,1000,false,true],retailB:[-1000,1000,false,true],foreignA:[-1000,1000,false,true],foreignB:[-1000,1000,false,true]};
+ const PARAM_NAMES={socialPosK:'社交（位階係數）',socialPosC:'社交（常數）',foreignPosK:'外資（位階係數）',foreignPosC:'外資（常數）',fxDays:'匯率天數',foreignFxA:'外資（匯率常數）',foreignFxB:'外資（匯率係數）',kdDays:'位階天數（KD）',volDays:'量能均量天數',volK:'量能係數',volC:'量能常數',socialA:'社交 a',socialB:'社交 b',socialFixed:'社交固定值',retail:'散戶固定值',foreign:'外資固定值',retailA:'散戶 a',retailB:'散戶 b',foreignA:'外資 a',foreignB:'外資 b'};
  function validateParams(p){
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('台股溫度參數格式不正確');
   for(const [k,[lo,hi,int,nullable]] of Object.entries(PARAM_RULES)){
@@ -71,13 +82,13 @@
  function normalize(v){
   if(v==null||typeof v!=='object'||Array.isArray(v))return defaults();
   const saved=v.params&&typeof v.params==='object'?{...v.params}:{};
-  // Saved before the 2026-12-10 formulas (no posA): untouched old defaults move to the new ones; tuned values stay.
-  if(v.params&&typeof v.params==='object'&&!('posA' in saved)){
-   if(saved.posDays===14)saved.posDays=13;
+  // Saved before the 2026-12-10 formulas (no posA, no kdDays): untouched old defaults move to the new ones; tuned values stay.
+  if(v.params&&typeof v.params==='object'&&!('posA' in saved)&&!('kdDays' in saved)){
    if(saved.volK===76&&saved.volC===-3.5){delete saved.volK;delete saved.volC;}
   }
-  // 2026-12-17: untouched 12-10／12-11 defaults move to the new 位階 range formula, 量能 coefficients and 外資 FX rule.
-  if(saved.posA===55.7&&saved.posB===29.4){delete saved.posA;delete saved.posB;}
+  // 2026-12-19: 位階 is the KD K value; the older range／z-score parameters are dropped.
+  delete saved.posDays;delete saved.posA;delete saved.posB;
+  // 2026-12-17: untouched 12-10／12-11 defaults move to the new 量能 coefficients and 外資 FX rule.
   if(saved.volK===107.6&&saved.volC===-31){delete saved.volK;delete saved.volC;}
   if(saved.foreignPosK===-0.385&&saved.foreignPosC===64.3){delete saved.foreignPosK;delete saved.foreignPosC;}
   const out={version:1,params:{...defaultParams(),...saved},log:Array.isArray(v.log)?JSON.parse(JSON.stringify(v.log)):[]};
@@ -117,6 +128,7 @@
   const map=new Map(),months=new Set();
   for(const o of reports){
    const f=Array.isArray(o.fields)?o.fields:[],ai=f.indexOf('成交金額')>=0?f.indexOf('成交金額'):2,ii=f.indexOf('發行量加權股價指數')>=0?f.indexOf('發行量加權股價指數'):4;
+   if(f.length&&!f.includes('成交金額'))continue;   // 2026-12-19: another report (e.g. 指數高低) pasted alongside, not 市場成交資訊
    for(const r of o.data){
     if(!Array.isArray(r))continue;
     const d=rocDate(r[0]),a=toNum(r[ai]),x=toNum(r[ii]);
@@ -126,6 +138,41 @@
   if(!map.size)throw Error('找不到證交所「市場成交資訊」資料，請貼上 FMTQIK 的完整回應');
   return {rows:[...map.values()].sort((a,b)=>a[0].localeCompare(b[0])),months:[...months].sort()};
  }
+ // 2026-12-19: [[date, high, low, close]] → sorted unique rows with 0 < low ≤ close ≤ high (one day per date, later lists win).
+ function cleanHL(...lists){
+  const map=new Map();
+  for(const rows of lists)if(Array.isArray(rows))for(const r of rows)
+   if(Array.isArray(r)&&typeof r[0]==='string'&&DATE_RE.test(r[0])&&[1,2,3].every(i=>num(r[i]))&&r[2]>0&&r[1]>=r[2]&&r[3]>=r[2]&&r[3]<=r[1])map.set(r[0],[r[0],r[1],r[2],r[3]]);
+  return [...map.values()].sort((a,b)=>a[0].localeCompare(b[0]));
+ }
+ // MI_5MINS_HIST (發行量加權股價指數歷史資料) → {rows:[[date, 最高, 最低, 收盤]], months}. Throws when there is none.
+ function parseTaiexHL(input){
+  const values=typeof input==='string'?jsonValues(input):[input];
+  const reports=values.flatMap(v=>Array.isArray(v)?v:[v]).filter(o=>o&&typeof o==='object'&&Array.isArray(o.data)&&Array.isArray(o.fields)&&o.fields.includes('最高指數'));
+  const rows=[];
+  for(const o of reports){
+   const f=o.fields,hi=f.indexOf('最高指數'),lo=f.indexOf('最低指數'),cl=f.indexOf('收盤指數');
+   for(const r of o.data)if(Array.isArray(r))rows.push([rocDate(r[0]),toNum(r[hi]),toNum(r[lo]),toNum(r[cl])]);
+  }
+  const out=cleanHL(rows);
+  if(!out.length)throw Error('找不到證交所「發行量加權股價指數歷史資料」');
+  return {rows:out,months:[...new Set(out.map(r=>r[0].slice(0,7)))]};
+ }
+ /* ---------- 位階：KD 的 K 值 (2026-12-19) ---------- */
+ // rows [[date, high, low, close]] up to and including date. RSV over the last n rows (today included; fewer at the start),
+ // K = prev × 2/3 + RSV ÷ 3 from K = 50 at the first row. Null unless date is the last row and KD_WARM rows come before it.
+ function kdAt(rows,date,n){
+  const upto=rows.filter(r=>r[0]<=date);
+  if(!upto.length||upto.at(-1)[0]!==date||upto.length-1<KD_WARM)return null;
+  let k=50,prevK=50,hi=null,lo=null,rsv=null;
+  upto.forEach((r,i)=>{
+   const w=upto.slice(Math.max(0,i-n+1),i+1);
+   hi=Math.max(...w.map(x=>x[1]));lo=Math.min(...w.map(x=>x[2]));
+   rsv=hi>lo?clamp((r[3]-lo)/(hi-lo)*100):50;prevK=k;k=clamp(prevK*2/3+rsv/3);
+  });
+  return {date,close:upto.at(-1)[3],hi,lo,rsv,prevK,k,count:upto.length};
+ }
+ const closeAsHL=rows=>rows.map(r=>[r[0],r[1],r[1],r[1]]);
  /* ---------- temperatures ---------- */
  function band(holding){
   if(!num(holding))return null;
@@ -147,12 +194,14 @@
  }
  const zOf=(x,w)=>w.sd>0?(x-w.mean)/w.sd:0;
  const onDate=(rows,date)=>{const r=rows.find(x=>x[0]===date);return r?r[1]:null;};
- /* opts: {index, amount, vix, fng, fx: [[date,value]], date, params, overrides:{inputs:{close,hi,lo,amount,avg,vix,fng,fx,fxMean,fxSd}, temps:{key:value}}}
+ /* opts: {index, amount, vix, fng, fx: [[date,value]], hl: [[date,high,low,close]], date, params,
+          overrides:{inputs:{close,hi,lo,prevK,amount,avg,vix,fng,fx,fxMean,fxSd}, temps:{key:value}}}
     date defaults to the latest day with both index and amount (else the latest index or amount date). Inputs default to the series; any input or temperature can be
-    overridden by hand. Returns temps {key:{value,source,note}} with source data|manual|fixed|vix|approx|prev (prev＝沿用前一日，備援值). */
+    overridden by hand. Returns temps {key:{value,source,note}} with source data|manual|fixed|vix|approx|prev|backup
+    (prev＝沿用前一日、backup＝位階改用收盤價，都是備援值). */
  function compute(opts){
   const o=opts||{},p={...defaultParams(),...(o.params||{})},ov=o.overrides||{},oi=ov.inputs||{},ot=ov.temps||{};
-  const index=cleanRows(o.index),amount=cleanRows(o.amount),vixRows=cleanRows(o.vix),fngRows=cleanRows(o.fng,1,true).filter(r=>r[1]<=100),fxRows=cleanRows(o.fx);
+  const index=cleanRows(o.index),amount=cleanRows(o.amount),vixRows=cleanRows(o.vix),fngRows=cleanRows(o.fng,1,true).filter(r=>r[1]<=100),fxRows=cleanRows(o.fx),hlRows=cleanHL(o.hl);
   // 2026-12-11: default to the latest day that has both the index close and the turnover (a finished trading day).
   // Before the exchange posts today's turnover, the index series can already hold today's intraday bar; using that day
   // left 量能 missing and 位階 on an intraday price. Without any common day, fall back to the latest date of either.
@@ -161,14 +210,22 @@
   const date=o.date&&DATE_RE.test(o.date)?o.date:latest;
   const inputs={},src={},temps={},missing=[];
   const pick=(key,auto)=>{if(num(oi[key])){src[key]='manual';return oi[key];}src[key]=auto==null?null:'data';return auto;};
-  // 位階 (2026-12-17): where today's close sits between the lowest and highest of the last posDays closes (today included).
+  // 位階 (2026-12-19): the K of KD over the index's daily high／low／close; else the same K from closes only (backup);
+  // else the previous trading day's K (prev).
+  const closeRows=closeAsHL(index);
   if(date){
-   const prev=lastBefore(index,date,p.posDays-1);
-   inputs.close=pick('close',onDate(index,date));
-   const win=prev.length>=p.posDays-1&&num(inputs.close)?[...prev,inputs.close]:null;
-   inputs.hi=pick('hi',win?Math.max(...win):null);
-   inputs.lo=pick('lo',win?Math.min(...win):null);
-   inputs.posCount=prev.length+(num(inputs.close)?1:0);
+   const viaHL=kdAt(hlRows,date,p.kdDays),viaClose=viaHL?null:kdAt(closeRows,date,p.kdDays),auto=viaHL||viaClose;
+   inputs.kdMode=viaHL?'hl':viaClose?'close':null;
+   inputs.close=pick('close',auto?auto.close:onDate(index,date));
+   inputs.hi=pick('hi',auto?auto.hi:null);
+   inputs.lo=pick('lo',auto?auto.lo:null);
+   inputs.prevK=pick('prevK',auto?auto.prevK:null);
+   inputs.kdCount=auto?auto.count:Math.max(hlRows.filter(r=>r[0]<=date).length,index.filter(r=>r[0]<=date).length);
+   if(!auto){
+    const pd=[...hlRows,...closeRows].map(r=>r[0]).filter(d=>d<date).sort().at(-1);
+    const pk=pd&&(Date.parse(date)-Date.parse(pd))/864e5<=KD_MAX_AGE?kdAt(hlRows,pd,p.kdDays)||kdAt(closeRows,pd,p.kdDays):null;
+    if(pk){inputs.kdPrevK=pk.k;inputs.kdPrevDate=pd;}
+   }
    // 外資 (2026-12-17): z of today's NTD/USD close against the last fxDays closes (population SD; today in or out by fxWithToday).
    inputs.fx=pick('fx',onDate(fxRows,date));
    const w=fxWindow(fxRows,date,inputs.fx,p);
@@ -187,10 +244,12 @@
    inputs.fng=pick('fng',fresh?g[1]:null);inputs.fngDate=src.fng==='data'?g[0]:null;
   }
   const set=(k,value,source,note)=>{temps[k]=num(value)?{value:clamp(value),source,...(note?{note}:{})}:null;};
-  if(num(inputs.close)&&num(inputs.hi)&&num(inputs.lo)&&inputs.hi>=inputs.lo){
-   inputs.posRatio=inputs.hi>inputs.lo?(inputs.close-inputs.lo)/(inputs.hi-inputs.lo):0.5;
-   set('position',p.posA+p.posB*inputs.posRatio,'data');
-  }else set('position',null);
+  if(num(inputs.close)&&num(inputs.hi)&&num(inputs.lo)&&inputs.hi>=inputs.lo&&num(inputs.prevK)){
+   inputs.rsv=inputs.hi>inputs.lo?clamp((inputs.close-inputs.lo)/(inputs.hi-inputs.lo)*100):50;
+   const backup=inputs.kdMode==='close'&&!(src.hi==='manual'&&src.lo==='manual');
+   set('position',clamp(inputs.prevK)*2/3+inputs.rsv/3,backup?'backup':'data',backup?'缺最高／最低價，用收盤價計算':'');
+  }else if(num(inputs.kdPrevK)&&src.close!=='manual')set('position',inputs.kdPrevK,'prev',`缺當天指數，沿用 ${+inputs.kdPrevDate.slice(5,7)}/${+inputs.kdPrevDate.slice(8)} 的 K`);
+  else set('position',null);
   if(num(inputs.amount)&&num(inputs.avg)&&inputs.avg>0){inputs.ratio=inputs.amount/inputs.avg;set('volume',p.volK*inputs.ratio+p.volC,'data');}
   else set('volume',null);
   // 2026-12-11: 社交／外資 approximated from 位階 (a manual 位階 counts). Source 'approx'.
@@ -240,7 +299,7 @@
  function makeRecord({at,date,app,result,note}){
   const tool=Object.fromEntries(KEYS.map(k=>[k,r2(result&&result.values[k])]));tool.holding=r2(result&&result.holding);
   const i=result&&result.inputs||{},inputs={};
-  for(const k of ['close','hi','lo','amount','avg','vix','fng','fx','fxMean','fxSd','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
+  for(const k of ['close','hi','lo','prevK','amount','avg','vix','fng','fx','fxMean','fxSd','retailRaw','foreignRaw'])inputs[k]=num(i[k])?i[k]:null;
   const out={at:String(at),...(date?{date}:{}),app:Object.fromEntries(VALUE_KEYS.map(k=>[k,Number(app[k])])),tool,inputs};
   if(note)out.note=String(note).slice(0,60);
   validateRecord(out);return out;
@@ -286,6 +345,6 @@
  // Smoothed temperature for rebalancing: mean of the daily five-item averages that exist.
  function smooth(temps){const v=(temps||[]).filter(num);return v.length?{value:v.reduce((a,b)=>a+b,0)/v.length,n:v.length}:null;}
  const tempOf=holding=>num(holding)?(100-holding)*2:null;
- root.AllocCore={ACCURACY,FNG_CHECK,FOREIGN_OLD,FNG_MAX_AGE,FX_MAX_AGE,FALLBACK_SOURCES:['fixed','prev'],KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,parseFmtqik,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
+ root.AllocCore={ACCURACY,FNG_CHECK,FOREIGN_OLD,FNG_MAX_AGE,FX_MAX_AGE,KD_WARM,KD_MAX_AGE,KD_BACKUP_CHECK,kdBackupError,FALLBACK_SOURCES:['fixed','prev','backup'],KEYS,NAMES,BANDS,TOLERANCE,LOG_MAX,MIN_FIT,PARAM_NAMES,defaults,defaultParams,parseQuick,validate,validateParams,validateRecord,normalize,cleanRows,mergeRows,cleanHL,parseFmtqik,parseTaiexHL,kdAt,band,holdingOf,compute,makeRecord,errors,stats,fitSocial,fit,fitCount,FIT_INPUT,smooth,tempOf};
  if(typeof module!=='undefined')module.exports=root.AllocCore;
 })(globalThis);
